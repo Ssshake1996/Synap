@@ -35,8 +35,7 @@ async function backend() {
   const url = 'http://127.0.0.1:' + (server.address() as any).port
   async function add(method: Method) {
     const requestId = randomUUID()
-    await db.submit({ requestId, method }, randomUUID())
-    assert.equal(await db.decide(requestId, { decision: 'publish', target: null }, 'operator'), 'published')
+    assert.equal((await db.submit({ requestId, method }, randomUUID())).state, 'published')
     return { id: (await db.status([], [requestId])).receipts[0].target, revision: 1 }
   }
   return {
@@ -284,7 +283,7 @@ test('Signed full packages reject changed bytes, expiry, version rollback and a 
   assert.equal(count, 1)
 })
 
-test('One active library and six MCP tools, preflight is read-only, old sessions never cross, explicit transfer only', async (t) => {
+test('One active library and five read-only MCP tools, preflight is read-only, old sessions never cross, explicit transfer only', async (t) => {
   const A = await backend(),
     B = await backend(),
     dir = temp(),
@@ -324,13 +323,14 @@ test('One active library and six MCP tools, preflight is read-only, old sessions
   })
   const ref = await A.add(graph.order)
   await c.tick()
-  assert.equal(c.status().tools.length, 6)
+  assert.equal(c.status().tools.length, 5)
   assert.equal(c.status().mcp, 'ready')
   const previous = tools.get('mcp__synap__knowledge_get')
   c.refreshTools()
   await c.tick()
   assert.equal(c.status().mcp, 'ready')
-  assert.equal(tools.size, 6)
+  assert.equal(tools.size, 5)
+  assert.equal(c.status().directPublication, true)
   assert.notEqual(previous, tools.get('mcp__synap__knowledge_get'))
   const lib = l.library,
     origin = l.origin
@@ -342,8 +342,7 @@ test('One active library and six MCP tools, preflight is read-only, old sessions
   assert.equal((await invoke('plan', { goals: intents(graph.first) })).paths[0].steps[0].item.id, ref.id)
   assert.equal((await invoke('hypotheses', { problem: 'order' })).published, false)
   assert(await invoke('related', { id: ref.id }))
-  assert.equal((await invoke('report', { ...ref, reason: 'wrong' })).state, 'awaiting_confirmation')
-  await c.review(ref.id, 1, false)
+  assert(!tools.has('mcp__synap__knowledge_report'))
   feed(l, 'old')
   await l.drain(offline)
   feed(l, 'oldpending', events(fixtures[1]))
@@ -353,7 +352,7 @@ test('One active library and six MCP tools, preflight is read-only, old sessions
   const stale = tools.get('mcp__synap__knowledge_get')
   const probe = await c.probe(B.url + '/mcp/')
   assert(probe.changed)
-  assert.equal(probe.tools.length, 6)
+  assert.equal(probe.tools.length, 5)
   assert.equal(l.library, lib)
   assert(!traffic.some((r) => /proposals|check|installation|hashes|tools\/call|synthetic-object/.test(r)))
   await assert.rejects(c.connect(probe))
@@ -397,7 +396,8 @@ test('One active library and six MCP tools, preflight is read-only, old sessions
   assert.notEqual(l.value('epoch'), restore.epoch)
   await c.connect({ ...(await c.probe(B.url)), transfer: true })
   assert.equal((await B.db.store.read('SELECT * FROM inbox')).length, 1)
-  assert.equal(tools.size, 6)
+  assert.equal(tools.size, 5)
+  assert.equal(c.status().directPublication, true)
   assert(!traffic.some((r) => /synthetic-object|local-marker/.test(r)))
   const bteam = l.library
   await B.db.store.write(async (sql) => {
@@ -431,7 +431,7 @@ test('37 prompts through real HTTP, reviewed routes, 2-hop continuation and coun
     assert.equal(hit.action, 'timing')
   }
   const req = randomUUID()
-  assert.equal((await db.submit({ method: diagnostic, requestId: req }, randomUUID())).state, 'hold')
+  assert.equal((await db.submit({ method: diagnostic, requestId: req }, randomUUID())).state, 'published')
   assert.equal(await db.relations.discover(), 2)
   assert.equal(await db.relations.discover(), 0)
   const links = await db.relations.list()

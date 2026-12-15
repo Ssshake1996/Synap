@@ -48,6 +48,9 @@ CREATE INDEX IF NOT EXISTS edge_reverse ON edges(dst,rel,src,owner);
 CREATE TABLE IF NOT EXISTS fingerprints(hash text PRIMARY KEY,id uuid NOT NULL);
 CREATE INDEX IF NOT EXISTS hashes_by_id ON fingerprints(id);
 CREATE TABLE IF NOT EXISTS bans(hash text PRIMARY KEY,id uuid NOT NULL,topic text NOT NULL);
+ALTER TABLE bans ADD COLUMN IF NOT EXISTS strikes int NOT NULL DEFAULT 0;
+ALTER TABLE bans ADD COLUMN IF NOT EXISTS retry_ms bigint NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS deletion_events(id uuid PRIMARY KEY,deleted_ms bigint NOT NULL);
 CREATE INDEX IF NOT EXISTS bans_by_topic ON bans(topic);
 CREATE INDEX IF NOT EXISTS bans_by_id ON bans(id);
 CREATE TABLE IF NOT EXISTS inbox(request uuid PRIMARY KEY,installation uuid NOT NULL,digest text NOT NULL,hash text NOT NULL,topic text NOT NULL,

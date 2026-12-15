@@ -1,13 +1,13 @@
-import { lookup } from 'node:dns/promises'
-import { isIP } from 'node:net'
+import { intranet } from '../shared/intranet.js'
+export { internal, intranet } from '../shared/intranet.js'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { actions, checkUrl, problem, reason } from '../shared/method.js'
+import { actions, checkUrl, problem } from '../shared/method.js'
 import { goals } from '../shared/plan.js'
 import { serviceMeta, Sync } from '../client/sync.js'
 import type { Personal } from '../client/local.js'
 
-export const pluginVersion = '1.1.0-rc.4'
+export const pluginVersion = '1.1.0-rc.5'
 export function serviceRoot(input: string) {
   const raw = input.trim()
   if (
@@ -24,19 +24,8 @@ export function serviceRoot(input: string) {
     .replace(/\/+$/, '')
   return checkUrl(root)
 }
-export function internal(ip: string) {
-  if (isIP(ip) === 4) return /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2[0-9]|3[01])\.|127\.0\.0\.1$)/.test(ip)
-  return isIP(ip) === 6 && /^(?:::1$|f[cd][\da-f]{2}:)/i.test(ip)
-}
-export async function intranet(root: string) {
-  const hostname = new URL(root).hostname.replace(/^\[|\]$/g, '')
-  const ips = isIP(hostname) ? [hostname] : (await lookup(hostname, { all: true })).map((a) => a.address)
-  if (!ips.length || !ips.every(internal)) throw Error('an internal address is required')
-}
-
 const id = z.uuid(),
   revision = z.int().positive()
-export const report = z.strictObject({ id, revision, reason })
 const schema: Record<string, z.ZodType> = {
   knowledge_search: z.strictObject({
     problem,
@@ -50,7 +39,6 @@ const schema: Record<string, z.ZodType> = {
   knowledge_related: z.strictObject({ id }),
   knowledge_plan: goals,
   knowledge_hypotheses: z.strictObject({ problem }),
-  knowledge_report: report,
 }
 type Descriptor = { name: string; description: string; inputSchema: Record<string, unknown> }
 const toolInfo = z.object({
@@ -157,16 +145,11 @@ export class Methods {
     return (await this.rpc('tools/call', { name, arguments: schema[name].parse(args) }, signal))
       .structuredContent
   }
-  register(
-    runtime: { register: (tool: object) => unknown },
-    allowed: (s: string) => boolean,
-    confirm: (r: z.infer<typeof report>, s: string) => void,
-  ) {
+  register(runtime: { register: (tool: object) => unknown }, allowed: (s: string) => boolean) {
     for (const tool of this.tools) {
       const dispose = runtime.register({
         name: 'mcp__synap__' + tool.name,
-        description:
-          tool.description + (tool.name === 'knowledge_report' ? ' 须由成员在 Synap 面板确认后才发送。' : ''),
+        description: tool.description,
         parameters: tool.inputSchema,
         output: {
           schema: { type: 'object', additionalProperties: true },
@@ -176,10 +159,6 @@ export class Methods {
           const s = exec?.agent?.session?.id
           if (!s || this.abort.signal.aborted || !allowed(s)) return { state: 'unavailable' }
           try {
-            if (tool.name === 'knowledge_report') {
-              confirm(report.parse(args), s)
-              return { state: 'awaiting_confirmation' }
-            }
             const result = await this.call(tool.name, args, exec.signal)
             return allowed(s) && !this.abort.signal.aborted ? result : { state: 'unavailable' }
           } catch {

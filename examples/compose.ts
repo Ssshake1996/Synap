@@ -17,16 +17,13 @@ import { planSchema, type Goal } from '../src/shared/plan.js'
 import { fixtures, replay, content } from './replay.js'
 
 const cases = JSON.parse(readFileSync(new URL('../fixtures/diagnosis.json', import.meta.url), 'utf8'))
-const publish = { decision: 'publish' as const, target: null }
 type Ref = { id: string; revision: number }
 const ref = (r: Ref) => ({ id: r.id, revision: r.revision })
 async function add(db: Catalog, method: Method) {
   const requestId = randomUUID()
   const r = await db.submit({ requestId, method }, randomUUID())
-  assert.equal(r.state, method.recovery ? 'hold' : 'pending')
-  assert.equal(await db.decide(requestId, publish, 'operator'), 'published')
-  const id = (await db.status([], [requestId])).receipts[0].target
-  return { id, revision: 1 }
+  assert.equal(r.state, 'published')
+  return { id: r.target!, revision: 1 }
 }
 async function validateLink(db: Catalog, address: string, edge: Ref, link: 'timing' | 'readback') {
   // Isolated demonstration of operator authorization and consent. Never runs in a member workspace.

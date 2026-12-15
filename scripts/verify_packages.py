@@ -69,7 +69,7 @@ with zipfile.ZipFile(root / pilot) as z:
     for line in z.read("SHA256SUMS.txt").decode("utf8").splitlines():
         digest,name = line.split()
         require(hashlib.sha256(z.read(name)).hexdigest() == digest,name)
-required = {"AGENTS.md","scripts/sign-bundle.mjs","scripts/update-key.pub","evals/transfer.ts","tests/rc2.test.ts","tests/dashboard.test.ts","src/client/dashboard.ts","fixtures/continuations.json", ".github/workflows/ci.yml", ".github/workflows/release.yml",
+required = {"AGENTS.md","tests/publication.test.ts","src/server/agent.ts","src/shared/intranet.ts","scripts/sign-bundle.mjs","scripts/update-key.pub","evals/transfer.ts","tests/rc2.test.ts","tests/dashboard.test.ts","src/client/dashboard.ts","fixtures/continuations.json", ".github/workflows/ci.yml", ".github/workflows/release.yml",
             "fixtures/business.json", "fixtures/diagnosis.json", "examples/replay.ts",
             "examples/compose.ts", "examples/probe.mjs", "evals/expected.json", "evals/run.ts",
             "tsconfig.dev.json", "scripts/verify_packages.py", "scripts/smoke-server.mjs",

@@ -253,6 +253,7 @@ export const fingerprint = z.string().regex(/^[0-9a-f]{64}$/)
 export const reason = z.enum(['outdated', 'wrong', 'missing_condition', 'privacy', 'evidence_lost'])
 export const proposal = z.strictObject({
   requestId: z.uuid(),
+  verifiedAt: z.int().nonnegative().optional(),
   method: methodSchema,
   base: z.strictObject({ id: z.uuid(), revision: z.int().positive() }).optional(),
 })
@@ -344,6 +345,7 @@ export const updateRow = z.strictObject({
   kind: z.enum(['publish', 'hide', 'delete']),
   method: methodSchema.nullable(),
   banned: z.array(fingerprint),
+  retryAt: z.record(fingerprint, z.int().nonnegative()).optional(),
 })
 export const batchSchema = z.strictObject({
   epoch: z.uuid(),

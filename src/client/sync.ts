@@ -6,7 +6,6 @@ import {
   checkUrl,
   dictVersion,
   proposal,
-  reason,
   published,
   fp,
   type Published,
@@ -20,7 +19,6 @@ const status = z.strictObject({
   active: z.array(z.strictObject({ id: z.uuid(), revision: z.int() })),
   receipts: z.array(receipt),
 })
-const flag = z.strictObject({ id: z.uuid(), revision: z.int().positive(), reason })
 const states = new Set([
   'published',
   'exists',
@@ -41,6 +39,8 @@ export const serviceMeta = z
     cursor: z.int().nonnegative(),
     dictVersion: z.literal(dictVersion),
     protocol: z.literal(1),
+    timedBans: z.boolean().optional(),
+    directPublication: z.boolean().optional(),
   })
   .transform((m) => ({ ...m, teamId: m.teamId ?? m.epoch }))
 export class Sync {
@@ -48,6 +48,8 @@ export class Sync {
   online = false
   mismatch = false
   private readonly recent = new Map<string, { key: string; until: number }>()
+  private timed = false
+  directPublication?: boolean
   private busy?: Promise<void>
   private controller = new AbortController()
   private readonly resumes = new Map<
@@ -74,6 +76,7 @@ export class Sync {
       method: data ? 'POST' : 'GET',
       headers: {
         'Content-Type': 'application/json',
+        'x-synap-cooldown': '1',
         ...(this.local.library && path !== 'bootstrap' ? { 'x-synap-team': this.local.library } : {}),
       },
       redirect: 'error',
@@ -90,6 +93,10 @@ export class Sync {
     const meta = serviceMeta.parse(await this.request('bootstrap'))
     this.mismatch = !!l.library && meta.teamId !== l.library
     l.bind(meta.teamId)
+    this.directPublication = !!meta.directPublication
+    this.timed = !!meta.timedBans
+    if (this.timed) l.timedSnapshot()
+    l.expireCooldowns()
     let reset = l.value('epoch') !== meta.epoch || Number(l.value('through')) > meta.cursor
     for (let i = 0; i < 32; i++) {
       const after = Number(l.value('through'))
@@ -115,6 +122,7 @@ export class Sync {
     if (!states.has(state)) throw Error('unexpected state')
     this.local.tx(() => {
       feedback(this.local, request, state)
+      if (state === 'stale' || state === 'banned') this.local.discardRejectedEvidence(request)
       this.local.run(
         'UPDATE outbox SET state=?,target=?,body=NULL WHERE request=?',
         state,
@@ -154,8 +162,7 @@ export class Sync {
         if (fresh(r))
           this.mark(r.request, (await this.request('trials', trial.parse(JSON.parse(r.body)))).state)
       } else if (r.kind === 'report') {
-        if (fresh(r))
-          this.mark(r.request, (await this.request('report', flag.parse(JSON.parse(r.body)))).state)
+        this.mark(r.request, 'stale')
       } else if (l.get('SELECT 1 FROM banned WHERE hash=?', r.hash)) this.mark(r.request, 'banned')
       else hashes.push(r.hash)
     }
@@ -176,7 +183,12 @@ export class Sync {
         this.mark(r.request, state)
         continue
       }
-      const item = proposal.parse({ ...JSON.parse(r.body), requestId: r.request })
+      const { verifiedAt, ...payload } = JSON.parse(r.body)
+      const item = proposal.parse({
+        ...payload,
+        requestId: r.request,
+        ...(this.timed ? { verifiedAt: verifiedAt ?? r.created } : {}),
+      })
       if (fp(item.method) !== r.hash) throw Error('invalid local hash')
       const [answer] = await this.request('proposals', { installation: l.origin, items: [item] })
       if (answer?.request !== r.request) throw Error('wrong receipt')
@@ -192,10 +204,14 @@ export class Sync {
         this.mark(
           answer.request,
           answer.accepted === false && ['pending', 'hold'].includes(answer.state) ? 'exists' : answer.state,
-          null,
+          typeof answer.target === 'string' ? answer.target : null,
           answer.accepted === true,
         )
-      known[r.hash] = answer.state === 'pending' || answer.state === 'hold' ? 'exists' : answer.state
+      // Staleness belongs to this proof, not to other sessions with the same fingerprint.
+      if (answer.state !== 'stale')
+        known[r.hash] = ['pending', 'hold', 'published', 'merged'].includes(answer.state)
+          ? 'exists'
+          : answer.state
     }
   }
   private warned?: string
@@ -266,7 +282,7 @@ export class Sync {
     this.resumes.delete(s)
   }
   async recall(s: string, input: string, timeout = 300, external?: AbortSignal): Promise<string> {
-    if (privateText(input)) this.local.protect(s)
+    if (this.local.legacy(s) && privateText(input)) this.local.protect(s)
     if (
       !this.local.belongs(s) ||
       this.local.privateMode(s) ||

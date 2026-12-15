@@ -39,14 +39,14 @@ window.__ModuleLoader__.load({
       rec_supported: '本次观察支持已有方法',
       rec_unchanged: '与本机已有方法相同',
       rec_exists: '团队库已有相同内容，未重复推送',
-      rec_banned: '方法已禁入，停止推送',
-      rec_pending: '服务已接收，等待复核',
-      rec_hold: '服务已接收，等待人工复核',
+      rec_banned: '方法处于冷却期，本次未推送',
+      rec_pending: '旧版提交，等待服务端处理',
+      rec_hold: '旧版暂存，等待服务端处理',
       rec_published: '已在团队知识库发布',
       rec_merged: '已合并到已有方法',
-      rec_rejected: '复核未通过',
+      rec_rejected: '未通过服务端校验',
       rec_stale: '关联版本已失效',
-      rec_withdrawn: '证据不再成立，方法已停用',
+      rec_withdrawn: '本机证据不足，已停止引用',
       rec_invalid: '提取结果未通过校验，已搁置',
       rec_retryModel: '模型调用未完成，将自动重试',
       rec_retryEvidence: '提取结果未通过校验，将自动重试',
@@ -77,7 +77,10 @@ window.__ModuleLoader__.load({
       copy: '复制',
       copied: '已复制',
       copyError: '复制失败，请选中文字复制',
-      midHint: '知识检索、组合规划与人工复核',
+      midHint: '知识检索、组合规划与验证建议',
+      sharing: '新会话中的“仅本地”标记不再生效',
+      legacyServer: '当前服务尚未启用直接发布，请升级团队服务。',
+      idleModel: '空闲时使用 DSH 模型提取方法。',
       mcp_ready: '已就绪',
       mcp_failed: '发现失败',
       mcp_offline: '离线',
@@ -86,7 +89,6 @@ window.__ModuleLoader__.load({
       mcpOffline: '工具暂不可用。请检查当前团队服务和网络连接。',
       mcpMissing: '未能获取工具，请重新发现或检查服务版本。',
       mcpStale: '上次发现的工具，当前无法调用',
-      confirmNeeded: '需确认',
       toolCopy: '复制工具调用名',
       tool_search: '检索知识',
       use_search: '按问题和操作查找已发布方法',
@@ -98,8 +100,6 @@ window.__ModuleLoader__.load({
       use_plan: '根据实际观察选择下一步',
       tool_hypotheses: '验证假设',
       use_hypotheses: '查找待验证的关系和对照方案',
-      tool_report: '申请复核',
-      use_report: '经本人确认后提交问题反馈',
       preconditions: '适用前提',
       steps: '操作步骤',
       branches: '观察与分支',
@@ -123,7 +123,7 @@ window.__ModuleLoader__.load({
       useDefault: '恢复默认',
       switchOnly: '只连接新库',
       transfer: '同步已有可共享方法',
-      changed: '这是另一个知识库。原库的会话、待办和回执会保留，私密内容和本机事实不会复制。',
+      changed: '这是另一个知识库。原库的会话、待办和回执会保留，旧版受保护会话和本机事实不会复制。',
       firstShare: '首次接通会自动补推已有的可共享方法。',
       serviceFail: '未应用更改。请检查内网地址、证书和 Synap 服务版本，重新测试连接。',
       testOK: '知识服务可用',
@@ -138,13 +138,10 @@ window.__ModuleLoader__.load({
       u_manual: '请通过 DSH 插件管理安装',
       u_current: '已是当前版本',
       u_restart: '已安装，请重启 DSH 生效',
-      restartPanel: '新版界面已安装。请保存当前工作并重启 DSH，启用本机事实、处理记录和验证详情。',
+      restartPanel: '新版界面已安装。请保存工作并重启 DSH，启用新的提取和共享规则。',
       u_engine: '引擎已就绪，请重启 DSH 生效',
       u_cancelled: '安装已取消',
       u_overridden: '安装被本地配置覆盖',
-      reviewAsk: 'AI 建议复核方法',
-      approveReport: '确认提交复核',
-      dismiss: '忽略',
       modelCalls: '模型调用',
       reused: '省去重复调用',
       invalidOutput: '无效结果已搁置',
@@ -163,11 +160,8 @@ window.__ModuleLoader__.load({
       enter: '搜索个人知识或本机事实',
       search: '搜索',
       autoExtract: '自动提取知识',
-      extractOn: '空闲时使用 DSH 模型，跳过私密会话。',
+      extractOn: '空闲时使用 DSH 模型，校验通过后自动发布。',
       extractOff: '已暂停。保留原有任务，暂停期间的内容不会补提。',
-      extractPrivate: '仅本地已开启，私密会话不调用模型。',
-      privacy: '仅本地',
-      privacyNote: '开启后已记录会话会保留为私密，新会话在关闭后可共享。',
       last: '上次同步',
       jobs: '等待分析',
       outbox: '待发送',
@@ -191,8 +185,8 @@ window.__ModuleLoader__.load({
       send: '确认仅提交抽象结果',
       note: '只在获准的隔离环境中操作。固定环境与目标，依次执行 A 基线、B 处理各两轮。按下方标记在同一会话中发起，每轮仅运行一次带完整目标的测试，完成后刷新。不会自动执行。',
       next: '下一轮消息须包含',
-      supports: '处理组两次通过，支持复核',
-      refutes: '原目标仍失败，建议暂停',
+      supports: '两次处理均通过，支持该假设',
+      refutes: '处理后仍失败，不支持该假设',
       inconclusive: '结果不稳定或目标不同，已停止',
       confirmTrial: '请确认本地对照已获授权且符合上述条件。',
       confirmSend: '请确认四轮仅改变计划中的单一因素，允许提交关系版本与结果方向。',
@@ -216,12 +210,12 @@ window.__ModuleLoader__.load({
       tip2: '有对照和验证结果的对话更有助于提取方法。',
       tip3: '只统计已收到回执的个人提交，查重跳过的不计入。',
       ref: '验证编号与修订（ID@版本）',
-      inbox_pending: '待复核',
-      inbox_hold: '需人工复核',
+      inbox_pending: '旧版处理中',
+      inbox_hold: '旧版处理中',
       inbox_published: '已发布',
       inbox_rejected: '已驳回',
       inbox_merged: '已合并',
-      inbox_banned: '已禁入',
+      inbox_banned: '已移除',
       inbox_stale: '已失效',
       queued: '队列中',
       attempt: '重试次数',
@@ -264,14 +258,14 @@ window.__ModuleLoader__.load({
       rec_supported: 'Observation supports an existing method',
       rec_unchanged: 'Matches an existing local method',
       rec_exists: 'Already in the team library. No duplicate upload',
-      rec_banned: 'Blocked method. Delivery stopped',
-      rec_pending: 'Received and awaiting review',
-      rec_hold: 'Received and awaiting manual review',
+      rec_banned: 'Cooling down. Not sent.',
+      rec_pending: 'Legacy delivery pending on server',
+      rec_hold: 'Legacy submission queued on server',
       rec_published: 'Published in the team library',
       rec_merged: 'Merged into an existing method',
-      rec_rejected: 'Review rejected',
+      rec_rejected: 'Server validation failed',
       rec_stale: 'Referenced revision expired',
-      rec_withdrawn: 'Evidence no longer holds. Method disabled',
+      rec_withdrawn: 'Insufficient local evidence. Local use stopped.',
       rec_invalid: 'Invalid extraction held for new evidence',
       rec_retryModel: 'Model call incomplete. Will retry',
       rec_retryEvidence: 'Validation failed. Will retry',
@@ -302,7 +296,10 @@ window.__ModuleLoader__.load({
       copy: 'Copy',
       copied: 'Copied',
       copyError: 'Select and copy manually',
-      midHint: 'Search, planning and review',
+      midHint: 'Search, planning and verification',
+      sharing: 'Local-only labels no longer apply to new sessions.',
+      legacyServer: 'Upgrade the team server to enable direct publication.',
+      idleModel: 'Extracts methods with the DSH model when idle.',
       mcp_ready: 'Ready',
       mcp_failed: 'Discovery failed',
       mcp_offline: 'Offline',
@@ -311,7 +308,6 @@ window.__ModuleLoader__.load({
       mcpOffline: 'Tools unavailable. Check the team service and your connection.',
       mcpMissing: 'Could not load tools. Retry discovery or check the server version.',
       mcpStale: 'Last seen tools, currently unavailable',
-      confirmNeeded: 'Confirmation required',
       toolCopy: 'Copy full tool name',
       tool_search: 'Search methods',
       use_search: 'Find published methods by problem and action',
@@ -323,8 +319,6 @@ window.__ModuleLoader__.load({
       use_plan: 'Choose a next step from observed results',
       tool_hypotheses: 'Test hypotheses',
       use_hypotheses: 'Find pending relationships and experiments',
-      tool_report: 'Request review',
-      use_report: 'Submit feedback after your approval',
       preconditions: 'Requirements',
       steps: 'Steps',
       branches: 'Observations and branches',
@@ -349,7 +343,7 @@ window.__ModuleLoader__.load({
       switchOnly: 'Connect only',
       transfer: 'Also share eligible methods',
       changed:
-        'Different library. Existing sessions, pending work and receipts stay with the old library. Private content and device facts stay local.',
+        'Different library. Existing sessions, pending work and receipts stay with the old library. Previously protected sessions and device facts stay local.',
       firstShare: 'On first connection eligible methods will be sent automatically.',
       serviceFail:
         'No change applied. Check the internal address, certificate and service version, then test again.',
@@ -366,13 +360,10 @@ window.__ModuleLoader__.load({
       u_current: 'Up to date',
       u_restart: 'Installed. Restart DSH to apply.',
       restartPanel:
-        'The interface has been updated. Save your work and restart DSH to enable local facts, activity and trial details.',
+        'The interface has been updated. Save your work and restart DSH to apply the new extraction and sharing rules.',
       u_engine: 'Engine ready. Restart DSH to apply.',
       u_cancelled: 'Installation cancelled',
       u_overridden: 'Overridden by local settings',
-      reviewAsk: 'AI requested method review',
-      approveReport: 'Submit for review',
-      dismiss: 'Dismiss',
       modelCalls: 'Model calls',
       reused: 'Calls saved',
       invalidOutput: 'Invalid outputs held',
@@ -391,12 +382,8 @@ window.__ModuleLoader__.load({
       enter: 'Search personal methods or facts',
       search: 'Search',
       autoExtract: 'Auto-extract knowledge',
-      extractOn: 'Uses the DSH model when idle. Skips private chats.',
+      extractOn: 'Uses the DSH model when idle. Publishes after validation.',
       extractOff: 'Paused. Earlier tasks are saved. Content from the pause will be skipped.',
-      extractPrivate: 'Local only is on. Private chats skip model extraction.',
-      privacy: 'Local only',
-      privacyNote:
-        'Existing recorded sessions remain private after turning this off. Sharing resumes for new sessions.',
       last: 'Last sync',
       jobs: 'Pending analysis',
       outbox: 'Outbox',
@@ -420,8 +407,8 @@ window.__ModuleLoader__.load({
       send: 'Submit abstract result',
       note: 'Use an authorized isolated environment. Hold inputs and targets fixed. Run A (control), B (treatment), A, B. Include the marker in the same conversation, run one test suite per turn, then refresh. Nothing runs automatically.',
       next: 'Include this in your next message',
-      supports: 'Both treatments passed. Review required.',
-      refutes: 'Target still fails. Suspend for review.',
+      supports: 'Both treatments passed. Supports the hypothesis.',
+      refutes: 'Still failing after treatment. Hypothesis not supported.',
       inconclusive: 'Inconclusive or different targets. Stopped.',
       confirmTrial: 'Is this isolated trial authorized and ready?',
       confirmSend: 'Only one factor changed. Send the version and abstract outcome?',
@@ -445,12 +432,12 @@ window.__ModuleLoader__.load({
       tip2: 'Try a controlled comparison and verify the result.',
       tip3: 'Only acknowledged contributions are counted.',
       ref: 'Trial reference (ID@revision)',
-      inbox_pending: 'In review',
-      inbox_hold: 'Manual review',
+      inbox_pending: 'Legacy queue',
+      inbox_hold: 'Legacy queue',
       inbox_published: 'Published',
       inbox_rejected: 'Rejected',
       inbox_merged: 'Merged',
-      inbox_banned: 'Blocked',
+      inbox_banned: 'Removed',
       inbox_stale: 'Stale',
       queued: 'Queued',
       attempt: 'Retries',
@@ -650,7 +637,6 @@ window.__ModuleLoader__.load({
         'M7 6v9c0 2 1 3 3 3h4 M7 9h7 M17 6a3 3 0 1 1 0 6 3 3 0 1 1 0-6 M17 15a3 3 0 1 1 0 6 3 3 0 1 1 0-6 M7 2a2 2 0 1 1 0 4 2 2 0 1 1 0-4',
       plan: 'M3 4h6v6H3z M15 14h6v6h-6z M9 7h6q3 0 3 3v4 M6 10v4q0 3 3 3h6',
       hypotheses: 'M9 17h6c0-4 4-4 4-9a7 7 0 0 0-14 0c0 5 4 5 4 9z M10 21h4',
-      report: 'M5 21V4c6-4 9 4 15 0v10c-6 4-9-4-15 0',
       copy: 'M8 8h12v13H8z M5 16H3V3h12v2',
       check: 'm4 12 5 5L20 6',
       cross: 'M5 5l14 14M5 19 19 5',
@@ -1077,9 +1063,10 @@ window.__ModuleLoader__.load({
         )
       }
       function Tools({ service, reload, busy, online }) {
-        const state = service.mcp || (online && service.tools.length ? 'ready' : 'offline')
+        const visible = service.tools.filter((name) => name !== 'knowledge_report')
+        const state = service.mcp || (online && visible.length ? 'ready' : 'offline')
         const ready = state === 'ready'
-        const label = t('mcp_' + state) + (ready ? ' · ' + service.tools.length : '')
+        const label = t('mcp_' + state) + (ready ? ' · ' + visible.length : '')
         return h(
           Fold,
           {
@@ -1118,23 +1105,17 @@ window.__ModuleLoader__.load({
                 t('reloadTools'),
               ),
           ),
-          !ready && service.tools.length > 0 && h('small', { className: 'sp-footnote' }, t('mcpStale')),
+          !ready && visible.length > 0 && h('small', { className: 'sp-footnote' }, t('mcpStale')),
           h(
             'div',
             { className: 'sp-tools' },
-            service.tools.map((name) => {
+            visible.map((name) => {
               const suffix = name.replace(/^knowledge_/, '')
               const full = 'mcp__synap__' + name
               return h(
                 'div',
                 { key: name, className: 'sp-tool' },
-                h(
-                  'div',
-                  { className: 'sp-row' },
-                  ic(suffix),
-                  h('strong', null, t('tool_' + suffix)),
-                  suffix === 'report' && badge('gold', t('confirmNeeded')),
-                ),
+                h('div', { className: 'sp-row' }, ic(suffix), h('strong', null, t('tool_' + suffix))),
                 h('small', null, t('use_' + suffix)),
                 h(
                   'div',
@@ -1296,7 +1277,7 @@ window.__ModuleLoader__.load({
           }
         }, [])
         const service = state?.service
-        const previousEngine = !!state && !Array.isArray(state.activity)
+        const previousEngine = !!state && state.service?.clientPolicy !== 'shared'
         R.useEffect(() => {
           if (settings && service && !address && !probe) setAddress(service.url)
         }, [settings, service?.url])
@@ -1667,7 +1648,7 @@ window.__ModuleLoader__.load({
               },
               h(Journal, { activity, counts: stats.counts, refresh, busy }),
             ),
-            !state.private && trialForm(),
+            trialForm(),
           )
         return h(
           'main',
@@ -1716,6 +1697,9 @@ window.__ModuleLoader__.load({
               ),
             ),
             service?.mismatch && h('p', { className: 'synap-warn' }, t('mismatch')),
+            !previousEngine &&
+              service?.directPublication === false &&
+              h('p', { role: 'status', className: 'synap-warn' }, t('legacyServer')),
             previousEngine &&
               h('p', { role: 'status', className: 'sp-marker synap-warn' }, t('restartPanel')),
             service && settings && settingsPanel(),
@@ -1723,37 +1707,6 @@ window.__ModuleLoader__.load({
               !settings &&
               ['engine', 'restart', 'manual'].includes(service?.update.state) &&
               h('p', { role: 'status' }, t('u_' + service.update.state)),
-            service?.report &&
-              !state.private &&
-              h(
-                'div',
-                { className: 'synap-service' },
-                h(
-                  'p',
-                  null,
-                  t('reviewAsk') +
-                    ' · ' +
-                    service.report.id +
-                    ' v' +
-                    service.report.revision +
-                    ' · ' +
-                    service.report.reason,
-                ),
-                h(
-                  'div',
-                  { className: 'synap-row' },
-                  ...[true, false].map((accept) =>
-                    act(accept ? 'approveReport' : 'dismiss', () =>
-                      load({
-                        op: 'reviewReport',
-                        accept,
-                        id: service.report.id,
-                        revision: service.report.revision,
-                      }),
-                    ),
-                  ),
-                ),
-              ),
             typeof state?.autoExtract === 'boolean' &&
               h(
                 'div',
@@ -1776,24 +1729,20 @@ window.__ModuleLoader__.load({
                 h(
                   'small',
                   { id: 'synap-auto-hint', 'aria-live': 'polite' },
-                  t(!state.autoExtract ? 'extractOff' : state.private ? 'extractPrivate' : 'extractOn'),
+                  t(
+                    !state.autoExtract
+                      ? 'extractOff'
+                      : service?.directPublication
+                        ? 'extractOn'
+                        : 'idleModel',
+                  ),
                 ),
               ),
             h(Metrics, { stats, tab, buttons, onPick: choose, onKey }),
             h(
               'div',
               { className: 'synap-row synap-controls' },
-              h(
-                'label',
-                { title: t('privacyNote') },
-                h('input', {
-                  type: 'checkbox',
-                  checked: !!state?.private,
-                  disabled: busy || !state,
-                  onChange: (e) => load({ op: 'private', enabled: e.target.checked }),
-                }),
-                t('privacy'),
-              ),
+              !previousEngine && h('small', null, t('sharing')),
               stats &&
                 h(
                   'small',
@@ -1803,7 +1752,7 @@ window.__ModuleLoader__.load({
                     (stats.lastSync ? new Date(+stats.lastSync).toLocaleString() : t('never')),
                 ),
             ),
-            state?.private && h('p', { className: 'synap-note' }, t('privacyNote')),
+
             h(
               'form',
               {

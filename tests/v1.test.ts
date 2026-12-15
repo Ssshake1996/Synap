@@ -49,8 +49,7 @@ const query = '单跑通过，整组失败，等时等待后也会失败，如�
 const root = () => mkdtempSync(join(tmpdir(), 'synap-rel-'))
 async function publish(db: Catalog, method: Method) {
   const requestId = randomUUID()
-  assert.equal((await db.submit({ requestId, method }, randomUUID())).state, 'pending')
-  assert.equal(await db.decide(requestId, { decision: 'publish', target: null }, 'operator'), 'published')
+  assert.equal((await db.submit({ requestId, method }, randomUUID())).state, 'published')
   return { id: (await db.status([], [requestId])).receipts[0].target, revision: 1 }
 }
 async function listen(server: ReturnType<typeof createServer>) {
@@ -185,6 +184,7 @@ test('HTTP production path preserves the required branch, conditional cache and 
   assert(!changed.includes(to.id))
   assert(changed.includes(c.id))
   assert((await db.planner.resolve(args)).paths[0].reason === 'revoked')
+  s.local.protect('private')
   assert.equal(await s.recall('private', '仅本地 ' + query), '')
   assert.equal((await db.relations.vote({ ...v, revision: 2 })).state, 'stale')
   const bad = await fetch(url + '/v1/plan', {

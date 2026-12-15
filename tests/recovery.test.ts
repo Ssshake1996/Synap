@@ -108,7 +108,7 @@ test('A late model completion loses to a fresh contradiction and privacy', async
     p.close()
   }
 })
-test('New failures suspend an identical local method, but only send a report for its published revision', async () => {
+test('New failures suspend local use without issuing a remote governance command', async () => {
   const p = new Personal(':memory:')
   send(p, cache.events)
   await p.drain(offline)
@@ -122,8 +122,8 @@ test('New failures suspend an identical local method, but only send a report for
   assert.equal(p.panel().stats.personal, 0)
   assert.equal(p.candidates('cache').length, 0)
   const reports = p.rows("select body from outbox where kind='report'")
-  assert.equal(reports.length, 1)
-  assert.deepEqual(JSON.parse(reports[0].body), { id, revision: 4, reason: 'evidence_lost' })
+  assert.equal(reports.length, 0)
+  assert.equal(p.panel().activity[0].reason, 'withdrawn')
   p.close()
 })
 test('Multiple objects in a single topic use separate local windows and do not expose the bindings', async () => {

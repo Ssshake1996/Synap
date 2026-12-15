@@ -142,14 +142,15 @@ export async function calibrate() {
 }
 export async function controls(adapter: Extract, usage: Controls['usage']) {
   const gold = JSON.parse(readFileSync(new URL('../expected.json', import.meta.url), 'utf8'))
-  const rows = fixtures.map((f) => ({ id: f.id, events: events(f) }))
-  rows.push({ id: 'lexical', events: statusControl() })
+  const rows = fixtures.map((f) => ({ id: f.id, events: events(f), legacy: !!f.private }))
+  rows.push({ id: 'lexical', events: statusControl(), legacy: false })
   const predictions = new Map<string, z.infer<typeof extraction>>()
   const cases = []
   for (const item of rows) {
     const db = new Personal(':memory:')
     let selected = false
     try {
+      if (item.legacy) db.protect('synthetic')
       for (const e of item.events) {
         db.ingest('synthetic', e)
         if (e.type === 'turn/end')

@@ -18,7 +18,6 @@ import { factGroups, factPage } from '../client/dashboard.js'
 import { Personal } from '../client/local.js'
 import { reuse } from '../client/economy.js'
 import { Connection, commands } from './connection.js'
-import { reason } from '../shared/method.js'
 
 interface Session {
   id: string
@@ -230,7 +229,6 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
       if (local.privateMode(s.id)) {
         context.delete(s.id)
         inference.clear()
-        if (connection.pending?.session === s.id) connection.pending = undefined
       }
       if (e.type === 'turn/start') {
         active.add(s.id)
@@ -262,7 +260,7 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
         if (text) {
           register(s, s.seq)
           context.delete(s.id)
-          if (privateText(text)) local.protect(s.id)
+          if (local.legacy(s.id) && privateText(text)) local.protect(s.id)
           else {
             const owner = connection.sync
             if (!connection.allowed(s.id) || !owner.online) return next()
@@ -304,9 +302,7 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
     }),
     z.strictObject({ op: z.literal('cancelTrial') }),
     z.strictObject({ op: z.enum(['authorize', 'consent']), id: z.uuid(), revision: z.int().positive() }),
-    z.strictObject({ op: z.literal('private'), enabled: z.boolean() }),
     z.strictObject({ op: z.literal('autoExtract'), enabled: z.boolean() }),
-    z.strictObject({ op: z.literal('report'), id: z.uuid(), revision: z.int().positive(), reason }),
   ])
   const remove = ctx.connection.fetch.register({
     path: '/api/synap/local',
@@ -341,24 +337,15 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
             return Response.json({ error: 'connect_failed' }, { headers: { 'Cache-Control': 'no-store' } })
           }
         }
-        if (a.op === 'reviewReport') await connection.review(a.id, a.revision, a.accept)
         if (a.op === 'update') {
           await pump()
           await connection.upgrade()
         }
         if (a.op === 'cancelTrial') local.set('trial', '')
-        if (['authorize', 'consent', 'report'].includes(a.op) && local.value('private') === '1')
-          throw Error('private')
         if (a.op === 'authorize' || a.op === 'consent') {
           const ref = { id: a.id, revision: a.revision }
           if (a.op === 'authorize') authorize(local, ref)
           else consent(local, ref)
-        }
-        if (a.op === 'private') {
-          local.toggle(a.enabled)
-          inference.clear()
-          connection.pending = undefined
-          context.clear()
         }
         if (a.op === 'autoExtract') {
           local.setAutoExtract(a.enabled)
@@ -366,10 +353,6 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
           if (!a.enabled) {
             for (const [id, through] of missing) local.skipThrough(id, through)
           } else schedule(100)
-        }
-        if (a.op === 'report') {
-          if (!connection.sync.online || !connection.allowed('panel')) throw Error('disconnected')
-          await connection.sync.request('report', { id: a.id, revision: a.revision, reason: a.reason })
         }
         if (a.op === 'sync' && !missing.size) {
           await pump()

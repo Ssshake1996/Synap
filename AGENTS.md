@@ -33,10 +33,10 @@ No DSH installation, credentials, external model or running database are require
 
 ## Invariants
 
-- Raw conversations, paths, arguments, account information, local identifiers and their hashes do not belong in team requests, model projections, repository fixtures or CI logs. A private session and its descendants must not trigger Synap model requests or uploads.
-- A command exit, message wording or successful write alone cannot prove a task outcome. Keep unsuccessful interventions separate from recommended steps. A repeated check demonstrates an observation under a specific condition, not optimality.
+- Raw conversations, paths, arguments, account information, local identifiers and their hashes do not belong in team requests, model projections, repository fixtures or CI logs. A protected pre-upgrade session and its descendants must not trigger Synap model requests or uploads.
+- A command exit, message wording or successful write alone cannot prove a task outcome. Keep unsuccessful interventions separate from recommended steps. Test the evidence boundary for each failure. A new eligible method publishes immediately after server validation. Only server-side governance can revise or remove it. A repeated check demonstrates an observation under a specific condition, not optimality.
 - A retrieval is advisory. Use independent evidence before approving an edge. A model response cannot grant execution or publication permission. The exercise's simulated operator and ABAB consent are for disposable fixtures only.
-- Verify revisions and revocations before injection. Retain the ban archive across restores. Preserve offline retries, request IDs, data and installation identifiers during upgrades.
+- Verify revisions and revocations before injection. Retain the deletion archive across restores. Count distinct deletions for cooldowns. Re-entry requires new evidence after expiry. Preserve offline retries, request IDs, data and installation identifiers during upgrades.
 - Keep CI self-contained. Never add a real session export, a secret, a private endpoint or a developer profile to this repository. Do not push tags or publish a release without the maintainer's authorization.
 
 ## Example task for a coding agent

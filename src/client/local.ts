@@ -86,6 +86,8 @@ export class Personal {
  CREATE INDEX IF NOT EXISTS team_topic ON team(topic,seen);
  CREATE INDEX IF NOT EXISTS team_hash ON team(hash);
  CREATE TABLE IF NOT EXISTS banned(hash TEXT PRIMARY KEY);
+ CREATE TABLE IF NOT EXISTS cooldowns(library TEXT,hash TEXT,until_ms INTEGER NOT NULL,PRIMARY KEY(library,hash));
+ CREATE TABLE IF NOT EXISTS legacy_sessions(s TEXT PRIMARY KEY REFERENCES sessions(s) ON DELETE CASCADE);
  CREATE TABLE IF NOT EXISTS library_bans(library TEXT,hash TEXT,PRIMARY KEY(library,hash));
  CREATE TABLE IF NOT EXISTS outbox(request TEXT PRIMARY KEY,s TEXT,topic TEXT,hash TEXT,body TEXT,stamp INTEGER,state TEXT,kind TEXT,created INTEGER,target TEXT);
  CREATE INDEX IF NOT EXISTS outbox_state ON outbox(state,created);
@@ -115,6 +117,23 @@ export class Personal {
    INSERT INTO destination VALUES(new.request,coalesce((SELECT library FROM ownership WHERE s=new.s),(SELECT v FROM kv WHERE k='library')));
  END;
  `)
+    this.tx(() => {
+      if (!this.rows('PRAGMA table_info(issues)').some((r) => r.name === 'observed_ms'))
+        this.run('ALTER TABLE issues ADD COLUMN observed_ms INTEGER')
+      if (!this.value('sharingV2')) {
+        this.run('INSERT OR IGNORE INTO legacy_sessions SELECT s FROM sessions')
+        if (this.value('private') === '1') {
+          this.run('UPDATE sessions SET private=1')
+          this.set('private', '0')
+        }
+        this.run('UPDATE issues SET blocked=1,done=upto WHERE s IN (SELECT s FROM sessions WHERE private=1)')
+        this.run(
+          "DELETE FROM outbox WHERE state='queued' AND (kind='report' OR s IN (SELECT s FROM sessions WHERE private=1))",
+        )
+        this.run('DELETE FROM activity WHERE s IN (SELECT s FROM sessions WHERE private=1)')
+        this.set('sharingV2', '1')
+      }
+    })
     this.installation = this.value('installation') || randomUUID()
     this.set('installation', this.installation)
   }
@@ -170,6 +189,7 @@ export class Personal {
         this.run("UPDATE destination SET library=? WHERE library=''", team)
         this.run("UPDATE activity SET library=? WHERE library=''", team)
       } else {
+        this.run('DELETE FROM library_bans WHERE library=?', before)
         this.run('INSERT OR IGNORE INTO library_bans SELECT ?, hash FROM banned', before)
         this.run('DELETE FROM banned')
         this.run('INSERT INTO banned SELECT hash FROM library_bans WHERE library=?', team)
@@ -202,6 +222,9 @@ export class Personal {
   }
   get origin() {
     return this.value('origin:' + this.library) || this.installation
+  }
+  legacy(s: string) {
+    return !!this.get('SELECT 1 FROM legacy_sessions WHERE s=?', s)
   }
   privateMode(s: string) {
     return this.value('private') === '1' || !!this.get('SELECT private FROM sessions WHERE s=?', s)?.private
@@ -299,7 +322,7 @@ export class Personal {
       if (e.type === 'assistant/message' || e.type === 'user/message') delete p.port
       if (e.type === 'user/message' && d.source?.kind === 'user') {
         const text = messageText(d)
-        if (privateText(text)) this.protect(s)
+        if (this.legacy(s) && privateText(text)) this.protect(s)
         p.marker = text.match(/#synap-[a-f0-9]{8}-[AB]\b/)?.[0]
         if (!p.skipped) {
           const o = observation(text, 'goal', e.seq)
@@ -383,7 +406,7 @@ export class Personal {
         }
         const topic =
           !p.skipped && !p.marker
-            ? this.finish(s, p, e.seq, route || p.route, d.reason?.kind === 'completed')
+            ? this.finish(s, p, e.seq, route || p.route, d.reason?.kind === 'completed', e.time)
             : undefined
         next = start(p.skipped ? undefined : (topic ?? p.last))
         next.route = route || p.route
@@ -405,7 +428,14 @@ export class Personal {
       this.run('INSERT OR REPLACE INTO fact_fts(rowid,words) VALUES(?,?)', row.rowid, tokens(fact))
     }
   }
-  private finish(s: string, p: Turn, seq: number, route: Route | undefined, complete: boolean) {
+  private finish(
+    s: string,
+    p: Turn,
+    seq: number,
+    route: Route | undefined,
+    complete: boolean,
+    time?: number,
+  ) {
     if (
       !complete ||
       p.ambiguous ||
@@ -423,11 +453,14 @@ export class Personal {
     const schedule = (topic: string, list: Observation[]) => {
       store(topic, list)
       this.run(
-        `INSERT INTO issues(s,topic,upto,route) VALUES(?,?,?,?) ON CONFLICT(s,topic) DO UPDATE SET upto=excluded.upto,route=excluded.route,retry=0,attempts=0`,
+        `INSERT INTO issues(s,topic,upto,route,observed_ms) VALUES(?,?,?,?,?) ON CONFLICT(s,topic) DO UPDATE SET upto=excluded.upto,route=excluded.route,observed_ms=excluded.observed_ms,retry=0,attempts=0`,
         s,
         topic,
         seq,
         JSON.stringify(route || {}),
+        typeof time === 'number' && Number.isSafeInteger(time) && time > 0
+          ? Math.min(Date.now(), time)
+          : Date.now(),
       )
     }
     let handled = new Set<number>()
@@ -467,8 +500,7 @@ export class Personal {
         if (!prior.hash || prior.blocked) continue
         if (n === 2) {
           this.run('UPDATE issues SET blocked=1 WHERE s=? AND topic=?', s, k)
-          const base = this.base(prior.hash)
-          if (base) this.queue(s, k, seq, 'report', prior.hash, { ...base, reason: 'evidence_lost' })
+          record(this, 'withdrawn', s, k)
         }
       }
       for (const [k, list] of cases.windows) {
@@ -529,7 +561,56 @@ export class Personal {
   private base(hash: string) {
     return this.get('SELECT id,revision FROM team WHERE hash=?', hash)
   }
-  private queue(s: string, topic: string, seq: number, kind: string, hash: string, payload: unknown) {
+  // On upgrade reconcile legacy sets with a timed snapshot, once per library.
+  timedSnapshot() {
+    if (this.value('timed:' + this.library)) return
+    this.tx(() => {
+      this.run('DELETE FROM banned')
+      this.run('DELETE FROM library_bans WHERE library=?', this.library)
+      this.set('epoch', '')
+      this.set('timed:' + this.library, '1')
+    })
+  }
+  expireCooldowns() {
+    const now = Date.now()
+    if (!this.get('SELECT 1 FROM cooldowns WHERE library=? AND until_ms<=? LIMIT 1', this.library, now))
+      return
+    this.tx(() => {
+      this.run(
+        'DELETE FROM banned WHERE hash IN (SELECT hash FROM cooldowns WHERE library=? AND until_ms<=?)',
+        this.library,
+        now,
+      )
+      this.run(
+        'DELETE FROM library_bans WHERE library=? AND hash IN (SELECT hash FROM cooldowns WHERE library=? AND until_ms<=?)',
+        this.library,
+        this.library,
+        now,
+      )
+      this.run('DELETE FROM cooldowns WHERE library=? AND until_ms<=?', this.library, now)
+    })
+  }
+  discardRejectedEvidence(request: string) {
+    // Only forget the rejected proof, never a newer verification awaiting extraction.
+    const issue = this.get(
+      `SELECT i.s,i.topic FROM issues i JOIN outbox o ON o.s=i.s AND o.topic=i.topic AND o.hash=i.hash AND o.stamp=i.upto WHERE o.request=? AND o.kind='proposal' AND o.state='queued'`,
+      request,
+    )
+    if (issue) this.forgetProof(issue.s, issue.topic)
+  }
+  private forgetProof(s: string, topic: string) {
+    this.cancel.get(s)?.abort()
+    this.run('DELETE FROM evidence WHERE s=? AND topic=?', s, topic)
+    this.run('UPDATE issues SET done=upto,card=NULL,hash=NULL,blocked=1 WHERE s=? AND topic=?', s, topic)
+  }
+  private queue(
+    s: string,
+    topic: string,
+    seq: number,
+    kind: 'proposal',
+    hash: string,
+    payload: { method: Method },
+  ) {
     const request = randomUUID()
     this.run(
       "INSERT INTO outbox VALUES(?,?,?,?,?,?,'queued',?,?,NULL)",
@@ -537,7 +618,12 @@ export class Personal {
       s,
       topic,
       hash,
-      JSON.stringify(payload),
+      JSON.stringify({
+        ...payload,
+        verifiedAt:
+          this.get('SELECT observed_ms FROM issues WHERE s=? AND topic=? AND upto=?', s, topic, seq)
+            ?.observed_ms ?? 0,
+      }),
       seq,
       kind,
       Date.now(),
@@ -552,6 +638,7 @@ export class Personal {
     maxCalls = 8,
   ) {
     if (this.working) return
+    this.expireCooldowns()
     const epoch = this.extractionState()
     if (epoch.ended === null) return
     this.working = true
@@ -642,18 +729,16 @@ export class Personal {
             if (result.op === 'none' || result.op === 'support')
               return record(this, result.op === 'none' ? 'noMethod' : 'supported', s, topic)
             const priorHash = j.hash || anchor?.hash
-            const base = priorHash ? this.base(priorHash) : null
             if (result.op === 'withdraw') {
               record(this, 'withdrawn', s, topic)
               this.run('UPDATE issues SET blocked=1,hash=? WHERE s=? AND topic=?', priorHash, s, topic)
               this.run("DELETE FROM outbox WHERE s=? AND topic=? AND state='queued'", s, topic)
-              if (base) this.queue(s, topic, upto, 'report', priorHash, { ...base, reason: 'evidence_lost' })
               return
             }
             const m = result.method!
             const h = fp(m)
             if (j.hash === h) {
-              // A new complete chain can clear an unsent, one-off contradiction. Never reopen a ban or withdrawal.
+              // A fresh local verification can clear an unsent contradiction.
               if (
                 repair &&
                 !j.blocked &&
@@ -693,8 +778,8 @@ export class Personal {
               s,
               topic,
             )
-            if (!blocked && !known)
-              this.queue(s, topic, upto, 'proposal', h, { method: m, ...(base ? { base } : {}) })
+            if (blocked) this.forgetProof(s, topic)
+            else if (!known) this.queue(s, topic, upto, 'proposal', h, { method: m })
           })
         } catch {
           if (!controller.signal.aborted && this.extractionState().id === epoch.id) {
@@ -757,14 +842,27 @@ export class Personal {
           this.run('DELETE FROM anchors WHERE id=? AND revision<=?', r.id, r.revision)
           this.run('DELETE FROM team WHERE id=? AND revision<=?', r.id, r.revision)
           for (const h of r.banned) {
-            this.run('INSERT OR IGNORE INTO banned VALUES(?)', h)
-            this.run(
-              "UPDATE issues SET blocked=1 WHERE hash=? AND s IN (SELECT s FROM ownership WHERE library=(SELECT v FROM kv WHERE k='library'))",
+            const until = r.retryAt?.[h]
+            if (until !== undefined) {
+              this.run('INSERT OR REPLACE INTO cooldowns VALUES(?,?,?)', this.library, h, until)
+            }
+            if (until === undefined || until > Date.now())
+              this.run('INSERT OR IGNORE INTO banned VALUES(?)', h)
+            // Discard the old proof, never schedule it for a timed replay. A
+            // fresh offline verification after the deadline can survive a late feed.
+            const cutoff = until ?? Number.MAX_SAFE_INTEGER
+            for (const issue of this.rows(
+              `SELECT i.s,i.topic FROM issues i JOIN ownership w ON i.s=w.s WHERE w.library=? AND i.hash=?
+               AND NOT EXISTS(SELECT 1 FROM outbox o JOIN destination d USING(request) WHERE d.library=w.library AND o.s=i.s AND o.hash=i.hash AND o.kind='proposal' AND coalesce(json_extract(o.body,'$.verifiedAt'),o.created)>=? AND o.state IN('queued','published','merged','exists'))`,
+              this.library,
               h,
-            )
+              cutoff,
+            ))
+              this.forgetProof(issue.s, issue.topic)
             this.run(
-              "UPDATE outbox SET state='banned',body=NULL WHERE (hash=? OR target=? OR json_extract(body,'$.base.id')=?) AND request IN (SELECT request FROM destination WHERE library=(SELECT v FROM kv WHERE k='library'))",
+              "UPDATE outbox SET state='banned',body=NULL WHERE ((hash=? AND coalesce(json_extract(body,'$.verifiedAt'),created)<?) OR target=? OR json_extract(body,'$.base.id')=?) AND request IN (SELECT request FROM destination WHERE library=(SELECT v FROM kv WHERE k='library'))",
               h,
+              cutoff,
               r.id,
               r.id,
             )

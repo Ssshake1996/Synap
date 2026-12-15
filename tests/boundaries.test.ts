@@ -8,7 +8,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { createServer } from 'node:http'
 import { observation, eligible, validated, type Input } from '../src/client/observe.js'
 import { attach } from '../src/dsh/host.js'
-import { reviewWithModel, auditWithModel } from '../src/server/reviewer.js'
+import { auditWithModel } from '../src/server/reviewer.js'
 
 test('Fail closed on false successes, unsupported steps, self-citation and mixed output', () => {
   const obs = (s: string) => observation(s, 'tool', 1, ['assert'])
@@ -172,18 +172,13 @@ test('Live event gap uses the missing range, preserves private switch and keeps 
     globalThis.fetch = original
   }
 })
-test('Server model transport uses a local chat-completions fixture and checks both response schemas', async (t) => {
+test('Server model transport uses a local chat-completions fixture and rejects unsupported governance actions', async (t) => {
   let calls = 0
   const server = createServer(async (req, res) => {
     let s = ''
     for await (const c of req) s += c
     assert.equal(JSON.parse(s).model, 'test')
-    const reply =
-      calls++ === 0
-        ? { decision: 'hold', target: null }
-        : calls === 2
-          ? { action: 'keep', condition: null }
-          : { decision: 'delete' }
+    const reply = calls++ === 0 ? { action: 'keep', condition: null } : { decision: 'delete' }
     res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(reply) } }] }))
   })
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
@@ -192,9 +187,8 @@ test('Server model transport uses a local chat-completions fixture and checks bo
     server.close()
   })
   const url = 'http://127.0.0.1:' + (server.address() as any).port + '/v1/chat/completions'
-  const review = reviewWithModel(url, 'test')
-  assert.equal((await review({} as any)).decision, 'hold')
-  assert.equal((await auditWithModel(url, 'test')({} as any)).action, 'keep')
-  await assert.rejects(() => review({} as any))
-  assert.equal(calls, 3)
+  const audit = auditWithModel(url, 'test')
+  assert.equal((await audit({} as any)).action, 'keep')
+  await assert.rejects(() => audit({} as any))
+  assert.equal(calls, 2)
 })

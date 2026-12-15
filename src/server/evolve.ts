@@ -59,10 +59,11 @@ export async function maintain(db: Catalog, review: Evaluate, limit = 8) {
         preconditions: [...method.preconditions, decision.condition],
       })
       if (tightened.success && fp(tightened.data) !== fp(method)) {
-        // Same independent candidate review, stale-version, permanent-ban and idempotency checks as a client proposal.
+        // Server-side corrections share the revision, cooldown and idempotency checks.
         await db.submit(
           { requestId: randomUUID(), base: { id: row.id, revision: row.rev }, method: tightened.data },
           '00000000-0000-4000-8000-000000000000',
+          'model',
         )
       }
     }

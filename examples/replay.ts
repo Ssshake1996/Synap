@@ -90,6 +90,8 @@ export async function replay(f: Fixture, extract: Extract = offline) {
   const local = new Personal(':memory:')
   const inputs: Input[] = []
   try {
+    // This fixture represents a session that was already marked private on upgrade.
+    if (f.private) local.protect('example')
     for (const e of events(f)) {
       local.ingest('example', e)
       if (e.type === 'turn/end')

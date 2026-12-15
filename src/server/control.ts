@@ -9,6 +9,8 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { methodSchema, reason } from '../shared/method.js'
+import { agentStatus } from './agent.js'
 import { setTimeout as wait } from 'node:timers/promises'
 import { z } from 'zod'
 import { relation } from '../shared/plan.js'
@@ -27,7 +29,14 @@ const command = z.discriminatedUnion('op', [
   }),
   z.strictObject({ op: z.literal('list') }),
   z.strictObject({ op: z.literal('history'), id: z.uuid() }),
-  z.strictObject({ op: z.enum(['publish', 'reject']), request: z.uuid() }),
+  z.strictObject({ op: z.literal('agent') }),
+  z.strictObject({
+    op: z.literal('correct'),
+    id: z.uuid(),
+    revision: z.int().positive(),
+    method: methodSchema,
+  }),
+  z.strictObject({ op: z.literal('flag'), id: z.uuid(), revision: z.int().positive(), reason }),
   z.strictObject({ op: z.enum(['keep', 'hide', 'delete']), id: z.uuid(), revision: z.int().positive() }),
 ])
 export async function execute(db: Catalog, input: unknown) {
@@ -39,7 +48,14 @@ export async function execute(db: Catalog, input: unknown) {
   if (a.op === 'stats') return db.stats()
   if (a.op === 'restore') return db.restore(a.id, a.revision, a.from)
   if (a.op === 'history') return db.history(a.id)
-  if ('request' in a) return db.decide(a.request, { decision: a.op, target: null }, 'operator')
+  if (a.op === 'agent') return agentStatus()
+  if (a.op === 'correct')
+    return db.submit(
+      { requestId: randomUUID(), method: a.method, base: { id: a.id, revision: a.revision } },
+      '00000000-0000-4000-8000-000000000000',
+      'operator',
+    )
+  if (a.op === 'flag') return db.report(a.id, a.revision, a.reason)
   await db.govern(a.id, a.op, a.revision)
   return 'ok'
 }

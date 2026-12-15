@@ -58,6 +58,7 @@ const fire = async () => {
     assert.equal(plan.paths[0].reason, 'missing')
     assert.equal((await fetch(host + '/v1/admin', { method: 'POST' })).status, 404)
     JSON.parse(cli(['dist/server/admin.js', 'stats']))
+    assert.equal(JSON.parse(cli(['dist/server/admin.js', 'agent'])).publication, 'direct')
     assert.equal(JSON.parse(cli(['dist/server/admin.js', 'list'])).pending.length, 0)
     const { operatorServer } = await import('./dist/server/console.js')
     const local = operatorServer('var', 'smoke-only')

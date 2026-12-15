@@ -4,15 +4,13 @@ import { embeddingProvider } from './embedding.js'
 import { Catalog } from './catalog.js'
 import { httpServer } from './http.js'
 import { maintain } from './evolve.js'
-import { auditWithModel, reviewWithModel } from './reviewer.js'
+import { auditWithModel } from './reviewer.js'
+import { loadAgent } from './agent.js'
 import { listenLocal } from './control.js'
 const env = process.env
 const root = resolve(env.SYNAP_DATA || 'var')
 const interval = Math.max(5000, Number(env.SYNAP_REVIEW_MS || 60000))
-const review =
-  env.SYNAP_MODEL_URL && env.SYNAP_MODEL
-    ? reviewWithModel(env.SYNAP_MODEL_URL, env.SYNAP_MODEL, env.SYNAP_MODEL_KEY)
-    : null
+const agent = await loadAgent()
 const embedding =
   env.SYNAP_EMBED_URL && env.SYNAP_EMBED_MODEL
     ? embeddingProvider(
@@ -35,7 +33,7 @@ http.listen(port, '127.0.0.1', () =>
   console.log(
     'Synap ready on loopback',
     port,
-    review ? 'periodic model review' : 'local operator review only',
+    agent ? 'direct publication, server Agent enabled' : 'direct publication, server Agent disabled',
   ),
 )
 const running = new Set<Promise<unknown>>()
@@ -56,12 +54,11 @@ function repeat(task: () => Promise<unknown>, ms: number) {
 repeat(() => listenLocal(db, resolve(root, 'operator')), 500)
 if (embedding) repeat(() => db.semantics.index(), 15000)
 repeat(() => db.relations.discover(), Math.max(60000, interval))
-if (review) {
-  const nominate = nominationModel(env.SYNAP_MODEL_URL!, env.SYNAP_MODEL!, env.SYNAP_MODEL_KEY)
+if (agent) {
+  const nominate = nominationModel(agent.url, agent.model, agent.key)
   repeat(() => discoverWithModel(db, nominate), Math.max(interval, 60000))
-  const audit = auditWithModel(env.SYNAP_MODEL_URL!, env.SYNAP_MODEL!, env.SYNAP_MODEL_KEY)
+  const audit = auditWithModel(agent.url, agent.model, agent.key)
   repeat(async () => {
-    await db.process(review, Math.min(100, Math.max(1, Number(env.SYNAP_CANDIDATE_BATCH || 12))))
     await maintain(db, audit, Math.min(100, Math.max(1, Number(env.SYNAP_REVIEW_BATCH || 8))))
   }, interval)
 }

@@ -158,6 +158,7 @@ test('A pause fences interrupted turns and historical timestamps while keeping p
   p.ingest('interrupted', { seq: 0, type: 'turn/start', data: {} })
   p.setAutoExtract(false)
   const time = Date.now()
+  p.protect('private')
   events(p, 'private', '#仅本地 单跑通过但整组失败')
   p.ingest('partial', { seq: 0, type: 'turn/start', data: {} })
   await new Promise((resolve) => setTimeout(resolve, 5))
@@ -340,10 +341,8 @@ test('Two PCs, actual HTTP + PostgreSQL + MCP, revisions, no duplicate bodies, d
   assert.equal(a.panel().stats.sent, 1)
   assert.equal(a.panel().stats.sending, 0)
   assert.equal(a.browse().stats.queued, 0)
-  assert.equal((await db.search('order')).length, 0)
-  assert.equal(await B.recall('before', '单跑正常一起跑失败', 2000), '')
-  const publish = async () => ({ decision: 'publish' as const, target: null })
-  assert.equal(await db.process(publish), 1)
+  assert.equal((await db.search('order')).length, 1)
+  assert.match(await B.recall('before', '单跑正常一起跑失败', 2000), /共享状态/)
   const first = (await db.search('order'))[0]
   assert(first)
   b.setAutoExtract(false)
@@ -368,9 +367,7 @@ test('Two PCs, actual HTTP + PostgreSQL + MCP, revisions, no duplicate bodies, d
   await B.run()
   assert.equal(b.panel().stats.sent, 0)
   assert(!('team' in b.panel()) && !('team' in b.panel().stats))
-  assert(
-    (await db.queue()).reports.some((x) => x.id === first.id && x.rev === 1 && x.reason === 'evidence_lost'),
-  )
+  assert.equal((await db.queue()).reports.length, 0)
   assert.equal((await db.get(first.id)).revision, 1)
   assert.equal(await B.recall('different', '无法控制顺序，单跑正常', 2000), '')
   const client = new Client({ name: 'fixture', version: '1.0.0' })
@@ -381,7 +378,6 @@ test('Two PCs, actual HTTP + PostgreSQL + MCP, revisions, no duplicate bodies, d
     'knowledge_hypotheses',
     'knowledge_plan',
     'knowledge_related',
-    'knowledge_report',
     'knowledge_search',
   ])
   const tool = async (name: string, args: Record<string, unknown>) => {
@@ -391,20 +387,17 @@ test('Two PCs, actual HTTP + PostgreSQL + MCP, revisions, no duplicate bodies, d
   }
   assert.equal((await tool('knowledge_search', { problem: 'order' })).methods[0].id, first.id)
   assert((await tool('knowledge_related', { id: first.id })).graph.length >= 6)
-  assert.equal(
-    (await tool('knowledge_report', { id: first.id, revision: 1, reason: 'wrong' })).state,
-    'reported',
-  )
+  assert.equal((await fetch(url + '/v1/report', { method: 'POST' })).status, 404)
   await A.run()
   await B.run()
   events(b, 'two')
   await b.drain(model)
   await B.run()
   assert.equal(requests.filter((x) => x === '/v1/proposals').length, 1)
-  events(a, 'one', '更新对照，换成等时等待仍然失败', true)
-  await a.drain(model)
-  await A.run()
-  await db.process(publish)
+  // An unauthenticated member cannot overwrite a published method.
+  const correction = { requestId: randomUUID(), method: revision, base: { id: first.id, revision: 1 } }
+  assert.equal((await db.submit(correction, randomUUID())).state, 'stale')
+  assert.equal((await db.submit(correction, randomUUID(), 'operator')).state, 'published')
   assert.equal((await db.get(first.id))?.revision, 2)
   assert.equal(await db.get(first.id, 1), null)
   assert.equal(
@@ -413,6 +406,7 @@ test('Two PCs, actual HTTP + PostgreSQL + MCP, revisions, no duplicate bodies, d
   )
   assert(!requests.join(' ').includes('sentinel'))
   const n = requests.length
+  a.protect('private')
   events(a, 'private', '#仅本地 单跑组合测试')
   await a.drain(() => {
     throw Error('private extraction')
@@ -488,18 +482,14 @@ test('Crash replay, branch privacy, no false success, late result cancelled', as
 })
 
 import { maintain } from '../src/server/evolve.js'
-test('Scheduled evolution: narrow, re-review, keep lineage, isolate and ban while revision in flight', async (t) => {
+test('Scheduled evolution narrows on server, keeps lineage, isolates and rejects stale revisions', async (t) => {
   const folder = root(),
     db = await Catalog.open(folder)
   t.after(() => db.store.close())
-  const publish = async () => ({ decision: 'publish' as const, target: null })
   await db.submit({ requestId: randomUUID(), method: { ...card, preconditions: ['serial'] } }, randomUUID())
-  await db.process(publish)
   const m = (await db.search('order'))[0]
   await db.report(m.id, 1, 'missing_condition')
   assert.equal(await maintain(db, async () => ({ action: 'narrow', condition: 'isolate' })), 1)
-  assert.equal((await db.get(m.id)).revision, 1)
-  await db.process(publish)
   assert.equal((await db.get(m.id)).revision, 2)
   assert.equal((await db.history(m.id)).length, 2)
   await db.report(m.id, 2, 'evidence_lost')
@@ -510,17 +500,20 @@ test('Scheduled evolution: narrow, re-review, keep lineage, isolate and ban whil
   assert.equal(await db.restore(m.id, 4, 1), 5)
   assert.deepEqual((await db.get(m.id)).method.preconditions, ['serial'])
   await assert.rejects(() => db.restore(m.id, 4, 2))
-  await db.submit(
-    { requestId: randomUUID(), method: revision, base: { id: m.id, revision: 5 } },
-    randomUUID(),
+  await db.govern(m.id, 'delete', 5)
+  assert.equal(
+    (
+      await db.submit(
+        { requestId: randomUUID(), method: revision, base: { id: m.id, revision: 5 } },
+        randomUUID(),
+        'operator',
+      )
+    ).state,
+    'stale',
   )
-  await db.process(async () => {
-    await db.govern(m.id, 'delete', 5)
-    return publish()
-  })
   assert.equal(await db.get(m.id), null)
   assert.equal((await db.history(m.id)).length, 0)
-  assert.equal((await db.submit({ requestId: randomUUID(), method: revision }, randomUUID())).state, 'banned')
+  assert.equal((await db.submit({ requestId: randomUUID(), method: card }, randomUUID())).state, 'banned')
 })
 
 test('Restore an older database with a current ban ledger before accepting requests', async () => {
@@ -530,7 +523,6 @@ test('Restore an older database with a current ban ledger before accepting reque
   let db = await Catalog.open(folder, undefined, archive)
   const requestId = randomUUID()
   await db.submit({ requestId, method: card }, randomUUID())
-  await db.decide(requestId, { decision: 'publish', target: null }, 'operator')
   const first = (await db.search('order'))[0]
   const { epoch } = await db.bootstrap()
   await db.store.close()
@@ -544,9 +536,12 @@ test('Restore an older database with a current ban ledger before accepting reque
     assert.notEqual((await db.bootstrap()).epoch, epoch)
     assert.equal(await db.get(first.id), null)
     assert.equal((await db.submit({ requestId: randomUUID(), method: card }, randomUUID())).state, 'banned')
-    assert.equal((await db.submit({ requestId: randomUUID(), method: revision }, randomUUID())).state, 'hold')
+    assert.equal(
+      (await db.submit({ requestId: randomUUID(), method: revision }, randomUUID())).state,
+      'published',
+    )
     await assert.rejects(() => db.restore(first.id, 2, 1))
-    assert.equal((await db.stats()).methods[0].state, 'deleted')
+    assert.deepEqual((await db.stats()).methods.map((r) => r.state).sort(), ['active', 'deleted'])
   } finally {
     await db.store.close()
   }
@@ -599,7 +594,8 @@ test('20 offline sessions, deterministic crash/reopen, one team submission, no m
   await online.run()
   assert.equal(online.online, true)
   assert.equal(p.browse().stats.queued, 0)
-  assert.equal((await db.queue()).pending.length, 1)
+  assert.equal((await db.queue()).pending.length, 0)
+  assert.equal((await db.queue()).active.length, 1)
   assert.equal(submitted, 1)
   assert.equal(p.panel().stats.sent, 1)
   assert.equal(p.panel().stats.sending, 0)
@@ -616,7 +612,8 @@ test('20 offline sessions, deterministic crash/reopen, one team submission, no m
   assert.equal(peer.panel().stats.sent, 0)
   assert.equal(peer.panel().stats.sending, 0)
   assert.equal(peer.panel().stats.personal, 1)
-  assert.equal((await db.queue()).pending.length, 1)
+  assert.equal((await db.queue()).pending.length, 0)
+  assert.equal((await db.queue()).active.length, 1)
   events(peer, 'next')
   events(peer, 'next', '用例单跑通过但整组失败', true)
   assert.equal(peer.panel().stats.pending, 1)

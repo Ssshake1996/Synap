@@ -5,14 +5,12 @@ if (location.hash) {
   history.replaceState(null, '', '/')
 }
 let data,
-  tab = 'pending',
+  tab = 'active',
   selection = '',
   busy = false,
   sequence = 0
-const groups = { pending: '待复核', active: '已发布', reports: '反馈', hidden: '已隔离', links: '关系' }
+const groups = { active: '已发布', reports: '反馈', hidden: '已隔离', links: '关系' }
 const names = {
-  pending: '待复核',
-  hold: '需人工复核',
   active: '已发布',
   proposed: '待验证',
   blocked: '已暂停',
@@ -79,7 +77,7 @@ function showMetrics() {
   const s = data.stats
   const n = (o, k) => Number(o.find((r) => r.state === k)?.total || 0)
   const nums = [
-    ['待复核', n(s.inbox, 'pending') + n(s.inbox, 'hold')],
+    ['冷却中', Number(s.cooling || 0)],
     ['已发布方法', n(s.methods, 'active')],
     ['生效关系', n(s.relations, 'active')],
     ['规划命中 / 请求', s.planning.hits + ' / ' + s.planning.plans],
@@ -195,16 +193,7 @@ function detail(r) {
   )
   const group = box('actions')
   if (r.card) el.append(card(r.card))
-  if (tab === 'pending') {
-    if (r.base_id) el.append(node('p', '修订自 ' + r.base_id + ' / v' + r.base_rev))
-    if (r.state === 'hold')
-      el.append(node('p', '请独立核对重复、禁入范围与反例，无法确认时继续保留。', 'error'))
-    for (const [op, t] of [
-      ['reject', '驳回'],
-      ['publish', '批准发布'],
-    ])
-      group.append(btn(t, () => ask(t, { op, request: r.request }), op === 'publish' ? 'primary' : ''))
-  } else if (tab === 'links') {
+  if (tab === 'links') {
     const d = data.dictionary
     el.append(
       node('h3', word(r.kind) + ' · ' + (d.observations[r.port] || word(r.port)) + ' · ' + word(r.scope)),
@@ -254,7 +243,7 @@ function detail(r) {
             t,
             { op, id: r.id, revision: r.rev },
             op === 'delete'
-              ? '永久清除正文与历史修订，禁入指纹将保留。此操作无法撤回。'
+              ? '清除正文和修订，撤销下游依赖。同一指纹按删除次数冷却 1 至 30 天。期满后须有新的验证结果。'
               : op === 'hide'
                 ? '将暂停相关路径，并隔离依赖此方法的派生方法。'
                 : undefined,
@@ -262,7 +251,7 @@ function detail(r) {
         cls,
       )
     }
-    group.append(govern('delete', '永久删除', 'danger'))
+    group.append(govern('delete', '删除并冷却', 'danger'))
     if (tab !== 'hidden') group.append(govern('hide', '隔离'))
     if (tab !== 'active') group.append(govern('keep', tab === 'hidden' ? '重新发布' : '保留方法', 'primary'))
   }

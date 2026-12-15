@@ -199,7 +199,14 @@ test('DSH facade mounts one matching sidebar entry and page per load, with bilin
     assert.equal(active.get('sidebar.panellist').id, active.get('main').key)
     assert.equal(active.get('sidebar.panellist').label(), 'Synap')
     assert.deepEqual(Object.keys(dictionary.zh).sort(), Object.keys(dictionary.en).sort())
-    for (const action of ['search', 'get', 'related', 'report', 'plan', 'hypotheses']) {
+    for (const code of ['zh', 'en']) {
+      const shipped = JSON.parse(
+        readFileSync(new URL(`../plugin/locale/${code}.json`, import.meta.url), 'utf8'),
+      )
+      assert.deepEqual(shipped, { ...dictionary[code] })
+      assert(shipped.sharing && !shipped.privacy && !shipped.tool_report)
+    }
+    for (const action of ['search', 'get', 'related', 'plan', 'hypotheses']) {
       assert.ok(dictionary.zh['tool_' + action] && dictionary.en['use_' + action])
     }
     unload.reverse().forEach((fn) => fn())

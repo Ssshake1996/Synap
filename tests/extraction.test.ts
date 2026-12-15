@@ -191,6 +191,7 @@ test('Only completed paired calls form bounded, private, single-family controls'
     Array.from({ length: 90 }, () => entry()),
   )
   assert.equal(trace(p).length, 80)
+  p.protect(session)
   turn(p, [entry(undefined, true, true), entry(undefined, false)], '私密内容')
   assert.equal(trace(p).length, 0)
   assert.equal(p.panel().stats.pending, 0)
@@ -269,7 +270,7 @@ test('Named tests must run in the same scope and against the same case list acro
   assert.equal(old.o.trace?.target, 'unverified')
   p.close()
 })
-test('Status proposals wait for review, stay separate from business methods and obey bans', async (t) => {
+test('Status methods publish directly, stay separate from business methods and obey cooling periods', async (t) => {
   const db = await Catalog.open(mkdtempSync(join(tmpdir(), 'synap-test-')))
   const http = httpServer(db)
   await new Promise<void>((r) => http.listen(0, '127.0.0.1', r))
@@ -282,12 +283,8 @@ test('Status proposals wait for review, stay separate from business methods and 
     await db.store.close()
   })
   const requestId = randomUUID()
-  const decision = { decision: 'publish' as const, target: null }
-  assert.equal((await db.submit({ method: audit, requestId }, randomUUID())).state, 'hold')
-  assert.equal(await db.process(async () => decision), 0)
-  assert.equal(await db.decide(requestId, decision, 'model'), 'ignored')
-  assert.equal(await sync.recall('before', ask), '')
-  assert.equal(await db.decide(requestId, decision, 'operator'), 'published')
+  assert.equal((await db.submit({ method: audit, requestId }, randomUUID())).state, 'published')
+  assert.match(await sync.recall('before', ask), /宿主错误标志/)
   const active = (await db.search('toolStatus'))[0]
   assert(active)
   assert.equal(intents(ask)[0].when, 'textConflict')
@@ -320,7 +317,6 @@ test('Status proposals wait for review, stay separate from business methods and 
     stop: 'unknown',
   }
   await db.submit({ requestId: randomUUID(), method: business }, randomUUID())
-  await db.process(async () => decision)
   const other = (await db.search('state'))[0]
   await assert.rejects(
     db.relations.suggest({
@@ -385,7 +381,7 @@ test('A reused result key or different host cannot manufacture a contrast, inclu
   assert.equal(partial.o.trace?.target, 'unverified')
   p.close()
 })
-test('An explicit correction of a recalled status method can be withdrawn without reusing a tool result', async () => {
+test('An explicit counterexample stops local use without sending a governance request', async () => {
   const p = new Personal(':memory:')
   const m = { id: randomUUID(), revision: 1, method: audit }
   p.add(m)
@@ -400,7 +396,7 @@ test('An explicit correction of a recalled status method can be withdrawn withou
   })
   assert.equal(n, 1)
   assert.equal(p.panel().stats.pending, 0)
-  assert.equal(p.get("SELECT count(*) n FROM outbox WHERE kind='report'").n, 1)
+  assert.equal(p.get("SELECT count(*) n FROM outbox WHERE kind='report'").n, 0)
   assert.equal(p.candidates('toolStatus').length, 0)
   p.close()
 })

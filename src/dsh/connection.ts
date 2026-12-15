@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { Sync } from '../client/sync.js'
 import type { Personal } from '../client/local.js'
-import { Methods, identify, intranet, pluginVersion, serviceRoot, report } from './service.js'
+import { Methods, identify, intranet, pluginVersion, serviceRoot } from './service.js'
 import { Bundles, Updates, fetchBytes, type Installer } from './update.js'
 export const commands = [
   z.strictObject({ op: z.literal('probe'), url: z.string().max(512) }),
@@ -10,12 +10,6 @@ export const commands = [
     url: z.string().max(512),
     team: z.uuid(),
     transfer: z.boolean().optional(),
-  }),
-  z.strictObject({
-    op: z.literal('reviewReport'),
-    accept: z.boolean(),
-    id: z.uuid(),
-    revision: z.int().positive(),
   }),
   z.strictObject({ op: z.literal('update') }),
 ] as const
@@ -36,7 +30,7 @@ export class Connection {
   private closed = false
   private switching = false
   private installing = false
-  pending?: { data: z.infer<typeof report>; session: string }
+
   readonly preset: string
   constructor(
     private ctx: Runtime,
@@ -60,6 +54,8 @@ export class Connection {
       preset: this.preset,
       custom: !!this.local.value('service'),
       version: pluginVersion,
+      clientPolicy: 'shared',
+      directPublication: this.sync.directPublication,
       tools: this.peer?.tools.map((t) => t.name) ?? [],
       mcp: !this.sync.online
         ? 'offline'
@@ -72,7 +68,6 @@ export class Connection {
               : 'checking',
       mismatch: this.sync.mismatch,
       update: this.update,
-      report: this.pending?.data,
       library: this.local.library.slice(0, 8),
       switching: this.switching,
     }
@@ -108,7 +103,6 @@ export class Connection {
   private detach() {
     this.controller.abort()
     this.peer?.close()
-    this.pending = undefined
     this.peer = undefined
     this.discoveryFailed = false
     this.local.cancelExtraction()
@@ -151,15 +145,6 @@ export class Connection {
     }
     await this.tick()
   }
-  async review(id: string, revision: number, accept: boolean) {
-    const p = this.pending
-    if (!p || p.data.id !== id || p.data.revision !== revision) throw Error('no pending report')
-    if (accept) {
-      if (!this.allowed(p.session) || !this.peer) throw Error('unavailable')
-      await this.peer.call('knowledge_report', p.data)
-    }
-    if (this.pending === p) this.pending = undefined
-  }
   refreshTools() {
     this.refreshAt = 0
   }
@@ -181,7 +166,6 @@ export class Connection {
       if (sync.mismatch) {
         this.peer?.close()
         this.peer = undefined
-        this.pending = undefined
         this.reset()
       }
       return
@@ -197,13 +181,7 @@ export class Connection {
         }
         this.peer?.close()
         this.peer = undefined
-        next.register(
-          this.ctx.tools,
-          (s) => this.peer === next && this.allowed(s),
-          (data, session) => {
-            if (!this.pending) this.pending = { data, session }
-          },
-        )
+        next.register(this.ctx.tools, (s) => this.peer === next && this.allowed(s))
         this.peer = next
         this.discoveryFailed = false
         this.refreshAt = Date.now() + 300000

@@ -31,19 +31,13 @@ export class Refused extends Error {
     super(tag)
   }
 }
-const banRow = z.strictObject({ id: z.uuid(), problem, hashes: z.array(fingerprint).min(1) })
-type Ban = z.infer<typeof banRow>
-export const outcome = z.strictObject({
-  decision: z.enum(['publish', 'merge', 'hold', 'reject']),
-  target: z.uuid().nullable(),
+const banRow = z.strictObject({
+  id: z.uuid(),
+  problem,
+  hashes: z.array(fingerprint).min(1),
+  at: z.int().nonnegative().optional(),
 })
-type Decision = z.infer<typeof outcome>
-export interface ReviewInput {
-  candidate: Method
-  base: string | null
-  related: Array<{ id: string; revision: number; method: Method }>
-}
-export type Reviewer = (input: ReviewInput) => Promise<Decision>
+type Ban = z.infer<typeof banRow>
 export function features(m: Method) {
   return vectorFor(methodTerms(m))
 }
@@ -81,22 +75,51 @@ async function log(q: Sql, event: string, id: string, rev: number, actor: string
 async function check(q: Sql, hashes: string[]) {
   const rows = await q(
     `SELECT DISTINCT ON(hash) hash,state FROM (
- SELECT hash,'banned' AS state,0 AS priority FROM bans WHERE hash=ANY($1::text[])
+ SELECT hash,'banned' AS state,0 AS priority FROM bans WHERE hash=ANY($1::text[]) AND retry_ms > $2
  UNION ALL SELECT hash,'exists',1 FROM fingerprints WHERE hash=ANY($1::text[])
- UNION ALL SELECT hash,state,2 FROM inbox WHERE hash=ANY($1::text[]) AND state IN('pending','hold','rejected')
+ UNION ALL SELECT hash,state,2 FROM inbox WHERE hash=ANY($1::text[]) AND (state IN ('pending','hold') OR (state='rejected' AND created > now()-interval '1 day'))
  ) d ORDER BY hash,priority`,
-    [hashes],
+    [hashes, Date.now()],
   )
   return Object.fromEntries([...hashes.map((h) => [h, 'missing']), ...rows.map((r) => [r.hash, r.state])])
 }
 async function erase(q: Sql, b: Ban, actor: string) {
   const [old] = await q('SELECT rev,state FROM methods WHERE id=$1', [b.id])
-  if (old?.state === 'deleted') return
-  await invalidate(q, b.id)
-  await q(
-    `INSERT INTO bans(hash,id,topic) SELECT h,$2,$3 FROM (SELECT unnest($1::text[]) h UNION SELECT hash FROM fingerprints WHERE id=$2 UNION SELECT hash FROM inbox WHERE base_id=$2 OR target=$2) t ON CONFLICT DO NOTHING`,
-    [b.hashes, b.id, b.problem],
+  const historical = old?.state === 'deleted'
+  const at =
+    b.at ??
+    Number(
+      (
+        await q(
+          "SELECT (extract(epoch FROM created)*1000)::bigint AS at FROM audit WHERE target=$1 AND event='delete' ORDER BY n DESC LIMIT 1",
+          [b.id],
+        )
+      )[0]?.at ?? Date.now(),
+    )
+  // A deletion is an event. Archive replay and duplicate submissions never advance strikes.
+  if (
+    !(
+      await q(
+        'INSERT INTO deletion_events(id,deleted_ms) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING id',
+        [b.id, at],
+      )
+    ).length
   )
+    return
+  if (!historical) await invalidate(q, b.id)
+  await q(
+    `INSERT INTO bans(hash,id,topic,strikes,retry_ms)
+     SELECT h,$2,$3,1,$4::bigint+86400000 FROM (
+       SELECT unnest($1::text[]) h UNION SELECT hash FROM fingerprints WHERE id=$2
+       UNION SELECT hash FROM inbox WHERE base_id=$2 OR target=$2
+       UNION SELECT hash FROM bans WHERE id=$2
+     ) t ON CONFLICT(hash) DO UPDATE SET id=EXCLUDED.id,topic=EXCLUDED.topic,
+     strikes=least(bans.strikes+1,31),
+     retry_ms=$4::bigint+86400000::bigint*least(30,1<<least(5,bans.strikes))`,
+    [b.hashes, b.id, b.problem, at],
+  )
+  await q('DELETE FROM fingerprints WHERE id=$1', [b.id])
+  if (historical) return
   await q(
     "UPDATE inbox SET state='banned',card=NULL WHERE target=$1 OR base_id=$1 OR hash IN (SELECT hash FROM bans WHERE id=$1)",
     [b.id],
@@ -146,12 +169,13 @@ export class Catalog {
         .filter(Boolean)
         .map((s) => banRow.parse(JSON.parse(s)))
       await db.write(async (q) => {
-        const known = new Set((await q('SELECT DISTINCT id FROM bans')).map((r) => r.id))
+        const known = new Set((await q('SELECT id FROM deletion_events')).map((r) => r.id))
         for (const b of records) {
           if (!known.has(b.id)) await erase(q, b, 'recovery')
           known.delete(b.id)
         }
-        if (known.size) throw Error('incomplete ban archive')
+        if (known.size || (await q('SELECT 1 FROM bans WHERE strikes=0 LIMIT 1')).length)
+          throw Error('incomplete ban archive')
         if (restoring) await q('UPDATE synap_meta SET epoch=gen_random_uuid()')
       })
       for (;;) {
@@ -163,7 +187,9 @@ export class Catalog {
           for (const row of batch) await indexTerms(q, row.id, row.card)
         })
       }
-      return new Catalog(db, path, embedding)
+      const catalog = new Catalog(db, path, embedding)
+      await catalog.drainLegacy()
+      return catalog
     } catch (e) {
       await db.close()
       throw e
@@ -174,14 +200,29 @@ export class Catalog {
       'SELECT team_id AS "teamId",epoch,cursor,generation::float8 AS generation FROM synap_meta',
     )
     const cursor = Number(row.cursor)
-    return { ...row, cursor, dictVersion, protocol: 1 }
+    return { ...row, cursor, dictVersion, protocol: 1, timedBans: true, directPublication: true }
   }
-  async feed(epoch?: string, after?: number, limit = 128, cold = after === undefined) {
+  async feed(epoch?: string, after?: number, limit = 128, cold = after === undefined, timed = false) {
     const { epoch: now, cursor } = await this.bootstrap()
     if (epoch !== undefined && (now !== epoch || Number(after) > cursor))
       throw new Refused(409, 'new_snapshot')
-    // A cold install can skip old publications, never old permanent deletions.
+    // A cold install can skip old publications, never invalidations.
     // Advance over an empty historical range without transferring its bodies.
+    const decorate = async (rows: any[]) => {
+      if (timed) {
+        const hashes = rows.flatMap((r) => r.banned)
+        const deadlines = new Map(
+          (hashes.length
+            ? await this.store.read('SELECT hash,retry_ms FROM bans WHERE hash=ANY($1::text[])', [hashes])
+            : []
+          ).map((r) => [r.hash, Number(r.retry_ms)]),
+        )
+        for (const r of rows)
+          if (r.kind === 'delete')
+            r.retryAt = Object.fromEntries(r.banned.map((h: string) => [h, deadlines.get(h) ?? 0]))
+      }
+      return rows
+    }
     let start = after ?? 0
     const tail = Math.max(0, cursor - 512)
     if (cold && start < tail) {
@@ -194,7 +235,7 @@ export class Catalog {
       )
       if (rows.length) {
         const through = rows.length > limit ? rows[limit - 1].n : tail
-        return { epoch: now, through, more: true, changes: rows.slice(0, limit) }
+        return { epoch: now, through, more: true, changes: await decorate(rows.slice(0, limit)) }
       }
       start = tail
     }
@@ -205,39 +246,39 @@ export class Catalog {
    FROM changes c JOIN methods m ON m.id=c.id AND m.rev=c.rev WHERE c.n>$1 AND c.n<=$2 ORDER BY c.n`,
       [start, through],
     )
-    return { epoch: now, through, more: through < cursor, changes: rows }
+    return { epoch: now, through, more: through < cursor, changes: await decorate(rows) }
   }
   check(hashes: string[]) {
     return check(this.store.read, hashes)
   }
-  async submit(input: Proposal, installation: string) {
+  // Inbound proposals may contribute a new method. Only the local operator or
+  // the server-side evolution worker can replace an existing revision.
+  async submit(input: Proposal, installation: string, actor: 'client' | 'operator' | 'model' = 'client') {
     const p = proposal.parse(input)
     const card = canonical(p.method),
       hash = fp(card),
       digest = sha(JSON.stringify([hash, p.base]))
     return this.store.write(async (q) => {
-      const [prev] = await q('SELECT state,digest FROM inbox WHERE request=$1', [p.requestId])
+      const [prev] = await q('SELECT state,digest,target FROM inbox WHERE request=$1', [p.requestId])
       if (prev && prev.digest !== digest) throw new Refused(409, 'id_mismatch')
+      if (prev)
+        return {
+          state: prev.state,
+          accepted: ['published', 'merged'].includes(prev.state),
+          target: prev.target,
+        }
+      if (p.base && actor === 'client') return { state: 'stale', accepted: false }
       const known = (await check(q, [hash]))[hash]
-      if (known === 'banned') return { state: known }
-      if (prev) return { state: prev.state, accepted: true }
       if (known !== 'missing') return { state: known, accepted: false }
-      if (p.base) {
-        const [base] = await q('SELECT rev,state,topic FROM methods WHERE id=$1', [p.base.id])
-        if (base?.state === 'deleted') return { state: 'banned' }
-        if (base?.state !== 'active' || base.rev !== p.base.revision || base.topic !== card.problem)
-          return { state: 'stale' }
-      }
-      // New intervention recipes and status interpretations require operator review.
-      const state =
-        !!card.recovery ||
-        (card.problem === 'config' && card.steps.includes('request')) ||
-        card.problem === 'toolStatus' ||
-        (await q('SELECT 1 FROM bans WHERE topic=$1 LIMIT 1', [card.problem])).length
-          ? 'hold'
-          : 'pending'
-      await q(
-        'INSERT INTO inbox(request,installation,digest,hash,topic,base_id,base_rev,card,state) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+      const [prior] = await q('SELECT retry_ms FROM bans WHERE hash=$1', [hash])
+      if (
+        prior &&
+        (!p.verifiedAt || p.verifiedAt < Number(prior.retry_ms) || p.verifiedAt > Date.now() + 60000)
+      )
+        return { state: 'stale', accepted: false }
+      const [row] = await q(
+        `INSERT INTO inbox(request,installation,digest,hash,topic,base_id,base_rev,card,state)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,'pending') RETURNING *`,
         [
           p.requestId,
           installation,
@@ -247,11 +288,79 @@ export class Catalog {
           p.base?.id ?? null,
           p.base?.revision ?? null,
           JSON.stringify(card),
-          state,
         ],
       )
-      return { state, accepted: true }
+      return this.publish(q, row, actor)
     })
+  }
+
+  private async publish(q: Sql, r: any, actor: string) {
+    const mark = async (state: string, target: string | null = null) => {
+      await q('UPDATE inbox SET state=$2,target=$3,card=NULL WHERE request=$1', [r.request, state, target])
+      await log(q, state, target || r.request, 0, actor)
+      return { state, target, accepted: ['published', 'merged'].includes(state) }
+    }
+    const parsed = methodSchema.safeParse(r.card)
+    if (!parsed.success || r.hash !== fp(parsed.data) || parsed.data.problem !== r.topic)
+      return mark('rejected')
+    const card = canonical(parsed.data)
+    if ((await check(q, [r.hash]))[r.hash] === 'banned') return mark('banned')
+    const [base] = r.base_id ? await q('SELECT * FROM methods WHERE id=$1', [r.base_id]) : []
+    if (r.base_id && (!base || base.rev !== r.base_rev || base.state !== 'active' || base.topic !== r.topic))
+      return mark('stale')
+    const [mapped] = await q('SELECT id FROM fingerprints WHERE hash=$1', [r.hash])
+    if (mapped) return mark('merged', mapped.id)
+    if (base) await invalidate(q, base.id)
+    const id = base?.id || randomUUID(),
+      rev = (base?.rev || 0) + 1
+    await q(
+      `INSERT INTO methods(id,rev,topic,card,state,features) VALUES($1,$2,$3,$4,'active',$5::vector)
+   ON CONFLICT(id) DO UPDATE SET rev=$2,card=$4,features=$5::vector,updated=now(),explore_at=now(),review_at=now()+interval '7 days'`,
+      [id, rev, r.topic, JSON.stringify(card), features(card)],
+    )
+    await q('INSERT INTO revisions(id,rev,card,actor) VALUES($1,$2,$3,$4)', [
+      id,
+      rev,
+      JSON.stringify(card),
+      actor,
+    ])
+    await q('UPDATE reports SET open=false WHERE id=$1 AND rev<$2', [id, rev])
+    await rebuildEdges(q, id, rev, card)
+    await q('INSERT INTO fingerprints(hash,id) VALUES($1,$2)', [r.hash, id])
+    await change(q, id, rev, 'publish', actor)
+    return mark('published', id)
+  }
+
+  private async drainLegacy() {
+    // Older versions used a durable review queue. Validate each historical
+    // payload again, without executing a member's proposed replacement.
+    for (;;) {
+      const n = await this.store.write(async (q) => {
+        const rows = await q(
+          "SELECT * FROM inbox WHERE state IN ('pending','hold') ORDER BY created,request LIMIT 64",
+        )
+        for (const row of rows) {
+          const [ban] = await q('SELECT retry_ms FROM bans WHERE hash=$1', [row.hash])
+          if (ban && Number(ban.retry_ms) > new Date(row.created).getTime()) {
+            await q("UPDATE inbox SET state='banned',card=NULL WHERE request=$1", [row.request])
+            continue
+          }
+          if (row.base_id) {
+            const [parent] = await q(
+              "SELECT 1 FROM methods WHERE id=$1 AND rev=$2 AND topic=$3 AND state='active'",
+              [row.base_id, row.base_rev, row.topic],
+            )
+            if (parent) {
+              await q('UPDATE inbox SET base_id=NULL,base_rev=NULL WHERE request=$1', [row.request])
+              row.base_id = null
+            }
+          }
+          await this.publish(q, row, 'migration')
+        }
+        return rows.length
+      })
+      if (n < 64) return
+    }
   }
   async status(ids: string[], requests: string[]) {
     return {
@@ -322,97 +431,6 @@ export class Catalog {
       return { state: 'reported' }
     })
   }
-  async decide(request: string, choice: Decision, actor: 'model' | 'operator', expectedCursor?: number) {
-    outcome.parse(choice)
-    return this.store.write(async (q) => {
-      const [r] = await q("SELECT * FROM inbox WHERE request=$1 AND state IN ('pending','hold')", [request])
-      if (!r || (actor === 'model' && r.state !== 'pending')) return 'ignored'
-      const mark = async (state: string, target: string | null = null) => {
-        await q(
-          "UPDATE inbox SET state=$2,target=$3,card=CASE WHEN $2='hold' THEN card ELSE NULL END WHERE request=$1",
-          [request, state, target],
-        )
-        await log(q, state, target || request, 0, actor)
-        return state
-      }
-      if ((await check(q, [r.hash]))[r.hash] === 'banned') return mark('banned')
-      const [base] = r.base_id ? await q('SELECT * FROM methods WHERE id=$1', [r.base_id]) : []
-      if (r.base_id && (!base || base.rev !== r.base_rev || base.state !== 'active')) return mark('stale')
-      if (actor === 'model') {
-        if ((await q('SELECT 1 FROM bans WHERE topic=$1 LIMIT 1', [r.topic])).length) return mark('hold')
-        if (Number((await q('SELECT cursor FROM synap_meta'))[0].cursor) !== expectedCursor) return 'retry'
-      }
-      const [mapped] = await q('SELECT id FROM fingerprints WHERE hash=$1', [r.hash])
-      if (mapped) return mark('merged', mapped.id)
-      if (choice.decision === 'reject') return mark('rejected')
-      if (choice.decision === 'hold') return mark('hold')
-      if (choice.decision === 'merge') {
-        const [item] = await q("SELECT id FROM methods WHERE id=$1 AND topic=$2 AND state='active'", [
-          choice.target,
-          r.topic,
-        ])
-        if (!item || base) return mark('hold')
-        await q('INSERT INTO fingerprints(hash,id) VALUES($1,$2)', [r.hash, item.id])
-        return mark('merged', item.id)
-      }
-      const card = methodSchema.parse(r.card)
-      if (base) await invalidate(q, base.id)
-      const id = base?.id || randomUUID(),
-        rev = (base?.rev || 0) + 1
-      await q(
-        `INSERT INTO methods(id,rev,topic,card,state,features) VALUES($1,$2,$3,$4,'active',$5::vector)
-   ON CONFLICT(id) DO UPDATE SET rev=$2,card=$4,features=$5::vector,updated=now(),explore_at=now(),review_at=now()+interval '7 days'`,
-        [id, rev, r.topic, JSON.stringify(card), features(card)],
-      )
-      await q('INSERT INTO revisions(id,rev,card,actor) VALUES($1,$2,$3,$4)', [
-        id,
-        rev,
-        JSON.stringify(card),
-        actor,
-      ])
-      await q('UPDATE reports SET open=false WHERE id=$1 AND rev<$2', [id, rev])
-      await rebuildEdges(q, id, rev, card)
-      await q('INSERT INTO fingerprints(hash,id) VALUES($1,$2)', [r.hash, id])
-      await change(q, id, rev, 'publish', actor)
-      return mark('published', id)
-    })
-  }
-  async process(review: Reviewer, limit = 12) {
-    const requests = await this.store.read(
-      "SELECT * FROM inbox WHERE state='pending' AND retry<=now() ORDER BY retry,created LIMIT $1",
-      [limit],
-    )
-    for (const row of requests) {
-      const { cursor } = await this.bootstrap()
-      const card = methodSchema.parse(row.card)
-      const related = await this.store.read(
-        `SELECT id,rev AS revision,card AS method FROM methods
-   WHERE topic=$1 AND state='active' ORDER BY features <=> $2::vector LIMIT 8`,
-        [row.topic, features(card)],
-      )
-      if (row.base_id && !related.some((r) => r.id === row.base_id)) {
-        const base = await this.get(row.base_id)
-        if (base) related.push(base)
-      }
-      let result: Decision
-      try {
-        result = outcome.parse(await review({ candidate: card, base: row.base_id, related }))
-        if (result.decision === 'merge' && !related.some((r) => r.id === result.target))
-          result = { decision: 'hold', target: null }
-      } catch {
-        await this.store.write((q) =>
-          q(
-            `UPDATE inbox SET attempts=attempts+1,retry=now()+ interval '10 seconds'*least(360,power(2,attempts)),
-    state=CASE WHEN attempts>=5 THEN 'hold' ELSE state END WHERE request=$1 AND state='pending'`,
-            [row.request],
-          ),
-        )
-        continue
-      }
-      await this.decide(row.request, result, 'model', cursor)
-    }
-    return requests.length
-  }
   async govern(
     id: string,
     action: 'keep' | 'hide' | 'delete',
@@ -429,6 +447,7 @@ export class Catalog {
         const b: Ban = {
           id,
           problem: m.topic,
+          at: Date.now(),
           hashes: (
             await q(
               'SELECT hash FROM fingerprints WHERE id=$1 UNION SELECT hash FROM inbox WHERE base_id=$1',
@@ -499,6 +518,9 @@ export class Catalog {
   async stats() {
     return {
       planning: this.planner.stats(),
+      cooling: Number(
+        (await this.store.read('SELECT count(*) AS n FROM bans WHERE retry_ms>$1', [Date.now()]))[0].n,
+      ),
       semantic: await this.semantics.stats(),
       relations: await this.store.read('SELECT state,count(*) AS total FROM method_links GROUP BY state'),
       methods: await this.store.read('SELECT state,count(*) AS total FROM methods GROUP BY state'),

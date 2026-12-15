@@ -6,15 +6,17 @@ const cmd =
     ? { op, value: JSON.parse(id) }
     : op === 'inspect'
       ? { op, id }
-      : op === 'list' || op === 'stats'
+      : op === 'list' || op === 'stats' || op === 'agent'
         ? { op }
         : op === 'restore'
           ? { op, id, revision: Number(rev), from: Number(from) }
           : op === 'history'
             ? { op, id }
-            : ['publish', 'reject'].includes(op)
-              ? { op, request: id }
-              : { op, id, revision: Number(rev) }
+            : op === 'correct'
+              ? { op, id, revision: Number(rev), method: JSON.parse(from) }
+              : op === 'flag'
+                ? { op, id, revision: Number(rev), reason: from }
+                : { op, id, revision: Number(rev) }
 console.log(
   JSON.stringify(await sendLocal(resolve(process.env.SYNAP_DATA || 'var', 'operator'), cmd), null, 2),
 )

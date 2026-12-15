@@ -7,7 +7,6 @@ import {
   problems,
   proposal,
   fingerprint,
-  reason,
   render,
   describe,
   type Published,
@@ -25,9 +24,8 @@ const id = z.uuid(),
       .default([]),
     limit: z.int().min(1).max(25).default(5),
   })
-const flag = z.strictObject({ id, revision: rev, reason })
 function tools(db: Catalog) {
-  const m = new McpServer({ name: 'synap', version: '1.1.0-rc.4' })
+  const m = new McpServer({ name: 'synap', version: '1.1.0-rc.5' })
   const result = (structuredContent: Record<string, unknown>, text?: string) => ({
     structuredContent,
     content: [{ type: 'text' as const, text: text || JSON.stringify(structuredContent) }],
@@ -65,11 +63,6 @@ function tools(db: Catalog) {
       inputSchema: z.strictObject({ id }),
     },
     async (a) => result(await db.related(a.id)),
-  )
-  m.registerTool(
-    'knowledge_report',
-    { description: '提交复核请求，不提交实例，不能直接删除。', inputSchema: flag },
-    async (a) => result(await db.report(a.id, a.revision, a.reason)),
   )
   m.registerTool(
     'knowledge_plan',
@@ -143,9 +136,7 @@ export function httpServer(db: Catalog, hosts = ['localhost', '127.0.0.1', '[::1
       const u = new URL(req.url || '/', 'http://localhost')
       if (
         req.method === 'POST' &&
-        !/^\/(?:mcp|v1\/(?:check|proposals|plan|verify|hypotheses|trials|status|search|report))$/.test(
-          u.pathname,
-        )
+        !/^\/(?:mcp|v1\/(?:check|proposals|plan|verify|hypotheses|trials|status|search))$/.test(u.pathname)
       )
         throw new Refused(404, 'not_found')
       const payload = req.method === 'POST' ? await body(req) : undefined
@@ -159,13 +150,13 @@ export function httpServer(db: Catalog, hosts = ['localhost', '127.0.0.1', '[::1
       const path = req.method + ' ' + u.pathname
       switch (path) {
         case 'GET /health':
-          result = { ok: true, version: '1.1.0-rc.4' }
+          result = { ok: true, version: '1.1.0-rc.5' }
           break
         case 'GET /v1/bootstrap':
           result = await db.bootstrap()
           break
         case 'GET /v1/snapshot':
-          result = await db.feed()
+          result = await db.feed(undefined, undefined, 128, true, req.headers['x-synap-cooldown'] === '1')
           break
         case 'GET /v1/changes':
           result = await db.feed(
@@ -177,6 +168,7 @@ export function httpServer(db: Catalog, hosts = ['localhost', '127.0.0.1', '[::1
               .parse(u.searchParams.get('after') ?? -1),
             128,
             u.searchParams.get('cold') === '1',
+            req.headers['x-synap-cooldown'] === '1',
           )
           break
         case 'POST /v1/check':
@@ -221,11 +213,6 @@ export function httpServer(db: Catalog, hosts = ['localhost', '127.0.0.1', '[::1
         case 'POST /v1/search': {
           const a = qtopic.parse(payload)
           result = await db.search(a.problem, a.limit, a.actions)
-          break
-        }
-        case 'POST /v1/report': {
-          const a = flag.parse(payload)
-          result = await db.report(a.id, a.revision, a.reason)
           break
         }
         default:
