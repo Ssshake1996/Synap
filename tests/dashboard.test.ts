@@ -206,3 +206,52 @@ test('DSH facade mounts one matching sidebar entry and page per load, with bilin
     assert.equal(active.size, 0)
   }
 })
+
+test('A newly loaded UI can still read the strict RC2 engine until DSH restarts', async () => {
+  const effects: Array<() => unknown> = []
+  const requests: Array<{ body: string; headers: Record<string, string> }> = []
+  const react = {
+    createElement: () => null,
+    useState: (init: any) => [typeof init === 'function' ? init() : init, () => {}],
+    useRef: (current: any) => ({ current }),
+    useEffect: (fn: () => unknown) => effects.push(fn),
+    useCallback: (fn: unknown) => fn,
+  }
+  let page: () => unknown = () => null
+  runInNewContext(readFileSync(new URL('../plugin/client.js', import.meta.url), 'utf8'), {
+    window: {
+      __ModuleLoader__: {
+        load(spec: any) {
+          spec
+            .factory(() => react)
+            .apply({
+              effect: (fn: () => unknown) => fn(),
+              locale: { register() {}, bind: () => (key: string) => key },
+              slots: {
+                inject: (name: string, fn: () => unknown) => fn(),
+                register: (spec: { name: string }, component: () => unknown) => {
+                  if (spec.name === 'main') page = component
+                },
+              },
+            })
+        },
+      },
+    },
+    sessionStorage: { getItem: () => null },
+    AbortController,
+    setInterval: () => 0,
+    clearInterval: () => {},
+    fetch: async (_: string, opts: any) => {
+      requests.push(opts)
+      return { ok: true, json: async () => ({ local: [], service: { version: '1.1.0-rc.2', tools: [] } }) }
+    },
+  })
+  page()
+  const disposals = effects.map((fn) => fn())
+  await new Promise((resolve) => setImmediate(resolve))
+  for (const stop of disposals) if (typeof stop === 'function') stop()
+  assert.equal(requests.length, 1)
+  assert.deepEqual(JSON.parse(requests[0].body), { op: 'read', q: '' })
+  assert.equal(requests[0].headers['x-synap-facts'], 'paged')
+  assert.equal(requests[0].headers['x-synap-panel'], '1')
+})

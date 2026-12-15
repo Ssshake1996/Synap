@@ -381,7 +381,11 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
             online: connection.sync.online,
             problem,
             // The current panel pages facts separately. Keep the read contract for older clients.
-            ...local.panel(a.op === 'read' ? a.q : '', 40, a.op === 'read' && a.includeFacts !== false),
+            ...local.panel(
+              a.op === 'read' ? a.q : '',
+              40,
+              a.op === 'read' && a.includeFacts !== false && req.headers.get('x-synap-facts') !== 'paged',
+            ),
           },
           { headers: { 'Cache-Control': 'no-store' } },
         )

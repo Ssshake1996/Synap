@@ -138,6 +138,7 @@ window.__ModuleLoader__.load({
       u_manual: '请通过 DSH 插件管理安装',
       u_current: '已是当前版本',
       u_restart: '已安装，请重启 DSH 生效',
+      restartPanel: '新版界面已安装。请保存当前工作并重启 DSH，启用本机事实、处理记录和验证详情。',
       u_engine: '引擎已就绪，请重启 DSH 生效',
       u_cancelled: '安装已取消',
       u_overridden: '安装被本地配置覆盖',
@@ -364,6 +365,8 @@ window.__ModuleLoader__.load({
       u_manual: 'Install via DSH plugin manager',
       u_current: 'Up to date',
       u_restart: 'Installed. Restart DSH to apply.',
+      restartPanel:
+        'The interface has been updated. Save your work and restart DSH to enable local facts, activity and trial details.',
       u_engine: 'Engine ready. Restart DSH to apply.',
       u_cancelled: 'Installation cancelled',
       u_overridden: 'Overridden by local settings',
@@ -1073,8 +1076,8 @@ window.__ModuleLoader__.load({
           h('small', { className: 'sp-footnote' }, t('journalHint')),
         )
       }
-      function Tools({ service, reload, busy }) {
-        const state = service.mcp || (service.tools.length ? 'ready' : 'offline')
+      function Tools({ service, reload, busy, online }) {
+        const state = service.mcp || (online && service.tools.length ? 'ready' : 'offline')
         const ready = state === 'ready'
         const label = t('mcp_' + state) + (ready ? ' · ' + service.tools.length : '')
         return h(
@@ -1107,12 +1110,13 @@ window.__ModuleLoader__.load({
                       : 'mcpMissing',
               ),
             ),
-            h(
-              'button',
-              { className: 'sp-link', onClick: reload, disabled: busy },
-              ic('sync', 15),
-              t('reloadTools'),
-            ),
+            service.mcp &&
+              h(
+                'button',
+                { className: 'sp-link', onClick: reload, disabled: busy },
+                ic('sync', 15),
+                t('reloadTools'),
+              ),
           ),
           !ready && service.tools.length > 0 && h('small', { className: 'sp-footnote' }, t('mcpStale')),
           h(
@@ -1249,8 +1253,14 @@ window.__ModuleLoader__.load({
               const r = await fetch('/api/synap/local', {
                 method: 'POST',
                 signal: ctl.signal,
-                headers: { 'Content-Type': 'application/json', 'x-synap-panel': '1' },
-                body: JSON.stringify(a.op === 'read' ? { ...a, includeFacts: false } : a),
+                // DSH can serve the new UI before it restarts the previous engine.
+                // The old engine validates an exact JSON shape but ignores this header.
+                headers: {
+                  'Content-Type': 'application/json',
+                  'x-synap-panel': '1',
+                  'x-synap-facts': 'paged',
+                },
+                body: JSON.stringify(a),
               })
               if (!r.ok) throw Error('unavailable')
               return r.json()
@@ -1286,6 +1296,7 @@ window.__ModuleLoader__.load({
           }
         }, [])
         const service = state?.service
+        const previousEngine = !!state && !Array.isArray(state.activity)
         R.useEffect(() => {
           if (settings && service && !address && !probe) setAddress(service.url)
         }, [settings, service?.url])
@@ -1381,7 +1392,7 @@ window.__ModuleLoader__.load({
                   probe.changed && act('transfer', () => connect(true)),
                 ),
               ),
-            h(Tools, { service, busy, reload: () => load({ op: 'refreshTools' }) }),
+            h(Tools, { service, busy, online: state.online, reload: () => load({ op: 'refreshTools' }) }),
             h(
               'div',
               { className: 'synap-row' },
@@ -1705,8 +1716,11 @@ window.__ModuleLoader__.load({
               ),
             ),
             service?.mismatch && h('p', { className: 'synap-warn' }, t('mismatch')),
+            previousEngine &&
+              h('p', { role: 'status', className: 'sp-marker synap-warn' }, t('restartPanel')),
             service && settings && settingsPanel(),
-            !settings &&
+            !previousEngine &&
+              !settings &&
               ['engine', 'restart', 'manual'].includes(service?.update.state) &&
               h('p', { role: 'status' }, t('u_' + service.update.state)),
             service?.report &&
@@ -1851,7 +1865,7 @@ window.__ModuleLoader__.load({
               )
             }),
             state?.problem && h('p', { role: 'alert', className: 'synap-warn' }, t('problem')),
-            stats && more(),
+            stats && !previousEngine && more(),
           ),
         )
       }

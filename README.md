@@ -1,10 +1,10 @@
-# Synap 1.1.0-rc.3 · 内网团队方法库
+# Synap 1.1.0-rc.4 · 内网团队方法库
 
 团队共享的是能跨对象复用、能复测、知道何时停止的处理方法。个人环境事实留在成员电脑。服务端独立提供 MCP，DSH 是首个客户端。默认空库，不包含演示会话、成员凭证或模型密钥。
 
-[下载 1.1.0-rc.3](https://github.com/Ssshake1996/Synap/releases/tag/v1.1.0-rc.3) · [稳定版 1.0.0](https://github.com/Ssshake1996/Synap/releases/tag/v1.0.0) · [架构与数据流](ARCHITECTURE.md) · [验收范围](ACCEPTANCE.md) · [版本记录](CHANGELOG.md)
+[下载 1.1.0-rc.4](https://github.com/Ssshake1996/Synap/releases/tag/v1.1.0-rc.4) · [稳定版 1.0.0](https://github.com/Ssshake1996/Synap/releases/tag/v1.0.0) · [架构与数据流](ARCHITECTURE.md) · [验收范围](ACCEPTANCE.md) · [版本记录](CHANGELOG.md)
 
-**1.1.0-rc.3 候选版** 在“我的知识 → 团队服务”中设置一个内网地址，推送、回流、主动召回、MCP 与签名更新共用该地址。同库成员共享已发布的方法。新版支持分类查找本机事实、追踪个人处理进度、查看方法和对照验证详情，并可重新发现 MCP 工具。真实团队的增量收益仍需留出任务验证。
+**1.1.0-rc.4 候选版** 在“我的知识 → 团队服务”中设置一个内网地址，推送、回流、主动召回、MCP 与签名更新共用该地址。同库成员共享已发布的方法。新版支持分类查找本机事实、追踪个人处理进度、查看方法和对照验证详情，并可重新发现 MCP 工具。真实团队的增量收益仍需留出任务验证。
 
 ## 用 Agent 开发与验收
 
@@ -46,10 +46,10 @@ npm run accept
 
 | 拿到的文件 | 使用者 | 内容 |
 | --- | --- | --- |
-| `synap-server-1.1.0-rc.3.zip` | 运维 | 编译好的服务端、运行依赖、启动器、管理控制台、CLI、冷备份工具、反代示例。需安装 Node.js 24.11 或兼容的 24.x |
-| `dsh-synap-1.1.0-rc.3.tgz` | 成员 | DSH 适配器、客户端引擎、界面及默认服务地址 `https://synap.internal` |
-| `synap-source-1.1.0-rc.3.zip` | 开发与验收 | 源码、锁文件、测试、构建脚本和验收说明 |
-| `synap-pilot-1.1.0-rc.3.zip` | 试用评审 | 可离线运行的采集、验收和跨项目配对评分工具 |
+| `synap-server-1.1.0-rc.4.zip` | 运维 | 编译好的服务端、运行依赖、启动器、管理控制台、CLI、冷备份工具、反代示例。需安装 Node.js 24.11 或兼容的 24.x |
+| `dsh-synap-1.1.0-rc.4.tgz` | 成员 | DSH 适配器、客户端引擎、界面及默认服务地址 `https://synap.internal` |
+| `synap-source-1.1.0-rc.4.zip` | 开发与验收 | 源码、锁文件、测试、构建脚本和验收说明 |
+| `synap-pilot-1.1.0-rc.4.zip` | 试用评审 | 可离线运行的采集、验收和跨项目配对评分工具 |
 | `SHA256SUMS.txt` | 分发人员 | 对照可信交付渠道核验以上文件 |
 
 ## 快速启动
@@ -96,7 +96,7 @@ node ops/supervise.mjs
 成员从团队分发渠道安装一次插件。桌面端使用 desktop 配置，Web 端将下例中的 desktop 改为 web。首次安装后重启对应的 DSH 实例。
 
 ```powershell
-dsh plugin --profile desktop add 'D:\Packages\dsh-synap-1.1.0-rc.3.tgz'
+dsh plugin --profile desktop add 'D:\Packages\dsh-synap-1.1.0-rc.4.tgz'
 ```
 
 - 运维预配的默认地址可用时无需操作。否则进入“我的知识 → 团队服务”，填写一个 HTTPS 内网地址，选择“测试连接”，核对地址与库编号后“保存并应用”。支持反代子路径，粘贴结尾的 /v1 或 /mcp 会归一到根地址。恢复默认也须测试并保存。插件中保存的地址优先于 SYNAP_URL 和包内预设。连接目标限内网私有地址或本机回环，禁止携带凭证、查询参数或片段。运维仍应限制出站网络与可信 DNS。

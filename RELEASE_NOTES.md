@@ -1,4 +1,6 @@
-# Synap 1.1.0-rc.3 · 个人工作台
+# Synap 1.1.0-rc.4 · 个人工作台
+
+**从 RC2 或 RC3 升级** 建议直接安装本版。修复 DSH 在重启前加载新界面、仍使用 RC2 后台时出现的工作台读取错误。看到提示时请保存工作并重启 DSH，以启用新版详情和 MCP 重新发现。
 
 保留四张个人进度卡、自动提取开关与单一服务地址。个人事实按需在本机读取，处理记录只保存时间、原因代码及必要的本机关联，不保存会话正文和工具参数。
 
@@ -12,6 +14,6 @@
 
 ## 文件选择
 
-成员安装 `dsh-synap-1.1.0-rc.3.tgz`，运维部署 `synap-server-1.1.0-rc.3.zip`，开发者使用源码包，试用评审使用 `synap-pilot-1.1.0-rc.3.zip`。按 SHA256SUMS.txt 校验这四件文件。内网更新另用带签名清单的更新包，运维部署后客户端才可获取。
+成员安装 `dsh-synap-1.1.0-rc.4.tgz`，运维部署 `synap-server-1.1.0-rc.4.zip`，开发者使用源码包，试用评审使用 `synap-pilot-1.1.0-rc.4.zip`。按 SHA256SUMS.txt 校验这四件文件。内网更新另用带签名清单的更新包，运维部署后客户端才可获取。
 
-升级前备份程序、个人库、团队库与独立禁入档案。先升级服务再更换客户端。安装后请重启 DSH。详见 [部署说明](https://github.com/Ssshake1996/Synap/blob/v1.1.0-rc.3/README.md) 与 [验收记录](https://github.com/Ssshake1996/Synap/blob/v1.1.0-rc.3/ACCEPTANCE.md)。
+升级前备份程序、个人库、团队库与独立禁入档案。先升级服务再更换客户端。安装后请重启 DSH。详见 [部署说明](https://github.com/Ssshake1996/Synap/blob/v1.1.0-rc.4/README.md) 与 [验收记录](https://github.com/Ssshake1996/Synap/blob/v1.1.0-rc.4/ACCEPTANCE.md)。
