@@ -1,4 +1,4 @@
-import { sha, type Problem } from '../shared/method.js'
+import { sha, type Problem, type RepairAction } from '../shared/method.js'
 import { actionsFor, messageText, type Observation } from './observe.js'
 import { layer } from './results.js'
 
@@ -14,7 +14,17 @@ export type Trace = {
   family?: number
   subject?: number
 }
-export type Binding = { family: string; subject?: string }
+export type Binding = {
+  family: string
+  subject?: string
+  object?: string
+  started?: number
+  domain?: Problem
+  repair?: RepairAction
+  failing?: string
+  value?: string
+  identified?: boolean
+}
 export type Call = {
   seq: number
   action: string[]
@@ -48,6 +58,11 @@ const argumentKey = (args: Record<string, unknown>) =>
 const ids = [
   'projectId',
   'workspaceId',
+  'tenantId',
+  'environment',
+  'hostId',
+  'deviceId',
+  'cwd',
   'taskId',
   'resourceId',
   'targetId',
@@ -61,7 +76,19 @@ const ids = [
 function identity(a: Record<string, any>) {
   const keys = ids.filter((k) => Object.hasOwn(a, k))
   if (
-    !keys.some((k) => !['projectId', 'workspaceId', 'field'].includes(k)) ||
+    !keys.some(
+      (k) =>
+        ![
+          'projectId',
+          'workspaceId',
+          'field',
+          'tenantId',
+          'environment',
+          'hostId',
+          'deviceId',
+          'cwd',
+        ].includes(k),
+    ) ||
     keys.some((k) => !scalar(a[k]) || a[k] === '')
   )
     return
@@ -79,7 +106,11 @@ function category(name: string, args: Record<string, any>, cmd: string): Operati
   ) {
     return testCommand.test(cmd) && !/[;&|<>\r\n]/.test(cmd) ? 'test' : 'command'
   }
-  if (/(?:^|_)(?:write|set|edit|create|patch|update|delete|remove|move|replace|add|post)(?:_|$)/.test(name))
+  if (
+    /(?:^|_)(?:write|set|edit|create|patch|update|delete|remove|move|replace|add|post|reload|invalidate|rebind)(?:_|$)/.test(
+      name,
+    )
+  )
     return 'mutation'
   if (/(?:^|_)(?:get|read|readback|verify|check|fetch)(?:_|$)/.test(name)) return 'readback'
   if (
@@ -103,8 +134,36 @@ export function startCall(seq: number, d: any): Call {
   const operation = category(name, args, cmd)
   const sub = [args.action, args.operation, args.subcommand, args.method].map((v) => (scalar(v) ? v : null))
   const family = digest([d.name, operation, sub])
-  const binding: Binding = { family }
+  const binding: Binding = { family, started: seq }
+  // Bind changes to the same local namespace and object as the independent verifier.
+  const ref = identity(args)
+  const contract =
+    /^(.*?)(read|get|verify|check|write|set|update|reload|invalidate|rebind)_(state|cache|config|data)$/.exec(
+      name,
+    )
+  if (ref && contract && !sub.some(Boolean)) {
+    const [, ns, verb, domain] = contract
+    binding.object = digest([ns, domain, ref])
+    binding.domain = domain as Problem
+    if (operation === 'mutation') {
+      if (verb === 'reload' && domain === 'config') binding.repair = 'reloadConfig'
+      else if (verb === 'invalidate' && domain === 'cache') binding.repair = 'invalidateEntry'
+      else if (verb === 'rebind' && domain === 'state') binding.repair = 'renewBinding'
+      else if (['write', 'set', 'update'].includes(verb) && scalar(args.value)) binding.repair = 'applyValue'
+    }
+  } else if (
+    ref &&
+    (operation === 'test' || name === 'apply_patch') &&
+    typeof args.path === 'string' &&
+    args.path
+  ) {
+    binding.object = digest(['tests', ref])
+    binding.domain = 'tests'
+    if (name === 'apply_patch') binding.repair = 'patchTarget'
+  }
   const call: Call = { seq, operation, binding, action: [], ...(!name ? { invalid: true } : {}) }
+  if (binding.repair === 'applyValue') binding.value = digest(args.value)
+  if (binding.object) call.object = ref
   if (operation === 'test' || operation === 'command') {
     const simpleTest = name === 'test'
     call.simpleTest = simpleTest
@@ -195,7 +254,8 @@ export function decodeResult(call: Call, d: any, source: number) {
   const text = nested ? [nested.stdout, nested.stderr].filter((x) => typeof x === 'string').join('\n') : raw
   const exit = codes[0]
   if (op === 'test' && error !== 'unknown' && binding) {
-    const outcome = layer(text, error, exit, (names) => {
+    const outcome = layer(text, error, exit, (names, failed) => {
+      binding.failing = failed
       binding.subject = digest([call.scope, names])
     })
     if (outcome) {
@@ -245,14 +305,48 @@ export function decodeResult(call: Call, d: any, source: number) {
           (!ids.some((k) => Object.hasOwn(r, k)) || identity(r) === call.object),
       )
     if (consistent && values.length && values.every(scalar) && new Set(values.map(digest)).size === 1) {
+      binding.identified = sources.some((r) => !!call.object && identity(r) === call.object)
+      binding.value = call.expected
       trace.target = digest(values[0]) === call.expected ? 'passed' : 'failed'
       o.action = ['consistency', 'checkValue']
-      o.topic = ['state']
+      o.topic = [binding.domain ?? 'state']
     }
   }
   o.result = [
     { passed: 'positive', failed: 'negative', skipped: 'skipped', unverified: 'unknown' }[trace.target],
   ]
+  if (
+    op === 'mutation' &&
+    binding?.object &&
+    binding.repair &&
+    binding.domain &&
+    call.object &&
+    flag === false &&
+    !error &&
+    ['absent', 'zero'].includes(trace.process) &&
+    body &&
+    body.applied === true &&
+    identity(body) === call.object &&
+    !body.error &&
+    body.ok !== false &&
+    body.success !== false &&
+    (!Object.hasOwn(body, 'status') || ['completed', 'ok', 'success'].includes(body.status)) &&
+    !(
+      binding.repair === 'applyValue' &&
+      Object.hasOwn(body, 'value') &&
+      digest(body.value) !== binding.value
+    ) &&
+    (!message?.details ||
+      !ids.some((k) => Object.hasOwn(message.details, k)) ||
+      identity(message.details) === call.object) &&
+    !message?.details?.error &&
+    message?.details?.applied !== false &&
+    message?.details?.success !== false
+  ) {
+    o.topic = [binding.domain]
+    o.action = [binding.repair]
+    o.result = ['applied']
+  }
   return { o, text, exit, error }
 }
 export const auditTopic: Problem = 'toolStatus'

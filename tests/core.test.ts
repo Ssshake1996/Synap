@@ -54,7 +54,7 @@ function events(l: Personal, s: string, goal = '用例单跑通过但整组失�
   )
   send('turn/end', { reason: { kind: 'completed' } })
 }
-function model(a: Input) {
+async function model(a: Input) {
   assert(!JSON.stringify(a).includes('sentinel'))
   return {
     op: a.previous ? 'revise' : 'propose',
@@ -126,7 +126,7 @@ test('Two PCs, actual HTTP + PostgreSQL + MCP, revisions, no duplicate bodies, d
     route,
   )
   b.ingest('after', { seq: 1, type: 'turn/end', data: { reason: { kind: 'completed' } } }, route)
-  await b.drain((input) => {
+  await b.drain(async (input) => {
     assert.equal(fp(input.previous!), fp(card))
     return { op: 'withdraw', evidence: [0], method: null }
   })

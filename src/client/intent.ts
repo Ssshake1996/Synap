@@ -107,6 +107,35 @@ function testsAsked(text: string) {
   }
   return found
 }
+export function missingConditions(text: string) {
+  const unavailable = /(?:无法|不能|不可|没有条件|不支持)/
+  const checks: [keyof typeof conditions, RegExp][] = [
+    ['clock', /(?:分段)?计时|测时|读取时钟/],
+    ['observe', /(?:独立)?(?:读回|回读|读取源值)/],
+    ['identity', /确定目标|确认对象/],
+    ['serial', /控制(?:执行)?顺序|串行/],
+    ['safe', /授权操作|隔离环境/],
+  ]
+  return checks
+    .filter(([, p]) => new RegExp(unavailable.source + '.{0,5}(?:' + p.source + ')').test(text))
+    .map(([k]) => k)
+}
+// Only explicit follow-ups may apply a new observation to a previously delivered hop.
+export function continuedObservation(text: string) {
+  if (
+    !/继续|按上一步|接上一步|按刚才/.test(text) ||
+    /猜测|可能|假设|如果|尚未|未确认|没有|并未|不能确定|是否|无法控制|不再|不要|跳过|不查|不问|未超过|未超时|未复现|未发生|未发现|不超时|不超过|未超出|没超时|未见|否认|并非|不是|换个问题/.test(
+      text,
+    )
+  )
+    return
+  const matches: Method['branches'][number]['when'][] = []
+  if (/(?:实测|已确认|已测得|测得|已验证).{0,12}(?:超时|超过(?:时限|限制|截止时间|阈值))/.test(text))
+    matches.push('timeout')
+  if (/(?:实测|已确认|已验证).{0,8}(?:读回|回读).{0,5}不一致/.test(text)) matches.push('mismatch')
+  if (/(?:实测|已确认|已验证).{0,5}源值已更新.{0,8}(?:仍读到旧值|读值仍旧)/.test(text)) matches.push('stale')
+  return matches.length === 1 ? matches[0] : undefined
+}
 export function intents(input: string): Goal[] {
   const text = input.normalize('NFKC').slice(-8192),
     a = analyze(text)
@@ -122,9 +151,12 @@ export function intents(input: string): Goal[] {
     ...(noCache ? ['cache'] : []),
     ...(skipSlow ? ['slow'] : []),
   ]
+  const missing = missingConditions(text)
   function add(problem: Problem, when?: string, conditional = false) {
     if (!exclude.includes(problem) && !result.some((x) => x.problem === problem && x.when === when))
-      result.push(requestGoal.parse({ problem, when, actions: word, conditional, single, mixed, exclude }))
+      result.push(
+        requestGoal.parse({ problem, when, actions: word, conditional, single, mixed, exclude, missing }),
+      )
   }
   if (topics.includes('toolStatus') && !/(不问|不查|无需|跳过).{0,5}(工具|宿主)/.test(text)) {
     const missing =
@@ -197,11 +229,28 @@ const halt: Partial<Record<Method['stop'], string>> = {
 }
 const act: Partial<Record<Action, string>> = {
   timing: '查时间窗口与超时',
+  logs: '核对分段日志',
   stages: '分段计时',
   consistency: '核对源值与读值',
 }
 function line(s: Step) {
   const m = s.item.method
+  if (m.recovery) {
+    const r = m.recovery
+    return (
+      '[' +
+      key(s.item) +
+      '] ' +
+      (s.conditional ? '若缓存随时龄变化，' : '') +
+      (m.problem === 'tests' ? '核对同一套用例' : '独立读回同一目标') +
+      '。' +
+      (r.ineffective ? '曾' + actions[r.ineffective] + '仍失败。' : '') +
+      (s.when === 'unstable'
+        ? '结果不稳即停。'
+        : '确认不符且获准隔离操作才考虑' + actions[r.correction] + '，原判据复验两次。') +
+      '无权限或不可恢复即停。'
+    )
+  }
   if (m.problem === 'toolStatus') {
     const b = m.branches.find((b) => b.when === s.when) ?? m.branches[0]
     return (

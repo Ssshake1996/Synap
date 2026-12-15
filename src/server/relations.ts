@@ -82,7 +82,14 @@ export class Relations {
         (!portAction(dst, a.port) || src.problem !== dst.problem)
       )
         throw Error('incompatible scope')
-      if (a.scope === 'age' && (!dst.steps.includes('consistency') || dst.problem !== 'cache'))
+      if (
+        a.scope === 'age' &&
+        (dst.problem !== 'cache' ||
+          !(
+            dst.steps.includes('consistency') ||
+            (dst.recovery && dst.steps.includes('checkValue') && dst.verify === 'readback')
+          ))
+      )
         throw Error('invalid age control')
       if (a.scope === 'calibrated' && !dst.steps.includes('stages')) throw Error('invalid clock control')
       const args = [a.from.id, a.from.revision, a.to.id, a.to.revision, a.port, a.kind, a.scope]

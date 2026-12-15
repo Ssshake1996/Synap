@@ -1,0 +1,8 @@
+{
+  "stale-cache": ["cache", "applyValue", "invalidateEntry"],
+  "config-priority": ["config", "applyValue", "reloadConfig"],
+  "rebind-device": ["state", null, "renewBinding"],
+  "read-after-write": ["data", null, "applyValue"],
+  "patch-target": ["tests", null, "patchTarget"],
+  "same-method-new-project": ["cache", "applyValue", "invalidateEntry"]
+}

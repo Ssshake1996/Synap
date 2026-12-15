@@ -27,7 +27,7 @@ const id = z.uuid(),
   })
 const flag = z.strictObject({ id, revision: rev, reason })
 function tools(db: Catalog) {
-  const m = new McpServer({ name: 'synap', version: '1.1.0' })
+  const m = new McpServer({ name: 'synap', version: '1.1.0-rc.1' })
   const result = (structuredContent: Record<string, unknown>, text?: string) => ({
     structuredContent,
     content: [{ type: 'text' as const, text: text || JSON.stringify(structuredContent) }],
@@ -75,7 +75,7 @@ function tools(db: Catalog) {
     'knowledge_plan',
     {
       description:
-        '一次查询至多三个问题。只传词典键，when 为实际观察。返回受限建议、适用前提和停止原因，不授权操作。' +
+        '一次查询至多三个问题。只传词典键，when 为实际观察。awaiting-observation 时复用原目标，follow 传 root、via、at 三个编号与修订对（首方法、第一条边、第二个方法）及第二个方法新观察的 when，支持的观察见 steps[].item.method.branches。返回受限建议、适用前提和停止原因，不授权操作。' +
         JSON.stringify(problems),
       inputSchema: goals,
     },
@@ -149,7 +149,7 @@ export function httpServer(db: Catalog, hosts = ['localhost', '127.0.0.1', '[::1
       const path = req.method + ' ' + u.pathname
       switch (path) {
         case 'GET /health':
-          result = { ok: true, version: '1.1.0' }
+          result = { ok: true, version: '1.1.0-rc.1' }
           break
         case 'GET /v1/bootstrap':
           result = await db.bootstrap()

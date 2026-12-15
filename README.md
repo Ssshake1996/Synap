@@ -1,10 +1,27 @@
-# Synap 1.1.0 · 内网团队方法库
+# Synap 1.1.0-rc.1 · 内网团队方法库
 
 团队共享的是能跨对象复用、能复测、知道何时停止的处理方法。个人环境事实留在成员电脑。服务端独立提供 MCP，DSH 是首个客户端。默认空库，不包含演示会话、成员凭证或模型密钥。
 
-[已发布的 1.0.0](https://github.com/Ssshake1996/Synap/releases/tag/v1.0.0) · [架构与数据流](ARCHITECTURE.md) · [验收范围](ACCEPTANCE.md) · [版本记录](CHANGELOG.md)
+[下载 1.1.0-rc.1](https://github.com/Ssshake1996/Synap/releases/tag/v1.1.0-rc.1) · [稳定版 1.0.0](https://github.com/Ssshake1996/Synap/releases/tag/v1.0.0) · [架构与数据流](ARCHITECTURE.md) · [验收范围](ACCEPTANCE.md) · [版本记录](CHANGELOG.md)
 
-**1.1.0 候选版** 重点改造工具证据提取。核对宿主是否标错、进程退出、正文用词和目标验收。只有同一对象与验收条件下的实际对照才支持自动提炼工具验证方法。单次查到错误文本、一次写入回执或进程返回零都不能证明业务目标达成。工具层的判读经验单独进入人工复核，复核前只在贡献者个人库可见。
+**1.1.0-rc.1 候选版** 重点改造工具证据提取。核对宿主是否标错、进程退出、正文用词和目标验收。只有同一对象与验收条件下的实际对照才支持自动提炼工具验证方法。单次查到错误文本、一次写入回执或进程返回零都不能证明业务目标达成。工具层的判读经验单独进入人工复核，复核前只在贡献者个人库可见。
+
+## 用 Agent 开发与验收
+
+[Agent 开发指引](AGENTS.md) · [运行示例](examples/README.md) · [合成会话](fixtures/business.json) · [评测口径](evals/README.md) · [持续集成](.github/workflows/ci.yml) · [发布流程](.github/workflows/release.yml)
+
+从仓库或源码包根目录运行。需要 Node.js 24.11.1 和 npm。打包另需 Python 3.10+。
+
+```sh
+npm ci
+npm run example -- stale-cache
+npm run example:compose
+npm run accept
+```
+
+示例在本机用临时库运行，无需模型账号。第一个例子从六次操作中保留无效尝试、修正动作、同一目标的两次复验与停止条件。第二个例子通过真实 MCP 和 HTTP 查询复核过的方法，等待新的超时观察，再进入有前提的缓存核验。授权和判定均为隔离示范。CI 不读取开发者会话，也不会联系模型服务。
+
+## 个人工作台
 
 在 DSH 中打开 **Synap → 我的知识**。插件只展示当前电脑上这份个人库的处理进度。点击任一数字查看对应记录，支持方向键、Home 和 End。宽屏四列，窄屏两列。
 
@@ -17,9 +34,9 @@
 
 | 拿到的文件 | 使用者 | 内容 |
 | --- | --- | --- |
-| `synap-server-1.1.0.zip` | 运维 | 编译好的服务端、运行依赖、启动器、管理控制台、CLI、冷备份工具、反代示例。需安装 Node.js 24.11 或兼容的 24.x |
-| `dsh-synap-1.1.0.tgz` | 成员 | DSH 适配器、客户端引擎、界面及默认服务地址 `https://synap.internal` |
-| `synap-source-1.1.0.zip` | 开发与验收 | 源码、锁文件、测试、构建脚本和验收说明 |
+| `synap-server-1.1.0-rc.1.zip` | 运维 | 编译好的服务端、运行依赖、启动器、管理控制台、CLI、冷备份工具、反代示例。需安装 Node.js 24.11 或兼容的 24.x |
+| `dsh-synap-1.1.0-rc.1.tgz` | 成员 | DSH 适配器、客户端引擎、界面及默认服务地址 `https://synap.internal` |
+| `synap-source-1.1.0-rc.1.zip` | 开发与验收 | 源码、锁文件、测试、构建脚本和验收说明 |
 | `SHA256SUMS.txt` | 分发人员 | 对照可信交付渠道核验以上文件 |
 
 ## 快速启动
@@ -66,7 +83,7 @@ node ops/supervise.mjs
 成员从团队分发渠道安装一次插件。已验证的 CLI Web 配置操作如下，其他桌面配置需在对应宿主中安装。安装后重启该配置。
 
 ```powershell
-dsh plugin --profile web add 'D:\Packages\dsh-synap-1.1.0.tgz'
+dsh plugin --profile web add 'D:\Packages\dsh-synap-1.1.0-rc.1.tgz'
 ```
 
 - 侧栏显示四项个人统计，本机事实、处理记录和授权验证在下方按需展开。新会话的用户问题会触发有限时的召回，只有在线核验过的已发布版本能进入模型上下文。安装前的对话不会被批量回看。
@@ -138,7 +155,7 @@ node ops/backup.mjs restore <备份目录> <最新禁入归档目录>
 
 ```powershell
 npm ci
-npm run verify
+npm run accept
 $env:SYNAP_PACKAGE_URL = 'https://synap.internal'
 npm run pack:plugin
 npm run pack:server
@@ -149,5 +166,7 @@ npm run pack:server
 1. 在构建初始插件前，将 `SYNAP_PACKAGE_KEY` 设为团队公钥 PEM 文件路径，再执行 `npm run pack:plugin`。成员只需安装该包。预置可信公钥不能由更新服务器自行替换。
 2. 发布后续版本时，隔离签名机通过 `SYNAP_SIGNING_KEY` 引用离线私钥文件。构建后执行 `npm run sign:engine -- 2`，之后使用严格递增的整数。只将 `release/updates` 下的引擎和签名清单发布到同域 `/updates/`，先部署文件再切换清单。私钥不得放在工作目录或分发包内。
 3. 客户端启动时及每 6 小时检查，清单有效期 14 天。只有正确签名、摘要匹配且版本更新的引擎可在下次启动加载。试运行前 20 秒退出或加载失败，下一次用随包引擎，修复版本需更高序号。试运行只检测启动存活，不能发现业务逻辑退化。仅分发与随包数据库格式兼容的版本。
+
+发布前在干净工作区运行 `npm run package`，依次执行验收、打包、文件校验和隔离启动。推送 main 和 PR 会运行 Windows 与 Linux 验收。维护者确认版本号、发布说明和验收结果后推送匹配的版本标签，发布工作流会重新打包、验证草稿附件，再发布对应版本。带 `-rc.N` 的版本始终标记为预发布。
 
 更多实现边界与演进示例见 [系统架构](ARCHITECTURE.md)，测试环境与局限见 [验收记录](ACCEPTANCE.md)。

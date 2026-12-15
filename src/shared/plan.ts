@@ -11,7 +11,11 @@ import {
 const pick = <T extends Record<string, string>>(d: T) =>
   z.enum(Object.keys(d) as [keyof T & string, ...(keyof T & string)[]])
 export const branch = pick(observations)
+const end = z.strictObject({ id: z.uuid(), revision: z.int().positive() })
+// Pin the prior prefix. A branch observed at B must never be applied to a replacement B.
+export const continuation = z.strictObject({ root: end, via: end, at: end, when: branch })
 export const requestGoal = z.strictObject({
+  follow: continuation.optional(),
   problem,
   when: branch.optional(),
   actions: z.array(pick(actions)).max(8).default([]),
@@ -23,7 +27,6 @@ export const requestGoal = z.strictObject({
 })
 export const goals = z.strictObject({ goals: z.array(requestGoal).min(1).max(3) })
 export type Goal = z.infer<typeof requestGoal>
-const end = z.strictObject({ id: z.uuid(), revision: z.int().positive() })
 export const relation = z.strictObject({
   from: end,
   to: end,
@@ -67,6 +70,7 @@ export const planSchema = z.strictObject({
           'cycle',
           'depth',
           'requires-review',
+          'awaiting-observation',
           'incomplete',
           'conditional',
           'parallel',

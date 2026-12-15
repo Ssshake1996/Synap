@@ -11,8 +11,8 @@ import {
   type Published,
   type Problem,
 } from '../shared/method.js'
-import { planSchema, requestGoal, trial } from '../shared/plan.js'
-import { intents, compact } from './intent.js'
+import { planSchema, requestGoal, trial, type Goal } from '../shared/plan.js'
+import { intents, compact, continuedObservation, missingConditions, use } from './intent.js'
 import { actionsFor, privateText, secret } from './observe.js'
 const receipt = z.strictObject({ request: z.uuid(), state: z.string(), target: z.uuid().nullable() })
 const status = z.strictObject({
@@ -38,6 +38,10 @@ export class Sync {
   online = false
   private busy?: Promise<void>
   private controller = new AbortController()
+  private readonly resumes = new Map<
+    string,
+    { goal: Goal; ref: Omit<NonNullable<Goal['follow']>, 'when'>; until: number }
+  >()
   private readonly injected = new Map<string, Set<string>>()
   constructor(
     readonly local: Personal,
@@ -221,6 +225,7 @@ export class Sync {
   }
   forget(s: string) {
     this.injected.delete(s)
+    this.resumes.delete(s)
   }
   async recall(s: string, input: string, timeout = 300, external?: AbortSignal): Promise<string> {
     if (privateText(input)) this.local.protect(s)
@@ -228,6 +233,22 @@ export class Sync {
       return ''
     if (secret(input) || /#synap-[a-f0-9]{8}-[AB]\b/.test(input)) return ''
     const request = intents(input)
+    const bookmark = this.resumes.get(s),
+      actual = continuedObservation(input)
+    if (bookmark && bookmark.until > Date.now() && actual) {
+      const missing = [...new Set([...bookmark.goal.missing, ...missingConditions(input)])]
+      const continued = requestGoal.safeParse({
+        ...bookmark.goal,
+        missing,
+        follow: { ...bookmark.ref, when: actual },
+      })
+      if (!continued.success) return ''
+      request.splice(0, request.length, continued.data)
+    } else if (
+      bookmark &&
+      (bookmark.until <= Date.now() || /换个问题|结束排查|无法控制|重新开始/.test(input))
+    )
+      this.resumes.delete(s)
     // Keep explicit user goals first. Only the controlled port leaves the client.
     const when = this.local.pendingPort(s)
     if (
@@ -279,6 +300,29 @@ export class Sync {
         if (performance.now() - start >= Math.min(ms, plan.validFor)) return ''
         for (const k of result.chosen.keys()) seen.add(k)
         this.injected.set(s, seen)
+        for (const [i, path] of plan.paths.entries()) {
+          if (request[i].follow) {
+            this.resumes.delete(s)
+            continue
+          }
+          const [a, b] = path.steps
+          if (
+            path.reason !== 'awaiting-observation' ||
+            !a ||
+            !b ||
+            !b.link ||
+            !seen.has(use(a)) ||
+            !seen.has(use(b))
+          )
+            continue
+          const ref = (r: { id: string; revision: number }) => ({ id: r.id, revision: r.revision })
+          this.resumes.set(s, {
+            goal: request[i],
+            ref: { root: ref(a.item), via: ref(b.link), at: ref(b.item) },
+            until: Date.now() + 300000,
+          })
+          break
+        }
         return result.text
       }
       return ''

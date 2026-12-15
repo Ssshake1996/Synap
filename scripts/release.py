@@ -25,7 +25,7 @@ def include(z, source, target=None):
         for f in sorted(src.rglob("*")):
             if f.is_file() and not f.is_symlink():
                 name = target / f.relative_to(src)
-                if any(part in (".env",".npmrc",".git") for part in name.parts):
+                if any(part in (".env",".npmrc",".git","__pycache__") for part in name.parts):
                     raise RuntimeError("unexpected private file")
                 z.write(f, name.as_posix())
 
@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory(prefix="ship-",dir=work) as tmp:
         include(z,"ops/start.cmd","start.cmd")
 source = release / f"synap-source-{version}.zip"
 with archive(source) as z:
-    for f in [*docs,"console","src","tests","scripts","ops","plugin","tsconfig.json",".prettierrc.json",".gitignore"]:
+    for f in [*docs,"AGENTS.md","RELEASE_NOTES.md",".github/workflows","console","src","tests","fixtures","evals","examples","scripts","ops","plugin","tsconfig.json","tsconfig.dev.json",".prettierrc.json",".gitignore"]:
         include(z,f,f)
 artifacts = [plugin,server,source]
 with (release/"SHA256SUMS.txt").open("w",encoding="utf8") as sums:

@@ -1,3 +1,4 @@
+import { recoveries, realTopic } from './recovery.js'
 import { trialState, capture, sample } from './trial.js'
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
@@ -241,6 +242,10 @@ export class Personal {
           !Object.keys(p.calls).length
         )
           capture(this, s, p.marker, p.samples[0])
+        if (p.marker || p.ambiguous || Object.keys(p.calls).length || d.reason?.kind !== 'completed') {
+          // An interrupted turn can hide an unobserved mutation. Don't bridge its timeline.
+          this.run("DELETE FROM evidence WHERE s=? AND topic='@tools'", s)
+        }
         const topic = p.marker
           ? p.last
           : this.finish(s, p, e.seq, route || p.route, d.reason?.kind === 'completed')
@@ -277,7 +282,7 @@ export class Personal {
       for (const o of list)
         this.run('INSERT OR IGNORE INTO evidence VALUES(?,?,?,?)', s, topic, o.source, JSON.stringify(o))
     }
-    const schedule = (topic: Problem, list: Observation[]) => {
+    const schedule = (topic: string, list: Observation[]) => {
       store(topic, list)
       this.run(
         `INSERT INTO issues(s,topic,upto,route) VALUES(?,?,?,?) ON CONFLICT(s,topic) DO UPDATE SET upto=excluded.upto,route=excluded.route,retry=0,attempts=0`,
@@ -287,6 +292,7 @@ export class Personal {
         JSON.stringify(route || {}),
       )
     }
+    let handled = new Set<number>()
     if (tools.length) {
       // Neutral calls are local context only. Never copy a query result into a business topic.
       store('@tools', tools)
@@ -298,6 +304,25 @@ export class Personal {
       const history = this.rows("SELECT obs FROM evidence WHERE s=? AND topic='@tools' ORDER BY seq", s).map(
         (r) => JSON.parse(r.obs),
       )
+      const cases = recoveries(history, tools[0].source)
+      handled = cases.handled
+      for (const [k, n] of cases.conflicts) {
+        const prior = this.get('SELECT hash,blocked FROM issues WHERE s=? AND topic=?', s, k)
+        if (!prior) continue
+        // Invalidate late model replies and stop unsent proposals on the first contradiction.
+        this.run('UPDATE issues SET upto=?,done=? WHERE s=? AND topic=?', seq, seq, s, k)
+        this.run("DELETE FROM outbox WHERE s=? AND topic=? AND state='queued' AND kind='proposal'", s, k)
+        if (!prior.hash || prior.blocked) continue
+        if (n === 2) {
+          this.run('UPDATE issues SET blocked=1 WHERE s=? AND topic=?', s, k)
+          const base = this.base(prior.hash)
+          if (base) this.queue(s, k, seq, 'report', prior.hash, { ...base, reason: 'evidence_lost' })
+        }
+      }
+      for (const [k, list] of cases.windows) {
+        this.run('DELETE FROM evidence WHERE s=? AND topic=?', s, k)
+        schedule(k, list)
+      }
       const used = new Set<string>(
         this.rows('SELECT port FROM tool_patterns WHERE s=?', s).map((r) => r.port),
       )
@@ -312,7 +337,8 @@ export class Personal {
     const keys = new Set([topic, ...p.topics, ...tools.flatMap((o) => o.topic)])
     for (const key of keys) {
       const subset = obs.filter((o) => {
-        if (o.role === 'tool') return o.topic.includes(key) && o.trace?.target !== 'unverified'
+        if (o.role === 'tool')
+          return !handled.has(o.source) && o.topic.includes(key) && o.trace?.target !== 'unverified'
         if (key === auditTopic)
           return o.role === 'goal' && o.topic.includes(key) && o.result.includes('correction')
         return (
@@ -351,7 +377,7 @@ export class Personal {
   private base(hash: string) {
     return this.get('SELECT id,revision FROM team WHERE hash=?', hash)
   }
-  private queue(s: string, topic: Problem, seq: number, kind: string, hash: string, payload: unknown) {
+  private queue(s: string, topic: string, seq: number, kind: string, hash: string, payload: unknown) {
     const request = randomUUID()
     this.run(
       "INSERT INTO outbox VALUES(?,?,?,?,?,?,'queued',?,?,NULL)",
@@ -385,11 +411,14 @@ export class Personal {
           .reverse()
           .map((r) => JSON.parse(r.obs))
         // Pre-1.1 pending observations lack target bindings. Keep them local but don't infer new outcomes from them.
-        const list = focus(
-          rows.filter((o) => o.role !== 'tool' || !!o.trace),
-          j.done,
-          topic,
-        )
+        const repair = topic.startsWith('@repair:')
+        const list = repair
+          ? rows
+          : focus(
+              rows.filter((o) => o.role !== 'tool' || !!o.trace),
+              j.done,
+              topic,
+            )
         const delta = list.findIndex((x) => x.source > j.done)
         // A recall is a reference, never an observation. Require fresh explicit counterevidence
         // before attributing a revision to a method from another installation.
@@ -402,7 +431,7 @@ export class Personal {
               )
             : null
         const previous = j.card || anchor?.card ? methodSchema.parse(JSON.parse(j.card || anchor.card)) : null
-        if (delta < 0 || !eligible(list, delta, previous)) {
+        if (delta < 0 || (!repair && !eligible(list, delta, previous))) {
           // Keep incomplete evidence available to a future turn even when no model call is warranted.
           this.run('UPDATE issues SET done=? WHERE s=? AND topic=?', upto, s, topic)
           continue
@@ -411,8 +440,9 @@ export class Personal {
         this.cancel.set(s, controller)
         try {
           const input: Input = {
-            topic,
+            topic: realTopic(topic),
             previous,
+            ...(repair ? { mode: 'recovery' as const } : {}),
             newFrom: delta,
             evidence: project(list),
           }
@@ -539,7 +569,7 @@ export class Personal {
     const queued = `FROM outbox o JOIN sessions s ON s.s=o.s WHERE o.kind='proposal' AND o.state='queued' AND s.private=0
       AND NOT EXISTS (SELECT 1 FROM team WHERE hash=o.hash) AND NOT EXISTS(SELECT 1 FROM banned WHERE hash=o.hash)`
     const posted = `FROM outbox o JOIN acknowledged a ON a.request=o.request WHERE o.kind='proposal'`
-    const topic = (code: Problem) => problems[code] ?? code
+    const topic = (code: string) => problems[realTopic(code)] ?? '待核对'
     const search = (rows: any[]) => rows.filter((r) => !query || r.text.includes(query)).slice(0, limit)
     const pending = search(
       this.rows(

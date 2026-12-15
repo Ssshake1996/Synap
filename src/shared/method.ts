@@ -45,6 +45,12 @@ export const actions = {
   readHost: '只按宿主错误标志判断工具层是否报错',
   readBody: '单独记录正文中的成败词，不把提及当作执行结论',
   compareSignals: '对比同类调用的宿主状态与正文信号',
+  reloadConfig: '重新加载已核对的配置',
+  invalidateEntry: '仅使目标缓存条目失效',
+  renewBinding: '重新绑定已确认的目标对象',
+  applyValue: '对目标应用核对过的期望值',
+  patchTarget: '仅修改失败目标涉及的实现',
+  recheck: '按相同判据独立复验两次，不据此推断唯一原因',
   checkValue: '用调用前声明的期望值核对同一对象的独立读回结果',
   parseDiagnostic: '定位首个语法错误并回看前段分隔符',
   locateCase: '按稳定用例标识核对失败目标与执行范围',
@@ -138,9 +144,43 @@ const choice = <T extends Record<string, string>>(o: T) =>
   z.enum(Object.keys(o) as [keyof T & string, ...(keyof T & string)[]])
 const unique = (values: unknown[]) => new Set(values).size === values.length
 export const problem = choice(problems)
+export const repairAction = z.enum([
+  'reloadConfig',
+  'invalidateEntry',
+  'renewBinding',
+  'applyValue',
+  'patchTarget',
+])
+export type RepairAction = z.infer<typeof repairAction>
+export const recovery = z.strictObject({ ineffective: repairAction.nullable(), correction: repairAction })
+type Recovery = z.infer<typeof recovery>
+const repairTopics: Record<RepairAction, string[]> = {
+  reloadConfig: ['config'],
+  invalidateEntry: ['cache'],
+  renewBinding: ['state'],
+  applyValue: ['state', 'config', 'cache', 'data'],
+  patchTarget: ['tests'],
+}
+// A recovery is a constrained recipe. The failed attempt must never become an instruction.
+export function recoveryMethod(topic: z.infer<typeof problem>, r: Recovery) {
+  const tests = topic === 'tests'
+  return {
+    problem: topic,
+    preconditions: ['identity', tests ? 'caseList' : 'observe', 'safe'],
+    steps: [tests ? 'locateCase' : 'checkValue', r.correction, 'recheck'],
+    branches: [
+      { when: tests ? 'targetFailed' : 'mismatch', then: r.correction },
+      { when: 'unstable', then: 'pause' },
+    ],
+    verify: tests ? 'targets' : 'readback',
+    stop: 'unsafe',
+    recovery: r,
+  }
+}
 export const methodSchema = z
   .strictObject({
     problem,
+    recovery: recovery.optional(),
     preconditions: z.array(choice(conditions)).min(1).max(6).refine(unique),
     steps: z.array(choice(actions)).min(2).max(10).refine(unique),
     branches: z
@@ -152,6 +192,28 @@ export const methodSchema = z
     stop: choice(stops),
   })
   .superRefine((m, c) => {
+    if (m.recovery) {
+      const expected = recoveryMethod(m.problem, m.recovery)
+      const { ineffective, correction } = m.recovery
+      if (
+        ineffective === correction ||
+        !repairTopics[correction].includes(m.problem) ||
+        (ineffective && !repairTopics[ineffective].includes(m.problem)) ||
+        m.verify !== expected.verify ||
+        m.stop !== expected.stop ||
+        m.steps.join() !== expected.steps.join() ||
+        [...m.preconditions].sort().join() !== expected.preconditions.sort().join() ||
+        m.branches.length !== expected.branches.length ||
+        expected.branches.some((b) => !m.branches.some((x) => x.when === b.when && x.then === b.then))
+      )
+        c.addIssue({ code: 'custom', message: '修正方法必须保留原判据、复验及授权边界' })
+    } else if (
+      [...m.steps, ...m.branches.map((b) => b.then)].some(
+        (k) => k === 'recheck' || repairAction.safeParse(k).success,
+      )
+    ) {
+      c.addIssue({ code: 'custom', message: '修正动作须附带对照证据结构' })
+    }
     const auditSteps = new Set(['pairCall', 'readHost', 'readBody', 'compareSignals'])
     const auditBranches = new Set(['textConflict', 'silentError'])
     if (m.problem === 'toolStatus') {
@@ -211,6 +273,13 @@ export function fp(m: Method) {
 export function describe(m: Method) {
   return {
     title: problems[m.problem],
+    ...(m.recovery
+      ? {
+          counterexample: m.recovery.ineffective
+            ? actions[m.recovery.ineffective] + '后原判据仍失败，不能泛化为一律无效'
+            : '未观察到其他失败尝试',
+        }
+      : {}),
     requires: m.preconditions.map((k) => conditions[k]),
     steps: m.steps.map((k) => actions[k]),
     branches: m.branches.map((b) => observations[b.when] + ' → ' + actions[b.then]),
@@ -224,6 +293,7 @@ export function render(m: Method) {
     d.title,
     '前提 ' + d.requires.join('、'),
     '步骤 ' + d.steps.join(' → '),
+    ...(d.counterexample ? ['反例边界 ' + d.counterexample] : []),
     ...d.branches,
     '验证 ' + d.verify,
     '边界 ' + d.stop,

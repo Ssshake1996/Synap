@@ -1,3 +1,4 @@
+import { repairInstruction, repairAnswer } from '../client/recovery.js'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -56,9 +57,11 @@ export function hostModel(llm: Host['llm']): Extract {
     for await (const chunk of call.stream({
       ...call.config,
       system:
-        input.topic === 'toolStatus' && input.evidence.some((o) => o.role === 'tool')
-          ? statusInstruction
-          : instruction,
+        input.mode === 'recovery'
+          ? repairInstruction
+          : input.topic === 'toolStatus' && input.evidence.some((o) => o.role === 'tool')
+            ? statusInstruction
+            : instruction,
       messages,
       signal,
     })) {
@@ -66,12 +69,13 @@ export function hostModel(llm: Host['llm']): Extract {
       if (chunk.type === 'finish') done = chunk.reason.kind === 'stop'
     }
     if (!done) throw Error('incomplete model reply')
-    return JSON.parse(
+    const raw = JSON.parse(
       text
         .trim()
         .replace(/^```(?:json)?\s*/i, '')
         .replace(/\s*```$/, ''),
     )
+    return input.mode === 'recovery' ? repairAnswer(input, raw) : raw
   }
 }
 export function attach(ctx: Host, dir: string, url: string) {

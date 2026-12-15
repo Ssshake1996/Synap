@@ -144,6 +144,15 @@ function card(m) {
     node('p', '前提　' + m.preconditions.map((k) => d.conditions[k]).join('、')),
     node('p', '步骤　' + m.steps.map((k) => d.actions[k]).join(' → ')),
   )
+  if (m.recovery)
+    content.append(
+      node(
+        'p',
+        m.recovery.ineffective
+          ? '反例　曾尝试' + d.actions[m.recovery.ineffective] + '，原判据仍失败。仅适用于该对照。'
+          : '反例　没有其他失败尝试的记录。',
+      ),
+    )
   for (const b of m.branches) content.append(node('p', d.observations[b.when] + ' → ' + d.actions[b.then]))
   content.append(node('p', '验证　' + d.verifications[m.verify]), node('p', '停止　' + d.stops[m.stop]))
   return content

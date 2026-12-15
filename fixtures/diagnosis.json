@@ -1,0 +1,26 @@
+{
+  "order": {
+    "problem": "order",
+    "preconditions": ["serial", "clock", "isolate"],
+    "steps": ["single", "group", "reverse", "wait"],
+    "branches": [
+      { "when": "onlyGroup", "then": "shared" },
+      { "when": "waitFails", "then": "timing" }
+    ],
+    "verify": "reproduce",
+    "stop": "order"
+  },
+  "timing": {
+    "problem": "slow",
+    "preconditions": ["clock", "compare"],
+    "steps": ["baseline", "stages", "sample"],
+    "branches": [
+      { "when": "timeout", "then": "logs" },
+      { "when": "unstable", "then": "pause" }
+    ],
+    "verify": "baseline",
+    "stop": "incomparable"
+  },
+  "first": "单跑通过，整组失败，等时等待后也失败，请继续排查。",
+  "next": "按上一步继续，分段计时已确认超过时限。"
+}

@@ -55,6 +55,7 @@ function vectorFor(terms: string[]) {
 export function edges(id: string, m: Method) {
   const root = 'method:' + id
   return [
+    ...(m.recovery?.ineffective ? [[root, 'failed_attempt', 'action:' + m.recovery.ineffective]] : []),
     [root, 'solves', 'problem:' + m.problem],
     [root, 'verified_by', 'verify:' + m.verify],
     [root, 'stop', 'stop:' + m.stop],
@@ -227,8 +228,9 @@ export class Catalog {
         if (base?.state !== 'active' || base.rev !== p.base.revision || base.topic !== card.problem)
           return { state: 'stale' }
       }
-      // Status interpretation is advisory. The operator checks its scope before it becomes searchable.
+      // New intervention recipes and status interpretations require operator review.
       const state =
+        !!card.recovery ||
         card.problem === 'toolStatus' ||
         (await q('SELECT 1 FROM bans WHERE topic=$1 LIMIT 1', [card.problem])).length
           ? 'hold'

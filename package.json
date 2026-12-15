@@ -1,13 +1,19 @@
 {
   "name": "synap-intranet",
-  "version": "1.1.0",
+  "version": "1.1.0-rc.1",
   "type": "module",
   "private": true,
   "engines": {
     "node": ">=24.11"
   },
   "scripts": {
-    "check": "tsc --noEmit",
+    "check": "tsc -p tsconfig.dev.json",
+    "example": "tsx examples/replay.ts",
+    "example:compose": "tsx examples/compose.ts",
+    "eval": "tsx evals/run.ts",
+    "accept": "npm run verify && npm run eval",
+    "package": "npm run accept && npm run pack:plugin && npm run pack:server && npm run verify:packages",
+    "verify:packages": "python scripts/verify_packages.py",
     "build": "npm run check && node scripts/build.mjs",
     "start": "node dist/server/main.js",
     "serve": "node ops/supervise.mjs",

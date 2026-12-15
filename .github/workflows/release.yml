@@ -1,0 +1,49 @@
+name: Release
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.11.1
+          package-manager-cache: false
+      - name: Check release version
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]]
+          test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - run: npm ci --no-audit --no-fund
+      - run: npm run package
+      - name: Verify draft assets before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          version="${tag#v}"
+          dir="release/$tag"
+          kind=()
+          if [[ "$tag" == *-rc.* ]]; then kind+=(--prerelease); fi
+          gh release create "$tag" --draft --verify-tag "${kind[@]}" \
+            --title "Synap $version" --notes-file RELEASE_NOTES.md \
+            "$dir/dsh-synap-$version.tgz" "$dir/synap-source-$version.zip" \
+            "$dir/synap-server-$version.zip" "$dir/SHA256SUMS.txt"
+          dest="$(mktemp -d)"
+          gh release download "$tag" --dir "$dest"
+          cmp "$dir/SHA256SUMS.txt" "$dest/SHA256SUMS.txt"
+          (cd "$dest" && sha256sum -c SHA256SUMS.txt)
+          gh release edit "$tag" --draft=false "${kind[@]}"

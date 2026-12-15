@@ -1,3 +1,4 @@
+import { verifyRecovery } from './recovery.js'
 import type { Binding, Trace } from './tools.js'
 import { comparable, contrasts, project } from './window.js'
 import { layer, type Evidence } from './results.js'
@@ -21,6 +22,7 @@ export type Observation = {
 }
 export type Route = { provider: string; model: string }
 export type Input = {
+  mode?: 'recovery'
   topic: Problem
   previous: Method | null
   evidence: Omit<Observation, 'source' | 'binding'>[]
@@ -233,6 +235,12 @@ export function validated(input: Input, raw: unknown) {
     !out.evidence.some((i) => i >= input.newFrom && input.evidence[i].role !== 'summary')
   )
     throw Error('missing evidence')
+  if (input.mode === 'recovery') {
+    if (!out.method || out.op !== (input.previous ? 'revise' : 'propose')) throw Error('missing recovery')
+    verifyRecovery(input, out.method, out.evidence)
+    return out
+  }
+  if (out.method?.recovery) throw Error('missing recovery evidence')
   const facts = obs.filter((o) => o.role === 'tool' || (o.role === 'goal' && o.result.includes('verified')))
   if (
     out.op === 'withdraw' &&

@@ -115,7 +115,29 @@ export class Planner {
     }
     return hold(g.conditional ? 'conditional' : 'ready', [list[0]])
   }
-  private async route(g: Goal, w: Window) {
+  private async route(g: Goal, w: Window): Promise<Path> {
+    const p = await this.explore(g, w)
+    const f = g.follow
+    if (!f) return p
+    const [a, b] = p.steps
+    if (
+      !a ||
+      !b ||
+      !b.link ||
+      a.item.id !== f.root.id ||
+      a.item.revision !== f.root.revision ||
+      b.item.id !== f.at.id ||
+      b.item.revision !== f.at.revision ||
+      b.link.id !== f.via.id ||
+      b.link.revision !== f.via.revision ||
+      b.when !== f.when ||
+      b.conditional ||
+      !['routes_to', 'verifies'].includes(b.via)
+    )
+      return hold('revoked')
+    return p
+  }
+  private async explore(g: Goal, w: Window) {
     const path = await this.root(g, w)
     const steps = path.steps
     if (!steps.length || g.single || path.reason === 'parallel' || g.conditional) return path
@@ -124,6 +146,7 @@ export class Planner {
       const from = steps.at(-1)!,
         port = from.when ?? 'entry',
         need = demand(from.action)
+      if (from.action === 'pause' || from.action === 'limit' || from.item.method.recovery) break
       const links = await this.store.read(
         `SELECT l.*,b.card,b.rev AS actual_rev,b.state AS status,
     l.expires>now() AS fresh,extract(epoch FROM l.expires-now())*1000 AS ttl
@@ -205,11 +228,34 @@ export class Planner {
         if (disabled.size) return hold('revoked', steps)
         if (mixed || links.some((x) => x.state === 'proposed')) return hold('requires-review', steps)
         if (need === 'stages' && !g.exclude.includes('slow')) return hold('missing', steps)
+        if (port === 'entry' && steps.length === 2) {
+          const outstanding = await this.store.read(
+            "SELECT 1 FROM method_links WHERE src=$1 AND src_rev=$2 AND state='active' AND expires>now() AND port<>'entry' AND kind IN ('routes_to','verifies') LIMIT 1",
+            [from.item.id, from.item.revision],
+          )
+          if (outstanding.length) return hold('awaiting-observation', steps)
+        }
         break
       }
       if (choices.some((c) => c.action !== choices[0].action)) return hold('unresolved', steps)
       const next = choices.find((c) => !seen.has(c.item.id))
       if (!next) return hold('cycle', steps)
+      if (steps.length === 1 && g.follow) {
+        const f = g.follow,
+          action = portAction(next.item.method, f.when)
+        if (
+          !action ||
+          next.conditional ||
+          !next.link ||
+          next.item.id !== f.at.id ||
+          next.item.revision !== f.at.revision ||
+          next.link.id !== f.via.id ||
+          next.link.revision !== f.via.revision
+        )
+          return hold('revoked')
+        next.when = f.when
+        next.action = action
+      }
       steps.push(next)
       seen.add(next.item.id)
       if (next.conditional) return hold('conditional', steps)

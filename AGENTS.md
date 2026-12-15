@@ -1,0 +1,46 @@
+# Working on Synap with an agent
+
+Synap turns observed software troubleshooting into reviewable methods. The team service is independent of DSH. Keep personal data and concrete evidence local.
+
+## First run
+
+Use Node.js 24.11.1 or a compatible 24.x and Python 3.10+ with `python` on PATH for packaging. From the repository root run the following commands.
+
+```sh
+npm ci --no-audit --no-fund
+npm run example
+npm run example:compose
+npm run accept
+```
+
+No DSH installation, credentials, external model or running database are required for these exercises. The first install needs access to a package registry or a populated package cache. The examples create isolated local databases and bind only to loopback. They do not read DSH sessions.
+
+## Pick the smallest reproducible change
+
+| If changing | Start here | Test the boundary |
+| --- | --- | --- |
+| Tool contracts | `src/client/tools.ts`, `src/client/results.ts` | ambiguous response, exit conflict, missing identity, untrusted quotation |
+| Multi-turn extraction | `src/client/local.ts`, `window.ts`, `recovery.ts` and `observe.ts` in that directory | restart, stale result, changed target or criterion, private session |
+| Schema or vocabulary | `src/shared/method.ts`, `src/shared/plan.ts` | old fingerprints, canonical form, wire compatibility, dictionary mismatch |
+| DSH integration | `src/dsh/host.ts`, `src/client/sync.ts` and `intent.ts` | user veto, no approval by recall, stale revisions, byte limit |
+| MCP and team service | `src/server/http.ts`, `catalog.ts`, `relations.ts` and `planner.ts` | pending links, conflicts, counterevidence, revoked or deleted intermediate step |
+| Evaluation | `fixtures/`, `examples/`, `evals/` and `tests/` | add expected outcomes before adapting implementation |
+
+1. Read the relevant contract and a failing example. Preserve the user's existing changes. Keep generated `dist/` and plugin bundles out of commits.
+2. Use synthetic values only. Add a positive case and a plausible counterexample. Put the label in `evals/expected.json` for positive cases. An absent ID means the extraction must abstain. Keep the offline adapter independent of the labels.
+3. Run a focused test with `node --import tsx --test tests/recovery.test.ts`. Run `npm run accept` before handing off. For distribution changes also run `npm run package` in a clean checkout.
+4. Report the input, expected outcome, observed result and limits. Separate offline fixture checks from live-model and real-session evidence.
+
+## Invariants
+
+- Raw conversations, paths, arguments, account information, local identifiers and their hashes do not belong in team requests, model projections, repository fixtures or CI logs. A private session and its descendants must not trigger Synap model requests or uploads.
+- A command exit, message wording or successful write alone cannot prove a task outcome. Keep unsuccessful interventions separate from recommended steps. A repeated check demonstrates an observation under a specific condition, not optimality.
+- A retrieval is advisory. Use independent evidence before approving an edge. A model response cannot grant execution or publication permission. The exercise's simulated operator and ABAB consent are for disposable fixtures only.
+- Verify revisions and revocations before injection. Retain the ban archive across restores. Preserve offline retries, request IDs, data and installation identifiers during upgrades.
+- Keep CI self-contained. Never add a real session export, a secret, a private endpoint or a developer profile to this repository. Do not push tags or publish a release without the maintainer's authorization.
+
+## Example task for a coding agent
+
+> Add a synthetic case in which a configuration reload appears successful but the final independent read points to a different environment. Reproduce it first. Reject unsupported recovery without suppressing a valid same-environment control. Run focused tests and the full acceptance suite. Explain which result fields justify the decision.
+
+See [architecture](ARCHITECTURE.md), [example guide](examples/README.md), [scoring](evals/README.md) and [acceptance](ACCEPTANCE.md).
