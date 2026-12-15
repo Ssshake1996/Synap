@@ -171,7 +171,7 @@ export class Catalog {
   }
   async bootstrap() {
     const [row] = await this.store.read(
-      'SELECT epoch,cursor,generation::float8 AS generation FROM synap_meta',
+      'SELECT team_id AS "teamId",epoch,cursor,generation::float8 AS generation FROM synap_meta',
     )
     const cursor = Number(row.cursor)
     return { ...row, cursor, dictVersion, protocol: 1 }
@@ -231,6 +231,7 @@ export class Catalog {
       // New intervention recipes and status interpretations require operator review.
       const state =
         !!card.recovery ||
+        (card.problem === 'config' && card.steps.includes('request')) ||
         card.problem === 'toolStatus' ||
         (await q('SELECT 1 FROM bans WHERE topic=$1 LIMIT 1', [card.problem])).length
           ? 'hold'

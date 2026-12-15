@@ -1,14 +1,13 @@
-## Synap 1.1.0-rc.1
+# Synap 1.1.0-rc.2
 
-本版面向内网试用和开发者验收，现有 1.0.0 仍为稳定版。请配套升级服务端与 DSH 插件，词典不匹配时同步暂停。先在副本上升级，保留个人库、团队数据和最新禁入档案。
+同一知识库内的成员共享已发布方法。插件只配置一个内网地址，知识同步、MCP 和更新随它一起切换。在“我的知识 → 团队服务”测试连接并保存。首次接通会补推可共享积压，换库时由成员选择是否复制。个人事实、原始工具记录和私密会话留在本机。
 
-- 业务方法保留原始判据、曾经无效的动作、修正步骤、两次独立复验和停止条件。配置、缓存、状态绑定、数据读回及带目标清单的测试均有示例。
-- 组合检索可等待新观察，按已核验的修订继续。顺序对照指向计时排查，超时仍不能证明缓存过期。
-- 新增工具判读、人工复核、反例隔离和删除后禁入。保留 DSH 个人工作台与独立 MCP。
-- 源码包附 [Agent 指引](https://github.com/Ssshake1996/Synap/blob/v1.1.0-rc.1/AGENTS.md)、[可执行示例](https://github.com/Ssshake1996/Synap/tree/v1.1.0-rc.1/examples)、[合成用例](https://github.com/Ssshake1996/Synap/tree/v1.1.0-rc.1/fixtures)、[评测](https://github.com/Ssshake1996/Synap/tree/v1.1.0-rc.1/evals) 和 [流水线](https://github.com/Ssshake1996/Synap/tree/v1.1.0-rc.1/.github/workflows)。
+- 默认空闲提取，可随时暂停。等价窗口共用模型答复，每份证据单独复核。缓存回执和重复采样不能用作独立验证。
+- 识别多轮追问中的否定、前提和实际观察。分段计时与缓存验证可以形成候选关系，启用前仍需独立试验和审批。
+- 附带案例、CI、离线试用工具和跨项目配对评分。属于候选版，真实团队收益尚待独立验证。
 
-开发者在源码根目录运行 `npm ci`、`npm run example:compose`、`npm run accept`。默认不依赖模型账号。使用 Node.js 24.11.1，打包另需 Python 3.10+。
+## 文件选择
 
-已在 20 个合成案例上检查提取与停止条件，并验证两条关系的独立对照。真实会话小样本缺少完整业务验收链，暂不能估计实际跨项目解题收益。发布包不含个人会话和凭证。
+成员安装 `dsh-synap-1.1.0-rc.2.tgz`，运维部署 `synap-server-1.1.0-rc.2.zip`，开发者使用源码包，试用评审使用 `synap-pilot-1.1.0-rc.2.zip`。按 SHA256SUMS.txt 校验这四件文件。内网更新另用带签名清单的更新包，运维部署后客户端才可获取。
 
-成员下载 tgz，运维下载 server ZIP，开发者下载 source ZIP。分发前使用 SHA256SUMS.txt 校验文件。
+升级前备份程序、个人库、团队库与独立禁入档案。先升级服务再更换客户端。安装后请重启 DSH。详见 [部署说明](https://github.com/Ssshake1996/Synap/blob/v1.1.0-rc.2/README.md) 与 [验收记录](https://github.com/Ssshake1996/Synap/blob/v1.1.0-rc.2/ACCEPTANCE.md)。

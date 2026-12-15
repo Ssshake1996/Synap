@@ -14,6 +14,10 @@ const ddl = `
 CREATE EXTENSION IF NOT EXISTS vector;
 CREATE TABLE IF NOT EXISTS synap_meta(singleton boolean primary key default true check(singleton),epoch uuid not null default gen_random_uuid(),cursor bigint not null default 0);
 INSERT INTO synap_meta(singleton) VALUES(true) ON CONFLICT DO NOTHING;
+ALTER TABLE synap_meta ADD COLUMN IF NOT EXISTS team_id uuid;
+UPDATE synap_meta SET team_id=epoch WHERE team_id IS NULL;
+ALTER TABLE synap_meta ALTER COLUMN team_id SET NOT NULL;
+ALTER TABLE synap_meta ALTER COLUMN team_id SET DEFAULT gen_random_uuid();
 CREATE TABLE IF NOT EXISTS methods(id uuid PRIMARY KEY,rev int NOT NULL,state text NOT NULL,topic text NOT NULL,card jsonb,features vector(96),updated timestamptz NOT NULL DEFAULT now());
 ALTER TABLE methods ADD COLUMN IF NOT EXISTS review_at timestamptz NOT NULL DEFAULT now()+interval '7 days';
 CREATE INDEX IF NOT EXISTS review_due ON methods(review_at,id) WHERE state='active';

@@ -30,6 +30,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Check types, build, run tests and synthetic evaluation
         run: npm run accept
+      - name: Build and exercise standalone pilot with public fixtures only
+        run: npm run pack:pilot
       - name: Check the source, server and plugin archives
         if: runner.os == 'Linux'
         run: |

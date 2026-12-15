@@ -46,9 +46,15 @@ export class Planner {
       b = await this.stamp()
     return a.epoch === b.epoch && a.cursor === b.cursor && a.generation === b.generation
   }
-  async ranked(g: Goal, limit: number, grouped = false) {
+  // Internal evaluation modes deliberately do not appear on HTTP/MCP requests.
+  async ranked(
+    g: Goal,
+    limit: number,
+    grouped = false,
+    mode: 'hybrid' | 'keyword' | 'structure' | 'semantic' | 'field' | 'shadow' = 'hybrid',
+  ) {
     const terms = [g.problem, ...g.actions, ...(g.when ? [g.when] : [])]
-    const vec = await this.embeddings.query(g)
+    const vec = ['semantic', 'hybrid', 'shadow'].includes(mode) ? await this.embeddings.query(g) : null
     if (vec) this.totals.semanticQueries++
     // Rank inside each applicable action / precondition group. Do not take the
     // nearest N cards before testing the branch or checking for disagreement.
@@ -61,7 +67,13 @@ export class Planner {
     FROM methods m LEFT JOIN semantic s ON s.id=m.id
     WHERE m.state='active' AND m.topic=$1 AND ($2::text IS NULL OR (m.card->'branches') @> jsonb_build_array(jsonb_build_object('when',$2::text)))
       AND NOT ((m.card->'preconditions') ?| $7::text[])),
-  scored AS (SELECT *,exact*4+COALESCE(1-structural,0)+COALESCE(2*(1-distance),0) AS score FROM filtered),
+  scored AS (SELECT *,CASE $10::text
+    WHEN 'keyword' THEN exact::float8 WHEN 'structure' THEN COALESCE(1-structural,0)
+    WHEN 'semantic' THEN COALESCE(1-distance,0) WHEN 'field' THEN 0
+    WHEN 'shadow' THEN exact*4+COALESCE(1-structural,0)+COALESCE(2*(1-distance),0)
+      +CASE WHEN action IS NOT NULL AND action=ANY($3::text[]) THEN 1 ELSE 0 END
+      -0.1*jsonb_array_length(card->'preconditions')
+    ELSE exact*4+COALESCE(1-structural,0)+COALESCE(2*(1-distance),0) END AS score FROM filtered),
   grouped AS (SELECT *,row_number() OVER(PARTITION BY action,card->'preconditions' ORDER BY score DESC,updated DESC,id) AS slot,
    count(*) OVER(PARTITION BY action,card->'preconditions') AS members FROM scored)
   SELECT * FROM grouped WHERE (NOT $8::boolean OR slot=1) ORDER BY score DESC,updated DESC,id LIMIT $9`
@@ -75,6 +87,7 @@ export class Planner {
       g.missing,
       grouped,
       limit,
+      mode,
     ])
   }
   private async root(g: Goal, window: Window): Promise<Path> {

@@ -10,8 +10,8 @@ const dir = mkdtempSync('.work/package-')
 for (const f of ['package.json', ...info.files]) cpSync('plugin/' + f, dir + '/' + f)
 const url = checkUrl(process.env.SYNAP_PACKAGE_URL || 'https://synap.internal')
 let publicKey
-if (process.env.SYNAP_PACKAGE_KEY) {
-  const key = createPublicKey(readFileSync(process.env.SYNAP_PACKAGE_KEY))
+{
+  const key = createPublicKey(readFileSync(process.env.SYNAP_PACKAGE_KEY || 'scripts/update-key.pub'))
   if (key.asymmetricKeyType !== 'ed25519') throw Error('Ed25519 required')
   publicKey = key.export({ format: 'pem', type: 'spki' })
 }

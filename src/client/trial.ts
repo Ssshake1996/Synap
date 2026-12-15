@@ -63,6 +63,7 @@ export function capture(l: Personal, s: string, marker: string | undefined, row?
     !t ||
     !marker ||
     marker !== trialState(l)?.marker ||
+    !l.belongs(s) ||
     l.privateMode(s) ||
     t.verdict ||
     (t.s && t.s !== s)
@@ -99,7 +100,7 @@ export function consent(l: Personal, ref: unknown) {
   const payload = trial.parse({
     ...selected,
     verdict: t.verdict,
-    installation: l.installation,
+    installation: l.origin,
     protocol: 'paired-repeat-v1',
   })
   l.tx(() => {

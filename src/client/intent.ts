@@ -52,12 +52,15 @@ function analyze(text: string) {
       .map(([role, re]): [keyof typeof tests, number] => [role as keyof typeof tests, c.search(re)])
       .filter(([, p]) => p >= 0)
       .sort((a, b) => a[1] - b[1])
-    const hypothetical = /假(?:设|如|若)|如果|倘若|猜测|怀疑|(?:会|有没)不会|是否|可能|要是/.test(c)
+    const hypothetical =
+      /(?:^|[^\w])(?:假设|例如|举例|引用|文档)|误报|推翻|说法.{0,5}(?:错|不对)|吗$|假(?:设|如|若)|如果|倘若|猜测|怀疑|(?:会|有没)不会|是否|可能|要是/.test(
+        c,
+      )
     // Only inherit a subject when the adjacent clause explicitly numbers a repeat.
     if (!marks.length && previousRole && /^(?:第?[一二三四五六七八九\d]+次|再一次|另一次|复测)/.test(c))
       marks.push([previousRole, 0])
     previousRole = marks.at(-1)?.[0] ?? null
-    if (hypothetical || invalid) continue
+    if (hypothetical || invalid || (s.includes(c + '?') && !/如何|怎么|为何/.test(c))) continue
     for (const [i, [role, start]] of marks.entries()) {
       const part = c.slice(start, marks[i + 1]?.[1])
       if (/(?:不是|并非|不一定)(?:每次|总是)|偶尔|时而|并不稳定/.test(part)) conflict = true
@@ -123,14 +126,21 @@ export function missingConditions(text: string) {
 // Only explicit follow-ups may apply a new observation to a previously delivered hop.
 export function continuedObservation(text: string) {
   if (
-    !/继续|按上一步|接上一步|按刚才/.test(text) ||
+    !/继续|按上一步|接上一步|按刚才|接下来|下一步/.test(text) ||
+    /误报|推翻|不成立|引用|举例|错了|是否|确认一下|(?:超时|阈值|时限|限制|不一致)(?:了|了么|吗|了吗|么)?[?？]|没超过|没有超时|过期说法/.test(
+      text,
+    ) ||
     /猜测|可能|假设|如果|尚未|未确认|没有|并未|不能确定|是否|无法控制|不再|不要|跳过|不查|不问|未超过|未超时|未复现|未发生|未发现|不超时|不超过|未超出|没超时|未见|否认|并非|不是|换个问题/.test(
       text,
     )
   )
     return
   const matches: Method['branches'][number]['when'][] = []
-  if (/(?:实测|已确认|已测得|测得|已验证).{0,12}(?:超时|超过(?:时限|限制|截止时间|阈值))/.test(text))
+  if (
+    /(?:实测|已确认|已测得|测得|已验证).{0,12}(?:超时|(?:超过|超出|大于)(?:时限|限制|截止时间|阈值))/.test(
+      text,
+    )
+  )
     matches.push('timeout')
   if (/(?:实测|已确认|已验证).{0,8}(?:读回|回读).{0,5}不一致/.test(text)) matches.push('mismatch')
   if (/(?:实测|已确认|已验证).{0,5}源值已更新.{0,8}(?:仍读到旧值|读值仍旧)/.test(text)) matches.push('stale')
@@ -235,6 +245,8 @@ const act: Partial<Record<Action, string>> = {
 }
 function line(s: Step) {
   const m = s.item.method
+  if (m.problem === 'config' && m.steps.includes('request'))
+    return '[排查] 同一目标只变一个参数，按 A/B/A/B 对照受理状态。受理不代表修复，须另验业务目标。无法控制变量即停。'
   if (m.recovery) {
     const r = m.recovery
     return (
@@ -296,23 +308,26 @@ export function compact(plan: Plan, seen: Set<string>, blocked: (r: Step) => boo
   const chosen = new Map<string, Step>()
   let text = '团队参考，先核前提，不授权操作，不作事实或新证据。'
   const closed = new Set<number>()
-  for (let depth = 0; depth < 3; depth++)
-    for (const [i, p] of plan.paths.entries()) {
-      if (closed.has(i) || !p.steps[depth] || (depth && p.reason === 'parallel')) continue
-      const batch = p.reason === 'parallel' ? p.steps : [p.steps[depth]]
-      if (batch.some(blocked)) {
-        closed.add(i)
-        continue
+  // Preserve an observed transition and its prerequisites before spending bytes on speculative goals.
+  for (const conditional of [false, true])
+    for (let depth = 0; depth < 3; depth++)
+      for (const [i, p] of plan.paths.entries()) {
+        if (!!p.steps[depth]?.conditional !== conditional) continue
+        if (closed.has(i) || !p.steps[depth] || (depth && p.reason === 'parallel')) continue
+        const batch = p.reason === 'parallel' ? p.steps : [p.steps[depth]]
+        if (batch.some(blocked)) {
+          closed.add(i)
+          continue
+        }
+        const next = batch.filter((x) => !chosen.has(use(x)) && !seen.has(use(x)))
+        const out = text + next.map((s) => '\n' + line(s)).join('')
+        if (Buffer.byteLength(out) > 600 || chosen.size + next.length > 3) {
+          closed.add(i)
+          continue
+        }
+        text = out
+        for (const s of next) chosen.set(use(s), s)
       }
-      const next = batch.filter((x) => !chosen.has(use(x)) && !seen.has(use(x)))
-      const out = text + next.map((s) => '\n' + line(s)).join('')
-      if (Buffer.byteLength(out) > 600 || chosen.size + next.length > 3) {
-        closed.add(i)
-        continue
-      }
-      text = out
-      for (const s of next) chosen.set(use(s), s)
-    }
   if (chosen.size) {
     const head = text.split('\n')[0]
     const printed = new Set(chosen.keys())

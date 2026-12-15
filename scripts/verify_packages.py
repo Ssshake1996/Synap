@@ -42,9 +42,10 @@ root = Path("release") / ("v" + version)
 plugin = f"dsh-synap-{version}.tgz"
 archives = {key: f"synap-{key}-{version}.zip" for key in ("source", "server")}
 lines = (root / "SHA256SUMS.txt").read_text(encoding="utf8").splitlines()
-require(len(lines) == 3, "hash count")
+require(len(lines) == 4, "hash count")
 sums = {name: digest for digest, name in (line.split() for line in lines)}
-require(set(sums) == {plugin, *archives.values()}, "hash names")
+pilot = f"synap-pilot-{version}.zip"
+require(set(sums) == {plugin, pilot, *archives.values()}, "hash names")
 for name, digest in sums.items():
     require(hashlib.sha256((root / name).read_bytes()).hexdigest() == digest, name)
 
@@ -57,14 +58,24 @@ with tarfile.open(root / plugin, "r:gz") as tg:
         data = tg.extractfile(member).read()
         if member.name.endswith("/deployment.json"):
             if not os.environ.get("SYNAP_PACKAGE_URL") and not os.environ.get("SYNAP_PACKAGE_KEY"):
-                require(json.loads(data) == {"url": "https://synap.internal"}, "unexpected configuration")
+                require(json.loads(data) == {"url": "https://synap.internal","publicKey": Path("scripts/update-key.pub").read_text("utf8")}, "unexpected configuration")
         else:
             same("plugin/" + member.name[8:], data)
 
-required = {"AGENTS.md", ".github/workflows/ci.yml", ".github/workflows/release.yml",
+with zipfile.ZipFile(root / pilot) as z:
+    items = set(z.namelist())
+    require(items == {"lib/app.mjs","pilot.mjs","transfer.mjs","dictionary.json","fixtures/business.json","expected.json","LICENSE","LICENSE-Zod","README.md","SHA256SUMS.txt"}, "trial files")
+    require(len(items) == len(z.namelist()) and z.testzip() is None, pilot)
+    for line in z.read("SHA256SUMS.txt").decode("utf8").splitlines():
+        digest,name = line.split()
+        require(hashlib.sha256(z.read(name)).hexdigest() == digest,name)
+required = {"AGENTS.md","scripts/sign-bundle.mjs","scripts/update-key.pub","evals/transfer.ts","tests/rc2.test.ts","fixtures/continuations.json", ".github/workflows/ci.yml", ".github/workflows/release.yml",
             "fixtures/business.json", "fixtures/diagnosis.json", "examples/replay.ts",
             "examples/compose.ts", "examples/probe.mjs", "evals/expected.json", "evals/run.ts",
-            "tsconfig.dev.json", "scripts/verify_packages.py", "scripts/smoke-server.mjs"}
+            "tsconfig.dev.json", "scripts/verify_packages.py", "scripts/smoke-server.mjs",
+            "scripts/pack-pilot.mjs", "tests/pilot.test.ts", "evals/pilot/README.md",
+            *("evals/pilot/" + name + ".ts" for name in
+              ("batch", "cli", "collect", "demo", "diagnosis", "model", "pool", "replay", "report", "score"))}
 env = {k: v for k, v in os.environ.items()
        if not k.upper().startswith(("SYNAP_", "DSH_", "GITHUB_", "GH_"))
        and k.upper() not in ("NODE_OPTIONS", "NODE_PATH", "DATABASE_URL")}

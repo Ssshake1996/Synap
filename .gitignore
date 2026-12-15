@@ -14,6 +14,7 @@ output/qa/
 *.tgz
 *.zip
 .work/
+.synap-pilot/
 output/
 tmp/
 release/

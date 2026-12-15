@@ -27,7 +27,7 @@ const id = z.uuid(),
   })
 const flag = z.strictObject({ id, revision: rev, reason })
 function tools(db: Catalog) {
-  const m = new McpServer({ name: 'synap', version: '1.1.0-rc.1' })
+  const m = new McpServer({ name: 'synap', version: '1.1.0-rc.2' })
   const result = (structuredContent: Record<string, unknown>, text?: string) => ({
     structuredContent,
     content: [{ type: 'text' as const, text: text || JSON.stringify(structuredContent) }],
@@ -141,15 +141,25 @@ export function httpServer(db: Catalog, hosts = ['localhost', '127.0.0.1', '[::1
       grant('all', 25000)
       grant(ip, 2500)
       const u = new URL(req.url || '/', 'http://localhost')
+      if (
+        req.method === 'POST' &&
+        !/^\/(?:mcp|v1\/(?:check|proposals|plan|verify|hypotheses|trials|status|search|report))$/.test(
+          u.pathname,
+        )
+      )
+        throw new Refused(404, 'not_found')
+      const payload = req.method === 'POST' ? await body(req) : undefined
+      const expecting = req.headers['x-synap-team']
+      if (expecting && expecting !== (await db.bootstrap()).teamId) throw new Refused(409, 'wrong_library')
       if (u.pathname === '/mcp') {
         if (!['POST', 'GET', 'DELETE'].includes(req.method || '')) throw new Refused(405, 'method')
-        return await mcp(req, res, req.method === 'POST' ? await body(req) : undefined)
+        return await mcp(req, res, req.method === 'POST' ? payload : undefined)
       }
       let result: unknown
       const path = req.method + ' ' + u.pathname
       switch (path) {
         case 'GET /health':
-          result = { ok: true, version: '1.1.0-rc.1' }
+          result = { ok: true, version: '1.1.0-rc.2' }
           break
         case 'GET /v1/bootstrap':
           result = await db.bootstrap()
@@ -171,7 +181,7 @@ export function httpServer(db: Catalog, hosts = ['localhost', '127.0.0.1', '[::1
           break
         case 'POST /v1/check':
           result = await db.check(
-            z.strictObject({ hashes: z.array(fingerprint).min(1).max(64) }).parse(await body(req)).hashes,
+            z.strictObject({ hashes: z.array(fingerprint).min(1).max(64) }).parse(payload).hashes,
           )
           break
         case 'POST /v1/proposals': {
@@ -179,7 +189,7 @@ export function httpServer(db: Catalog, hosts = ['localhost', '127.0.0.1', '[::1
           grant('write:' + ip, 400)
           const a = z
             .strictObject({ installation: id, items: z.array(proposal).min(1).max(16) })
-            .parse(await body(req))
+            .parse(payload)
           grant('client:' + a.installation, 60)
           const states = []
           for (const p of a.items)
@@ -188,35 +198,33 @@ export function httpServer(db: Catalog, hosts = ['localhost', '127.0.0.1', '[::1
           break
         }
         case 'POST /v1/plan':
-          result = await db.planner.resolve(await body(req))
+          result = await db.planner.resolve(payload)
           break
         case 'POST /v1/verify':
-          result = { current: await db.planner.current(verification.parse(await body(req))) }
+          result = { current: await db.planner.current(verification.parse(payload)) }
           break
         case 'POST /v1/hypotheses': {
-          const a = z.strictObject({ problem: problem.optional() }).parse(await body(req))
+          const a = z.strictObject({ problem: problem.optional() }).parse(payload)
           result = await db.relations.list(false, a.problem)
           break
         }
         case 'POST /v1/trials': {
           grant('trial:' + ip, 60)
-          result = await db.relations.vote(trial.parse(await body(req)))
+          result = await db.relations.vote(trial.parse(payload))
           break
         }
         case 'POST /v1/status': {
-          const a = z
-            .strictObject({ ids: z.array(id).max(64), requests: z.array(id).max(64) })
-            .parse(await body(req))
+          const a = z.strictObject({ ids: z.array(id).max(64), requests: z.array(id).max(64) }).parse(payload)
           result = await db.status(a.ids, a.requests)
           break
         }
         case 'POST /v1/search': {
-          const a = qtopic.parse(await body(req))
+          const a = qtopic.parse(payload)
           result = await db.search(a.problem, a.limit, a.actions)
           break
         }
         case 'POST /v1/report': {
-          const a = flag.parse(await body(req))
+          const a = flag.parse(payload)
           result = await db.report(a.id, a.revision, a.reason)
           break
         }

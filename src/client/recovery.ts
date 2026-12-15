@@ -20,7 +20,8 @@ const passed = (o: Observation) => o.trace?.target === 'passed'
 const failed = (o: Observation) => o.trace?.target === 'failed'
 const applied = (o: Observation) => o.result.includes('applied') && !!o.binding?.repair
 export const caseKey = (o: Observation) => '@repair:' + o.binding?.domain + ':' + o.binding?.subject
-export const realTopic = (key: string) => (key.startsWith('@repair:') ? key.split(':')[1] : key) as Problem
+export const realTopic = (key: string) =>
+  (key.startsWith('@diagnosis:') || key.startsWith('@repair:') ? key.split(':')[1] : key) as Problem
 
 // Local only. A new failure cancels a pending recipe. A repeated failure on the same
 // acceptance test can quarantine it, but cannot delete a team method.
@@ -63,6 +64,7 @@ export function recoveries(history: Observation[], fresh: number) {
       continue
     }
     if (relevant.length < 4 || !previous || !passed(previous)) continue
+    if (previous.binding?.sample && previous.binding.sample === last.binding?.sample) continue
     let chain = relevant.slice(-4)
     if (!failed(chain[0]) || !applied(chain[1])) continue
     if (relevant.length >= 6 && failed(relevant.at(-6)!) && applied(relevant.at(-5)!)) {

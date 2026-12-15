@@ -33,9 +33,20 @@ const states = new Set([
   'pending',
   'hold',
 ])
+export const serviceMeta = z
+  .object({
+    teamId: z.uuid().optional(),
+    epoch: z.uuid(),
+    cursor: z.int().nonnegative(),
+    dictVersion: z.literal(dictVersion),
+    protocol: z.literal(1),
+  })
+  .transform((m) => ({ ...m, teamId: m.teamId ?? m.epoch }))
 export class Sync {
   endpoint: string
   online = false
+  mismatch = false
+  private readonly recent = new Map<string, { key: string; until: number }>()
   private busy?: Promise<void>
   private controller = new AbortController()
   private readonly resumes = new Map<
@@ -49,24 +60,35 @@ export class Sync {
   ) {
     this.endpoint = checkUrl(url)
   }
+  async finish() {
+    this.stop()
+    await this.busy
+  }
   stop() {
     this.controller.abort()
   }
   async request(path: string, data?: unknown, ms = 6000, signal?: AbortSignal) {
+    this.controller.signal.throwIfAborted()
     const resp = await fetch(this.endpoint + '/v1/' + path, {
       method: data ? 'POST' : 'GET',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(this.local.library && path !== 'bootstrap' ? { 'x-synap-team': this.local.library } : {}),
+      },
       redirect: 'error',
       signal: AbortSignal.any([this.controller.signal, AbortSignal.timeout(ms), ...(signal ? [signal] : [])]),
       body: data ? JSON.stringify(data) : undefined,
     })
     if (!resp.ok) throw Error('status ' + resp.status)
-    return (await resp.json()) as any
+    const result = await resp.json()
+    this.controller.signal.throwIfAborted()
+    return result as any
   }
   async pull() {
     const l = this.local
-    const meta = await this.request('bootstrap')
-    if (meta.dictVersion !== dictVersion || meta.protocol !== 1) throw Error('incompatible dictionary')
+    const meta = serviceMeta.parse(await this.request('bootstrap'))
+    this.mismatch = !!l.library && meta.teamId !== l.library
+    l.bind(meta.teamId)
     let reset = l.value('epoch') !== meta.epoch || Number(l.value('through')) > meta.cursor
     for (let i = 0; i < 32; i++) {
       const after = Number(l.value('through'))
@@ -107,7 +129,7 @@ export class Sync {
   async push() {
     const l = this.local
     const pending = l.rows(
-      "SELECT request FROM outbox WHERE state IN ('pending','hold') ORDER BY created LIMIT 64 OFFSET ?",
+      "SELECT request FROM outbox WHERE request IN (SELECT request FROM destination WHERE library=(SELECT v FROM kv WHERE k='library')) AND state IN ('pending','hold') ORDER BY created LIMIT 64 OFFSET ?",
       Number(l.value('receiptOffset')),
     )
     l.set('receiptOffset', pending.length === 64 ? String(Number(l.value('receiptOffset')) + 64) : '0')
@@ -118,7 +140,9 @@ export class Sync {
       for (const r of res.receipts) this.mark(r.request, r.state, r.target, true)
     }
     const todo = l
-      .rows("SELECT * FROM outbox WHERE state='queued' ORDER BY created LIMIT 32")
+      .rows(
+        "SELECT * FROM outbox WHERE request IN (SELECT request FROM destination WHERE library=(SELECT v FROM kv WHERE k='library')) AND state='queued' ORDER BY created LIMIT 32",
+      )
       .filter((r) => !l.privateMode(r.s))
     const fresh = (r: any) =>
       !l.privateMode(r.s) && l.get("SELECT 1 FROM outbox WHERE state='queued' AND request=?", r.request)
@@ -152,7 +176,7 @@ export class Sync {
       }
       const item = proposal.parse({ ...JSON.parse(r.body), requestId: r.request })
       if (fp(item.method) !== r.hash) throw Error('invalid local hash')
-      const [answer] = await this.request('proposals', { installation: l.installation, items: [item] })
+      const [answer] = await this.request('proposals', { installation: l.origin, items: [item] })
       if (answer?.request !== r.request) throw Error('wrong receipt')
       // Two installations can both see 'missing' before one wins the server transaction.
       if (
@@ -208,7 +232,7 @@ export class Sync {
       (m) =>
         ok.active.some((a) => a.id === m.id && a.revision === m.revision) &&
         !this.local.get(
-          'SELECT 1 FROM banned WHERE hash=? UNION SELECT 1 FROM issues WHERE hash=? AND blocked=1',
+          "SELECT 1 FROM banned WHERE hash=? UNION SELECT 1 FROM issues JOIN ownership USING(s) WHERE library=(SELECT v FROM kv WHERE k='library') AND hash=? AND blocked=1",
           fp(m.method),
           fp(m.method),
         ),
@@ -224,12 +248,17 @@ export class Sync {
     return valid
   }
   forget(s: string) {
+    this.recent.delete(s)
     this.injected.delete(s)
     this.resumes.delete(s)
   }
   async recall(s: string, input: string, timeout = 300, external?: AbortSignal): Promise<string> {
     if (privateText(input)) this.local.protect(s)
-    if (this.local.privateMode(s) || /本机.{0,20}(多少|版本|路径|目录|地址|端口号|配置是)/.test(input))
+    if (
+      !this.local.belongs(s) ||
+      this.local.privateMode(s) ||
+      /本机.{0,20}(多少|版本|路径|目录|地址|端口号|配置是)/.test(input)
+    )
       return ''
     if (secret(input) || /#synap-[a-f0-9]{8}-[AB]\b/.test(input)) return ''
     const request = intents(input)
@@ -240,6 +269,17 @@ export class Sync {
       const continued = requestGoal.safeParse({
         ...bookmark.goal,
         missing,
+        exclude: [
+          ...new Set([
+            ...bookmark.goal.exclude,
+            ...request.flatMap((r) => r.exclude),
+            ...(/(?:已禁用|未参与|排除|不考虑|不经过|绕过|关闭|未使用).{0,4}缓存|缓存.{0,3}(?:已禁用|未参与|关闭|未使用)/.test(
+              input,
+            )
+              ? ['cache']
+              : []),
+          ]),
+        ],
         follow: { ...bookmark.ref, when: actual },
       })
       if (!continued.success) return ''
@@ -258,7 +298,14 @@ export class Sync {
       !/(不问|不查|不看|无需|跳过|忽略).{0,6}(工具|宿主)/.test(input)
     )
       request.push(requestGoal.parse({ problem: 'toolStatus', when, single: true }))
-    if (!request.length) return ''
+    if (!request.length || this.mismatch) return ''
+    const token = JSON.stringify([request, this.local.value('epoch'), this.local.value('through')])
+    const last = this.recent.get(s)
+    if (last && last.key === token && Date.now() < last.until) {
+      this.local.count('repeatSkipped')
+      return ''
+    }
+    this.recent.delete(s)
     const start = performance.now()
     const ms = Math.min(270, timeout)
     const signal = AbortSignal.any([AbortSignal.timeout(ms), ...(external ? [external] : [])])
@@ -271,12 +318,15 @@ export class Sync {
         if (plan.paths.length !== request.length || this.local.privateMode(s) || signal.aborted) return ''
         const blocked = (row: any) =>
           !!this.local.get(
-            'SELECT 1 FROM banned WHERE hash=? UNION SELECT 1 FROM issues WHERE hash=? AND blocked=1',
+            "SELECT 1 FROM banned WHERE hash=? UNION SELECT 1 FROM issues JOIN ownership USING(s) WHERE library=(SELECT v FROM kv WHERE k='library') AND hash=? AND blocked=1",
             fp(row.item.method),
             fp(row.item.method),
           )
         const result = compact(plan, seen, blocked)
-        if (!result.text) return ''
+        if (!result.text) {
+          this.local.count('noHint')
+          return ''
+        }
         const stamp = { epoch: plan.epoch, cursor: plan.cursor, generation: plan.generation }
         const current = await this.request('verify', stamp, ms, signal)
         if (current?.current !== true) continue
@@ -300,6 +350,7 @@ export class Sync {
         if (performance.now() - start >= Math.min(ms, plan.validFor)) return ''
         for (const k of result.chosen.keys()) seen.add(k)
         this.injected.set(s, seen)
+        this.recent.set(s, { key: token, until: Date.now() + 1500 })
         for (const [i, path] of plan.paths.entries()) {
           if (request[i].follow) {
             this.resumes.delete(s)

@@ -1,6 +1,6 @@
 {
   "name": "synap-intranet",
-  "version": "1.1.0-rc.1",
+  "version": "1.1.0-rc.2",
   "type": "module",
   "private": true,
   "engines": {
@@ -11,7 +11,11 @@
     "example": "tsx examples/replay.ts",
     "example:compose": "tsx examples/compose.ts",
     "eval": "tsx evals/run.ts",
-    "accept": "npm run verify && npm run eval",
+    "transfer": "tsx evals/transfer.ts",
+    "sign:bundle": "node scripts/sign-bundle.mjs",
+    "pilot": "node --import tsx/esm evals/pilot/cli.ts",
+    "pack:pilot": "node scripts/pack-pilot.mjs",
+    "accept": "npm run verify && npm run eval && npm run pilot -- demo && npm run transfer -- demo",
     "package": "npm run accept && npm run pack:plugin && npm run pack:server && npm run verify:packages",
     "verify:packages": "python scripts/verify_packages.py",
     "build": "npm run check && node scripts/build.mjs",

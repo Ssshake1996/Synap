@@ -1,3 +1,4 @@
+import { checkDiagnosis } from './diagnosis.js'
 import { verifyRecovery } from './recovery.js'
 import type { Binding, Trace } from './tools.js'
 import { comparable, contrasts, project } from './window.js'
@@ -6,6 +7,8 @@ import { classify, dictionary, methodSchema, type Method, type Problem } from '.
 import { z } from 'zod'
 export interface Event {
   seq: number
+  /** DSH event time in Unix milliseconds. Older replay fixtures only have sequence numbers. */
+  time?: number
   type: string
   data: any
   surfaceOp?: { op: string }
@@ -22,7 +25,7 @@ export type Observation = {
 }
 export type Route = { provider: string; model: string }
 export type Input = {
-  mode?: 'recovery'
+  mode?: 'recovery' | 'diagnosis'
   topic: Problem
   previous: Method | null
   evidence: Omit<Observation, 'source' | 'binding'>[]
@@ -41,20 +44,28 @@ export const instruction =
   JSON.stringify(dictionary)
 
 export const statusInstruction =
-  `你复核的是工具调用层的判读方法。请从去标识的实际对照中独立判断是否有值得保留的可复用经验。不能从调用状态推断命令、业务成败、根因或最优做法。每一行是按轮次、步骤和调用号配对的独立调用。trace.family 是本窗口临时类别编号。host=ok/error 仅表示宿主未标错/标错。words=negative/mixed 表示正文有失败词，positive/none 表示无失败词。引用同类中至少三个下标，同时检查相同用词下的两种宿主标志及同一宿主标志下有无失败词的对照。只保留有上述对照支持的观察分支。证据不足、无新经验或可能越界时返回 {"op":"none","evidence":[],"method":null}。
-仅返回 JSON，字段为 op (首次 propose、已有修订 revise 或 none)、evidence (从0起的调用下标数组，至少一个不小于 newFrom)、method。方法字段如下，值使用词典键。problem 为 toolStatus，preconditions 数组为 paired，steps 从 pairCall/readHost/readBody/compareSignals 选择必要步骤，必须包含 readHost 和 readBody。branches 是包含 when 和 then 的对象数组，when 为 textConflict 或 silentError，then 为 pause/limit/readHost。verify 为 reconcile，stop 为 unknown。禁止额外字段。词典 ` +
-  JSON.stringify({
-    pairCall: dictionary.actions.pairCall,
-    readHost: dictionary.actions.readHost,
-    readBody: dictionary.actions.readBody,
-    compareSignals: dictionary.actions.compareSignals,
-    textConflict: dictionary.observations.textConflict,
-    silentError: dictionary.observations.silentError,
-    pause: dictionary.actions.pause,
-    limit: dictionary.actions.limit,
-    reconcile: dictionary.verifications.reconcile,
-    unknown: dictionary.stops.unknown,
-  })
+  '复核同一类工具调用的宿主标志和正文用词是否可以相互替代。只判读信号，不推断业务结果、根因或修复。每行是已配对的独立调用。host 为 ok 表示没标错，error 表示标错。words 为 negative 或 mixed 算有失败词，none 或 positive 算无失败词。仅在同一 trace.family 内判断。若同时观测到 ok 有失败词、error 有失败词、ok 无失败词，选 textConflict。若同时观测到 error 无失败词、ok 无失败词、error 有失败词，选 silentError。只选实际具备三项对照的分支，可多选。仅输出 JSON 对象，ports 是选中的分支键数组，evidence 是支持这些对照的 evidence 数组下标，从 0 开始。若无充分证据输出 {"ports":[],"evidence":[]}。禁止其他字段。'
+export function statusAnswer(input: Input, raw: unknown) {
+  const a = z
+    .strictObject({
+      ports: z.array(z.enum(['textConflict', 'silentError'])).max(2),
+      evidence: z.array(z.int().nonnegative()).max(24),
+    })
+    .parse(raw)
+  if (!a.ports.length) return { op: 'none', evidence: a.evidence, method: null }
+  return {
+    op: input.previous ? 'revise' : 'propose',
+    evidence: a.evidence,
+    method: {
+      problem: 'toolStatus',
+      preconditions: ['paired'],
+      steps: ['pairCall', 'readHost', 'readBody', 'compareSignals'],
+      branches: a.ports.map((when) => ({ when, then: 'pause' })),
+      verify: 'reconcile',
+      stop: 'unknown',
+    },
+  }
+}
 export const privateText = (s: string) =>
   /仅本地|只在本地|仅限个人|私人|私密|不(?:要|能|可|许)?(?:向团队)?(?:上传|上行|分享|共享|外传|公开|同步)|保密|local[ -]?only|private\b|do not share/i.test(
     s,
@@ -156,6 +167,14 @@ export function observation(
       outcome,
     }
   }
+  // Never treat a hypothetical, a quotation or a different case as a fresh trial.
+  if (
+    role === 'goal' &&
+    /假设|假如|如果|可能|文档|举例|例如|引用|示例|据说|猜测|怀疑|另一个(?:项目|对象|用例)|另外一个项目|据称|转述|未证实|误报|是否|[?？]|(?:example|suppose|hypothetical|quoted)\b/i.test(
+      text,
+    )
+  )
+    return { role, source, topic: classify(text), action: [], result: ['unconfirmed'] }
   const normalized = text.replace(
     /\b0 (?:tests? )?(?:failed|failures?|errors?)\b|\b(?:fail(?:ed|ures?)?|errors?)\s*[:=]?\s*0\b|(?:失败|异常)\s*[:：]?\s*0\b|\b0\s*(?:个)?(?:失败|异常)/gi,
     ' ',
@@ -198,6 +217,8 @@ export function localFacts(text: string) {
     )
     .slice(0, 6)
 }
+const realPair = (rows: readonly { role: string; result: string[] }[]) =>
+  ['positive', 'negative'].every((result) => rows.some((r) => r.role === 'tool' && r.result.includes(result)))
 export function eligible(events: Observation[], delta: number, previous: Method | null) {
   const fresh = events.slice(delta)
   if (!fresh.length) return false
@@ -206,8 +227,8 @@ export function eligible(events: Observation[], delta: number, previous: Method 
   const projected = project(events)
   if (events.some((o) => o.topic.includes('toolStatus') && o.result.includes('paired')))
     return contrasts(projected).size > 0
-  if (!comparable(projected)) return false
-  const real = events.filter((o) => o.role === 'tool' || (o.role === 'goal' && has(o, 'verified')))
+  if (!realPair(events) || !comparable(projected)) return false
+  const real = events.filter((o) => o.role === 'tool')
   const valid = (e: Observation) => has(e, 'positive') || has(e, 'negative')
   if (!fresh.some((e) => real.includes(e) && valid(e))) return false
   const pos = real.some((s) => has(s, 'positive')),
@@ -235,13 +256,17 @@ export function validated(input: Input, raw: unknown) {
     !out.evidence.some((i) => i >= input.newFrom && input.evidence[i].role !== 'summary')
   )
     throw Error('missing evidence')
+  if (input.mode === 'diagnosis') {
+    checkDiagnosis(input, out)
+    return out
+  }
   if (input.mode === 'recovery') {
     if (!out.method || out.op !== (input.previous ? 'revise' : 'propose')) throw Error('missing recovery')
     verifyRecovery(input, out.method, out.evidence)
     return out
   }
   if (out.method?.recovery) throw Error('missing recovery evidence')
-  const facts = obs.filter((o) => o.role === 'tool' || (o.role === 'goal' && o.result.includes('verified')))
+  const facts = obs.filter((o) => o.role === 'tool')
   if (
     out.op === 'withdraw' &&
     (!input.previous ||
@@ -268,7 +293,78 @@ export function validated(input: Input, raw: unknown) {
     return out
   }
   if (['propose', 'revise'].includes(out.op)) {
-    if (!comparable(facts)) throw Error('incomparable targets')
+    if (!realPair(facts) || !comparable(facts)) throw Error('incomparable targets')
+    if (out.method?.problem === 'order') {
+      const performed = (action: string, result: string) =>
+        facts.some((f) => f.role === 'tool' && f.action.includes(action) && f.result.includes(result))
+      if (
+        !['order', 'unknown'].includes(out.method.stop) ||
+        out.method.verify !== 'reproduce' ||
+        !out.method.preconditions.includes('serial')
+      )
+        throw Error('unsupported order verification')
+      for (const b of out.method.branches) {
+        const allowed =
+          (b.when === 'onlyGroup' &&
+            b.then === 'shared' &&
+            performed('single', 'positive') &&
+            performed('group', 'negative')) ||
+          (b.when === 'waitFails' &&
+            b.then === 'timing' &&
+            performed('wait', 'negative') &&
+            performed('single', 'positive') &&
+            out.method.preconditions.includes('clock') &&
+            out.method.steps.includes('wait')) ||
+          (b.when === 'singleFails' && b.then === 'independent' && performed('single', 'negative'))
+        if (!allowed) throw Error('unobserved branch')
+      }
+    }
+    if (
+      out.method &&
+      !['order', 'toolStatus'].includes(out.method.problem) &&
+      !facts.some((f) => f.trace?.operation === 'readback')
+    ) {
+      const has = (flag: string) => facts.some((f) => f.role === 'tool' && f.result.includes(flag))
+      const suite = facts.filter((f) => f.role === 'tool' && f.outcome?.family === 'tests')
+      if (
+        !out.method.branches.every((b) => {
+          if (
+            [
+              'match',
+              'mismatch',
+              'waitFails',
+              'onlyGroup',
+              'singleFails',
+              'stale',
+              'timeout',
+              'after',
+              'cost',
+              'parallelOnly',
+              'growing',
+            ].includes(b.when)
+          )
+            return false
+          if (b.when === 'targetFailed')
+            return (
+              suite.some((f) => f.outcome?.targets && f.result.includes('negative')) &&
+              ['pause', 'locateCase', 'inspectSuite'].includes(b.then)
+            )
+          if (b.when === 'nested') return suite.length > 0 && ['inspectSuite', 'pause'].includes(b.then)
+          if (b.when === 'diagnostic')
+            return (
+              facts.some((f) => f.outcome?.family === 'typecheck') &&
+              ['parseDiagnostic', 'pause'].includes(b.then)
+            )
+          if (!['pause', 'limit', 'rerun', 'assert'].includes(b.then)) return false
+          return (
+            (b.when === 'failed' && has('negative')) ||
+            (b.when === 'passed' && has('positive')) ||
+            (['unstable', 'different'].includes(b.when) && realPair(facts))
+          )
+        })
+      )
+        throw Error('unsupported observation')
+    }
     if (
       facts.some((x) => x.trace?.operation === 'readback') &&
       (out.method?.verify !== 'readback' ||

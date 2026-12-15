@@ -206,6 +206,29 @@ export class Relations {
         },
         'discovery',
       )
-    return rows.length
+    const controls = await this.store.read(
+      `SELECT a.id AS src,a.rev AS src_rev,b.id AS dst,b.rev AS dst_rev
+      FROM methods a JOIN LATERAL (
+        SELECT m.id,m.rev FROM methods m WHERE m.state='active' AND m.topic='cache'
+        AND m.card ? 'recovery' AND m.card->>'verify'='readback' AND m.card->'steps' ? 'checkValue'
+        AND NOT EXISTS(SELECT 1 FROM method_links l WHERE l.src=a.id AND l.dst=m.id AND l.port='timeout')
+        ORDER BY m.updated DESC,m.id LIMIT 2
+      ) b ON true WHERE a.state='active' AND a.topic='slow' AND a.card->'steps' ? 'stages'
+      AND a.card->'branches' @> '[{"when":"timeout","then":"logs"}]'::jsonb
+      ORDER BY a.updated DESC,a.id LIMIT $1`,
+      [Math.max(0, limit - rows.length)],
+    )
+    for (const r of controls)
+      await this.suggest(
+        {
+          from: { id: r.src, revision: r.src_rev },
+          to: { id: r.dst, revision: r.dst_rev },
+          port: 'timeout',
+          kind: 'verifies',
+          scope: 'age',
+        },
+        'discovery',
+      )
+    return rows.length + controls.length
   }
 }

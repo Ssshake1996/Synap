@@ -6,6 +6,42 @@ window.__ModuleLoader__.load({
     const PANEL_ID = 'synap',
       NS = 'synap'
     const zh = {
+      settings: '团队服务',
+      currentRoot: '当前服务',
+      address: '服务地址',
+      addressNote: '同一知识库的成员共享已发布方法。同步、MCP 和更新使用同一地址。',
+      testServer: '测试连接',
+      applyServer: '保存并应用',
+      useDefault: '恢复默认',
+      switchOnly: '只连接新库',
+      transfer: '同步已有可共享方法',
+      changed: '这是另一个知识库。原库的会话、待办和回执会保留，私密内容和本机事实不会复制。',
+      firstShare: '首次接通会自动补推已有的可共享方法。',
+      serviceFail: '未应用更改。请检查内网地址、证书和 Synap 服务版本，重新测试连接。',
+      testOK: '知识服务可用',
+      mismatch: '服务对应的知识库已变更。同步暂停，请测试连接后选择。',
+      toolList: 'MCP 工具',
+      toolHint: '当前会话未刷新工具时，请新开会话。',
+      checkUpdate: '检查更新',
+      update: '插件更新',
+      u_unknown: '等待检查',
+      u_unavailable: '未取得有效签名清单',
+      u_unsigned: '安装包未配置信任公钥',
+      u_manual: '请通过 DSH 插件管理安装',
+      u_current: '已是当前版本',
+      u_restart: '已安装，请重启 DSH 生效',
+      u_engine: '引擎已就绪，请重启 DSH 生效',
+      u_cancelled: '安装已取消',
+      u_overridden: '安装被本地配置覆盖',
+      reviewAsk: 'AI 建议复核方法',
+      approveReport: '确认提交复核',
+      dismiss: '忽略',
+      modelCalls: '模型调用',
+      reused: '省去重复调用',
+      invalidOutput: '无效结果已搁置',
+      unavailableService: '不可用',
+      checkLater: '未检测到',
+      verifiedSave: '已应用',
       hits: '检索命中',
       extractions: '分析完成',
       panel: 'Synap',
@@ -17,6 +53,10 @@ window.__ModuleLoader__.load({
       facts: '本机事实',
       enter: '搜索个人知识或本机事实',
       search: '搜索',
+      autoExtract: '自动提取知识',
+      extractOn: '空闲时使用 DSH 模型，跳过私密会话。',
+      extractOff: '已暂停。保留原有任务，暂停期间的内容不会补提。',
+      extractPrivate: '仅本地已开启，私密会话不调用模型。',
       privacy: '仅本地',
       privacyNote: '开启后已记录会话会保留为私密，新会话在关闭后可共享。',
       last: '上次同步',
@@ -82,6 +122,44 @@ window.__ModuleLoader__.load({
       invalid: '验证编号格式不正确',
     }
     const en = {
+      settings: 'Team service',
+      currentRoot: 'Connected address',
+      address: 'Service address',
+      addressNote: 'All members share published methods. Sync, MCP and updates use this address.',
+      testServer: 'Test connection',
+      applyServer: 'Save and apply',
+      useDefault: 'Restore default',
+      switchOnly: 'Connect only',
+      transfer: 'Also share eligible methods',
+      changed:
+        'Different library. Existing sessions, pending work and receipts stay with the old library. Private content and device facts stay local.',
+      firstShare: 'On first connection eligible methods will be sent automatically.',
+      serviceFail:
+        'No change applied. Check the internal address, certificate and service version, then test again.',
+      testOK: 'Service ready',
+      mismatch: 'Library changed. Sync paused. Test the connection to continue.',
+      toolList: 'MCP tools',
+      toolHint: 'Start a new session if the current tool list has not refreshed.',
+      checkUpdate: 'Check for updates',
+      update: 'Plugin update',
+      u_unknown: 'Waiting for check',
+      u_unavailable: 'No valid signed manifest',
+      u_unsigned: 'No pinned key',
+      u_manual: 'Install via DSH plugin manager',
+      u_current: 'Up to date',
+      u_restart: 'Installed. Restart DSH to apply.',
+      u_engine: 'Engine ready. Restart DSH to apply.',
+      u_cancelled: 'Installation cancelled',
+      u_overridden: 'Overridden by local settings',
+      reviewAsk: 'AI requested method review',
+      approveReport: 'Submit for review',
+      dismiss: 'Dismiss',
+      modelCalls: 'Model calls',
+      reused: 'Calls saved',
+      invalidOutput: 'Invalid outputs held',
+      unavailableService: 'Unavailable',
+      checkLater: 'Not detected',
+      verifiedSave: 'Applied',
       hits: 'Search hits',
       extractions: 'Analyzed',
       panel: 'Synap',
@@ -93,6 +171,10 @@ window.__ModuleLoader__.load({
       facts: 'Local facts',
       enter: 'Search personal methods or facts',
       search: 'Search',
+      autoExtract: 'Auto-extract knowledge',
+      extractOn: 'Uses the DSH model when idle. Skips private chats.',
+      extractOff: 'Paused. Earlier tasks are saved. Content from the pause will be skipped.',
+      extractPrivate: 'Local only is on. Private chats skip model extraction.',
       privacy: 'Local only',
       privacyNote:
         'Existing recorded sessions remain private after turning this off. Sharing resumes for new sessions.',
@@ -182,6 +264,13 @@ window.__ModuleLoader__.load({
  .synap small,.synap time,.synap .synap-note{color:var(--sub);font-size:13px}.synap header{justify-content:space-between}.synap .synap-live{color:light-dark(#087565,#74d7b8)}
  .synap button,.synap select,.synap input{border:1px solid var(--stroke);border-radius:8px;background:transparent;color:inherit;min-height:34px;padding:5px 12px;font:inherit;max-width:100%}
  .synap button,.synap summary,.synap label{cursor:pointer}.synap button:hover,.synap summary:hover{background:color-mix(in srgb,currentColor 5%,transparent)}.synap button:disabled{opacity:.55;cursor:default}
+ .synap .synap-auto{margin-top:16px;gap:4px 14px}.synap button.synap-switch{display:inline-flex;align-items:center;gap:9px;padding:4px 0;border:0;font-weight:600}.synap button.synap-switch:hover{background:transparent;color:light-dark(#087565,#74d7b8)}
+ .synap .synap-switch::before{content:'';width:36px;height:21px;border-radius:20px;background:radial-gradient(circle at 10.5px 50%,white 7px,transparent 8px),#737c85}
+ .synap .synap-switch[aria-checked=true]::before{background:radial-gradient(circle at 25.5px 50%,white 7px,transparent 8px),var(--accent)}
+ .synap .synap-switch[aria-disabled=true]{opacity:.6;cursor:wait}.synap .synap-auto small{flex:1 1 235px}
+ .synap .synap-service{margin:16px 0;padding:16px 18px;border:1px solid var(--stroke);border-radius:12px;overflow-wrap:anywhere;display:grid;gap:12px}
+ .synap .synap-service label{display:grid;gap:6px;min-width:0;font-weight:550}.synap .synap-service input{width:100%;min-width:0;font:inherit;padding:9px 11px}
+ .synap .synap-service .synap-main{background:var(--accent);color:white}.synap .synap-service p{margin:0;line-height:1.55}.synap .synap-service code{font-size:12px;user-select:text;white-space:normal}
  .synap :focus-visible{outline:2px solid #359e91;outline-offset:2px}.synap form{display:flex;gap:8px;margin:24px 0 15px}.synap form input{flex:1;min-width:0;height:42px}
  .synap form button{background:var(--accent);color:white;font-weight:600;border:0;padding-inline:20px}.synap form button:hover{background:#0b6358}
   .synap .synap-item{padding:14px 0;border-bottom:1px solid var(--stroke);overflow-wrap:anywhere}.synap summary{padding:5px 0}.synap .synap-item summary{font-weight:600;font-size:15px}
@@ -287,6 +376,10 @@ window.__ModuleLoader__.load({
           const i = tabs.indexOf(sessionStorage.getItem('synap.tab'))
           return i < 0 ? 0 : i
         })
+        const [settings, showSettings] = R.useState(false),
+          [address, setAddress] = R.useState(''),
+          [probe, setProbe] = R.useState(null),
+          [notice, setNotice] = R.useState('')
         const [q, edit] = R.useState(''),
           [state, set] = R.useState(null),
           [error, failed] = R.useState(false),
@@ -318,13 +411,27 @@ window.__ModuleLoader__.load({
             }
             if (data.op === 'read') last.current = data.q
             let result = await call(data)
+            if (result.error) throw Error('service unavailable')
+            if (data.op === 'probe' && !ctl.signal.aborted) {
+              setProbe(result.tested)
+              setAddress(result.tested.url)
+              setNotice('')
+            }
+            if (data.op === 'connect' && !ctl.signal.aborted) {
+              setProbe(null)
+              setNotice('verifiedSave')
+              setAddress(result.service.url)
+            }
             if (data.op !== 'read' && last.current) result = await call({ op: 'read', q: last.current })
             if (!ctl.signal.aborted) {
               set(result)
               failed(false)
             }
           } catch {
-            if (!ctl.signal.aborted) failed(true)
+            if (!ctl.signal.aborted && ['probe', 'connect'].includes(data.op)) {
+              setNotice('serviceFail')
+              setProbe(null)
+            } else if (!ctl.signal.aborted) failed(true)
           } finally {
             if (!ctl.signal.aborted) {
               inflight.current = null
@@ -332,6 +439,130 @@ window.__ModuleLoader__.load({
             }
           }
         }, [])
+        const service = state?.service
+        const changeAddress = (value) => {
+          setAddress(value)
+          setProbe(null)
+          setNotice('')
+        }
+        const connect = (transfer) => load({ op: 'connect', url: probe.url, team: probe.team, transfer })
+        const act = (key, fn, main = false) =>
+          h(
+            'button',
+            { type: 'button', disabled: busy, className: main ? 'synap-main' : '', onClick: fn },
+            t(key),
+          )
+        const settingsPanel = () =>
+          h(
+            'section',
+            { className: 'synap-service', 'aria-label': t('settings') },
+            h('small', null, t('currentRoot') + ' · ', h('code', null, service.url), '  ', service.library),
+            h(
+              'label',
+              null,
+              t('address'),
+              h('input', {
+                type: 'url',
+                value: address,
+                disabled: busy,
+                spellCheck: false,
+                onChange: (e) => changeAddress(e.target.value),
+                placeholder: service.preset,
+              }),
+            ),
+            h('small', null, t('addressNote')),
+            !service.library && h('small', null, t('firstShare')),
+            h(
+              'div',
+              { className: 'synap-row' },
+              act(
+                'testServer',
+                () => {
+                  setNotice('')
+                  setProbe(null)
+                  void load({ op: 'probe', url: address })
+                },
+                !probe,
+              ),
+              act('useDefault', () => changeAddress(service.preset)),
+            ),
+            notice &&
+              h(
+                'p',
+                { role: 'status', className: notice === 'serviceFail' ? 'synap-warn' : 'synap-live' },
+                t(notice),
+              ),
+            probe &&
+              h(
+                R.Fragment,
+                null,
+                h(
+                  'p',
+                  { role: 'status' },
+                  t('testOK') +
+                    ' · ' +
+                    probe.team.slice(0, 8) +
+                    '   /   MCP ' +
+                    probe.tools.length +
+                    '   /   ' +
+                    t('update') +
+                    ' ' +
+                    (probe.version || t('checkLater')),
+                ),
+                probe.changed &&
+                  h(
+                    'p',
+                    { className: 'synap-warn' },
+                    t('changed') +
+                      ' ' +
+                      t('pending') +
+                      ' ' +
+                      state.stats.pending +
+                      ' · ' +
+                      t('sending') +
+                      ' ' +
+                      state.stats.sending,
+                  ),
+                h(
+                  'div',
+                  { className: 'synap-row' },
+                  probe.changed
+                    ? act('switchOnly', () => connect(false), true)
+                    : act('applyServer', () => connect(), true),
+                  probe.changed && act('transfer', () => connect(true)),
+                ),
+              ),
+            h(
+              'details',
+              null,
+              h('summary', null, t('toolList') + ' · ' + service.tools.length),
+              h('code', null, service.tools.join(' · ') || t('unavailableService')),
+              h('p', null, h('small', null, t('toolHint'))),
+            ),
+            h(
+              'div',
+              { className: 'synap-row' },
+              h(
+                'small',
+                null,
+                'v' +
+                  service.version +
+                  ' · ' +
+                  t('u_' + service.update.state) +
+                  (service.update.version && service.update.version !== service.version
+                    ? ' ' + service.update.version
+                    : ''),
+              ),
+              act('checkUpdate', () => load({ op: 'update' })),
+            ),
+            h(
+              'small',
+              null,
+              ['modelCalls', 'reused', 'invalidOutput']
+                .map((key) => t(key) + ' ' + (state.stats.counts[key] || 0))
+                .join('  ·  '),
+            ),
+          )
         const refresh = () => load({ op: 'read', q: last.current })
         R.useEffect(() => {
           void refresh()
@@ -462,9 +693,84 @@ window.__ModuleLoader__.load({
                     { className: state.online ? 'synap-live' : '' },
                     '● ' + t(state.online ? 'online' : 'offline'),
                   ),
+                service &&
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      'aria-expanded': settings,
+                      disabled: busy,
+                      onClick: () => {
+                        if (!settings) changeAddress(service.url)
+                        showSettings(!settings)
+                      },
+                    },
+                    t('settings'),
+                  ),
                 h('button', { disabled: busy, onClick: () => load({ op: 'sync' }) }, t('sync')),
               ),
             ),
+            service?.mismatch && h('p', { className: 'synap-warn' }, t('mismatch')),
+            service && settings && settingsPanel(),
+            !settings &&
+              ['engine', 'restart', 'manual'].includes(service?.update.state) &&
+              h('p', { role: 'status' }, t('u_' + service.update.state)),
+            service?.report &&
+              !state.private &&
+              h(
+                'div',
+                { className: 'synap-service' },
+                h(
+                  'p',
+                  null,
+                  t('reviewAsk') +
+                    ' · ' +
+                    service.report.id +
+                    ' v' +
+                    service.report.revision +
+                    ' · ' +
+                    service.report.reason,
+                ),
+                h(
+                  'div',
+                  { className: 'synap-row' },
+                  ...[true, false].map((accept) =>
+                    act(accept ? 'approveReport' : 'dismiss', () =>
+                      load({
+                        op: 'reviewReport',
+                        accept,
+                        id: service.report.id,
+                        revision: service.report.revision,
+                      }),
+                    ),
+                  ),
+                ),
+              ),
+            typeof state?.autoExtract === 'boolean' &&
+              h(
+                'div',
+                { className: 'synap-row synap-auto' },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    role: 'switch',
+                    className: 'synap-switch',
+                    'aria-checked': state.autoExtract,
+                    'aria-disabled': busy,
+                    'aria-describedby': 'synap-auto-hint',
+                    onClick: () => {
+                      if (!busy) void load({ op: 'autoExtract', enabled: !state.autoExtract })
+                    },
+                  },
+                  t('autoExtract'),
+                ),
+                h(
+                  'small',
+                  { id: 'synap-auto-hint', 'aria-live': 'polite' },
+                  t(!state.autoExtract ? 'extractOff' : state.private ? 'extractPrivate' : 'extractOn'),
+                ),
+              ),
             h(Metrics, { stats, tab, buttons, onPick: choose, onKey }),
             h(
               'div',

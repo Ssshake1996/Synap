@@ -4,6 +4,8 @@ import { mkdtempSync, cpSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { setTimeout as wait } from 'node:timers/promises'
+import { attach } from '../src/dsh/host.js'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { Catalog } from '../src/server/catalog.js'
 import { httpServer } from '../src/server/http.js'
@@ -63,6 +65,234 @@ async function model(a: Input) {
   }
 }
 const root = () => mkdtempSync(join(tmpdir(), 'synap-test-'))
+test('Auto extraction defaults on, persists independently and only resumes old backlog and new turns', async (t) => {
+  const file = join(root(), 'personal.sqlite')
+  let p = new Personal(file)
+  t.after(() => p.close())
+  assert.equal(p.panel().autoExtract, true)
+  events(p, 'saved', '本机版本为 1.0，单跑通过但整组失败')
+  await p.drain(model)
+  events(p, 'backlog')
+  p.setAutoExtract(false)
+  p.setAutoExtract(false)
+  p.close()
+  p = new Personal(file)
+  assert.equal(p.panel().autoExtract, false)
+  assert.equal(p.panel().private, false)
+  events(p, 'paused', '本机版本为 2.0，单跑通过但整组失败')
+  events(p, 'backlog', '本机版本为 3.0，单跑通过但整组失败')
+  const original = p.seq('paused')!
+  let calls = 0
+  const run = () =>
+    p.drain(async (input) => {
+      calls++
+      return model(input)
+    })
+  await run()
+  assert.equal(calls, 0)
+  assert.equal(p.panel().stats.pending, 1)
+  assert.equal(p.panel().stats.sending, 1)
+  assert.equal(p.panel('单跑').personal.length, 1)
+  assert.equal(p.panel('版本').local.length, 1)
+  assert.equal(p.get('SELECT count(*) n FROM evidence WHERE s=?', 'paused').n, 0)
+  p.setAutoExtract(true)
+  p.close()
+  p = new Personal(file)
+  assert.equal(p.autoExtract, true)
+  assert.equal(p.seq('paused'), original)
+  await run()
+  assert.equal(calls, 1)
+  assert.equal(p.panel().stats.pending, 0)
+  events(p, 'paused')
+  await run()
+  assert.equal(calls, 2)
+  assert(p.get('SELECT min(seq) n FROM evidence WHERE s=?', 'paused').n > original)
+})
+
+test('An off/on cycle aborts the entire in-flight batch without accepting late output or penalizing retry', async (t) => {
+  const p = new Personal(':memory:')
+  t.after(() => p.close())
+  events(p, 'a')
+  events(p, 'b')
+  let finish!: () => void
+  const done = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  let calls = 0
+  let signal: AbortSignal | undefined
+  const batch = p.drain(async (input, _, abort) => {
+    signal = abort
+    calls++
+    await done
+    return model(input)
+  })
+  assert.equal(signal?.aborted, false)
+  p.setAutoExtract(false)
+  assert.equal(signal?.aborted, true)
+  p.setAutoExtract(true)
+  finish()
+  await batch
+  assert.equal(calls, 1)
+  assert.equal(p.panel().stats.pending, 2)
+  assert.equal(p.panel().stats.sending, 0)
+  assert.equal(p.panel().stats.personal, 0)
+  assert.equal(p.get('SELECT sum(attempts+retry) n FROM issues').n, 0)
+  let idle = true
+  await p.drain(
+    async (input) => {
+      idle = false
+      return model(input)
+    },
+    undefined,
+    () => idle,
+  )
+  assert.equal(p.panel().stats.pending, 1)
+  await p.drain(model)
+  assert.equal(p.panel().stats.pending, 0)
+  assert.equal(p.panel().stats.sending, 1)
+})
+
+test('A pause fences interrupted turns and historical timestamps while keeping private inheritance', async (t) => {
+  const p = new Personal(':memory:')
+  t.after(() => p.close())
+  p.ingest('interrupted', { seq: 0, type: 'turn/start', data: {} })
+  p.setAutoExtract(false)
+  const time = Date.now()
+  events(p, 'private', '#仅本地 单跑通过但整组失败')
+  p.ingest('partial', { seq: 0, type: 'turn/start', data: {} })
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  p.setAutoExtract(true)
+  p.register('child', 0, 'private')
+  assert(p.privateMode('child'))
+  p.ingest('late', {
+    seq: 0,
+    time,
+    type: 'user/message',
+    data: { source: { kind: 'user' }, content: text('本机版本为 9.2') },
+  })
+  for (const s of ['partial', 'interrupted', 'late', 'child']) events(p, s)
+  assert.equal(p.panel().stats.pending, 0)
+  assert.equal(p.panel().stats.facts, 0)
+  events(p, 'partial')
+  assert.equal(p.panel().stats.pending, 1)
+})
+
+test('DSH panel gates idle calls, cancels delayed preparation and fences a late gap after resume', async (t) => {
+  const dir = root()
+  const db = new Personal(join(dir, 'personal.sqlite'))
+  events(db, 'pending')
+  db.close()
+  const hooks: Record<string, Function> = {}
+  let endpoint!: { fetch: (req: Request) => Promise<Response> }
+  let release!: () => void
+  const ready = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let resume!: () => void
+  const replay = new Promise<void>((resolve) => {
+    resume = resolve
+  })
+  const signals: AbortSignal[] = []
+  let streams = 0
+  const close = attach(
+    {
+      on: (key, fn) => {
+        hooks[key] = fn
+      },
+      effect: () => {},
+      tools: { register: () => {} },
+      systemPrompt: { context: () => {} },
+      connection: {
+        fetch: {
+          register: (handler) => {
+            endpoint = handler as typeof endpoint
+            return () => {}
+          },
+        },
+      },
+      llm: {
+        prepareCall: async (config, signal) => {
+          signals.push(signal)
+          await ready
+          return {
+            config,
+            async *stream() {
+              streams++
+              yield {
+                type: 'block-end',
+                block: { type: 'text', text: JSON.stringify({ op: 'none', evidence: [], method: null }) },
+              }
+              yield { type: 'finish', reason: { kind: 'stop' } }
+            },
+          }
+        },
+      },
+      sessionQuery: {
+        readEvent: async () => {
+          await replay
+          return {
+            events: [
+              {
+                seq: 0,
+                type: 'user/message',
+                data: { source: { kind: 'user' }, content: text('本机版本为 9.9') },
+              },
+              { seq: 1, type: 'turn/end', data: { reason: { kind: 'completed' } } },
+            ],
+          }
+        },
+      },
+    },
+    dir,
+    'http://127.0.0.1:9',
+  )
+  t.after(async () => {
+    release()
+    resume()
+    await close()
+  })
+  const api = (op: object, panel = true) =>
+    endpoint.fetch(
+      new Request('http://localhost/api/synap/local', {
+        method: 'POST',
+        headers: panel ? { 'x-synap-panel': '1' } : {},
+        body: JSON.stringify(op),
+      }),
+    )
+  const set = async (enabled: boolean) => (await api({ op: 'autoExtract', enabled })).json()
+  const read = async () => (await api({ op: 'read', q: '' })).json()
+  const until = async (test: () => boolean) => {
+    for (let i = 0; i < 200 && !test(); i++) await wait(10)
+    assert(test())
+  }
+  const busy = { id: 'active', seq: 0 }
+  hooks['session/event'](busy, { seq: 0, type: 'turn/start', data: {} })
+  assert.equal((await api({ op: 'autoExtract', enabled: false }, false)).status, 403)
+  assert.equal((await api({ op: 'autoExtract', enabled: 'false' })).status, 400)
+  assert.equal((await read()).autoExtract, true)
+  await wait(80)
+  assert.equal(signals.length, 0)
+  hooks['session/event'](busy, { seq: 1, type: 'turn/end', data: { reason: { kind: 'completed' } } })
+  await until(() => signals.length === 1)
+  assert.equal((await set(false)).autoExtract, false)
+  assert(signals[0].aborted)
+  release()
+  const s = { id: 'gap', seq: 0 }
+  hooks['session/created'](s)
+  hooks['session/event'](s, { seq: 1, type: 'turn/end', data: {} })
+  await wait(160)
+  assert.equal(signals.length, 1)
+  assert.equal(streams, 0)
+  assert.equal((await read()).stats.pending, 1)
+  assert.equal((await set(true)).autoExtract, true)
+  resume()
+  await until(() => streams === 1)
+  const panel = await read()
+  assert.equal(panel.stats.facts, 0)
+  assert.equal(panel.stats.pending, 0)
+  assert.equal(signals.length, 2)
+})
+
 test('Two PCs, actual HTTP + PostgreSQL + MCP, revisions, no duplicate bodies, deletion and offline replay', async (t) => {
   const folder = root()
   const db = await Catalog.open(folder)
@@ -103,7 +333,9 @@ test('Two PCs, actual HTTP + PostgreSQL + MCP, revisions, no duplicate bodies, d
   assert.equal(a.browse().stats.queued, 1)
   assert.equal(a.panel().stats.sent, 0)
   A.request = request
+  a.setAutoExtract(false)
   await A.run()
+  a.setAutoExtract(true)
   assert.equal(A.online, true)
   assert.equal(a.panel().stats.sent, 1)
   assert.equal(a.panel().stats.sending, 0)
@@ -114,8 +346,10 @@ test('Two PCs, actual HTTP + PostgreSQL + MCP, revisions, no duplicate bodies, d
   assert.equal(await db.process(publish), 1)
   const first = (await db.search('order'))[0]
   assert(first)
+  b.setAutoExtract(false)
   assert.match(await B.recall('after', '单跑正常一起跑失败', 2000), /共享状态/)
   assert.equal(await B.recall('after', '单跑正常一起跑失败', 2000), '')
+  b.setAutoExtract(true)
   b.ingest(
     'after',
     {

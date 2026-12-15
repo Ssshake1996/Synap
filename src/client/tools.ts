@@ -24,6 +24,10 @@ export type Binding = {
   failing?: string
   value?: string
   identified?: boolean
+  sample?: string
+  parameters?: string
+  keys?: string
+  fields?: string[]
 }
 export type Call = {
   seq: number
@@ -112,7 +116,7 @@ function category(name: string, args: Record<string, any>, cmd: string): Operati
     )
   )
     return 'mutation'
-  if (/(?:^|_)(?:get|read|readback|verify|check|fetch)(?:_|$)/.test(name)) return 'readback'
+  if (/(?:^|_)(?:get|read|readback|verify|check|fetch|lookup)(?:_|$)/.test(name)) return 'readback'
   if (
     /(?:^|_)(?:list|query|search|find|show|inspect|projects|tasks|context|progress|account)(?:_|$)/.test(
       name,
@@ -138,7 +142,7 @@ export function startCall(seq: number, d: any): Call {
   // Bind changes to the same local namespace and object as the independent verifier.
   const ref = identity(args)
   const contract =
-    /^(.*?)(read|get|verify|check|write|set|update|reload|invalidate|rebind)_(state|cache|config|data)$/.exec(
+    /^(.*?)(read|get|verify|check|lookup|write|set|update|reload|invalidate|rebind)_(state|cache|config|data)$/.exec(
       name,
     )
   if (ref && contract && !sub.some(Boolean)) {
@@ -161,6 +165,15 @@ export function startCall(seq: number, d: any): Call {
     binding.domain = 'tests'
     if (name === 'apply_patch') binding.repair = 'patchTarget'
   }
+  if (operation === 'query' && ref) {
+    binding.object = digest([family, ref])
+    const names = Object.keys(args).sort()
+    if (names.length <= 24 && names.every((n) => scalar(args[n]))) {
+      binding.parameters = argumentKey(args)
+      binding.keys = digest(names)
+      binding.fields = names.map((n) => digest(args[n]))
+    }
+  }
   const call: Call = { seq, operation, binding, action: [], ...(!name ? { invalid: true } : {}) }
   if (binding.repair === 'applyValue') binding.value = digest(args.value)
   if (binding.object) call.object = ref
@@ -182,7 +195,12 @@ export function startCall(seq: number, d: any): Call {
     if (operation === 'readback' && scalar(args.expected) && identity(args)) {
       call.object = identity(args)
       call.expected = digest(args.expected)
-      binding.subject = digest([family, call.object, call.expected, argumentKey(args)])
+      const criterion = binding.domain
+        ? Object.fromEntries(
+            Object.entries(args).filter(([k]) => !['traceId', 'requestId', 'spanId'].includes(k)),
+          )
+        : args
+      binding.subject = digest([family, call.object, call.expected, argumentKey(criterion)])
     }
   } else if (operation === 'mutation') call.action = ['change']
   return call
@@ -202,7 +220,10 @@ export function decodeResult(call: Call, d: any, source: number) {
     message?.details?.truncated ||
     raw.length >= 32000
   )
-  const uncertain = !!(d.error?.code || call.invalid || short || !call.binding)
+  const reused = [body, message?.details].some(
+    (r) => r?.fromCache === true || r?.cached === true || r?.replayed === true,
+  )
+  const uncertain = !!(d.error?.code || call.invalid || short || !call.binding || reused)
   const nested = command && body
   const codes = [
     d.exitCode,
@@ -236,6 +257,14 @@ export function decodeResult(call: Call, d: any, source: number) {
     ...(uncertain ? { uncertain: true } : {}),
   }
   const binding = call.binding && { ...call.binding }
+  const sample =
+    body?.captureId ??
+    message?.details?.captureId ??
+    body?.sampleId ??
+    message?.details?.sampleId ??
+    body?.readAt ??
+    message?.details?.readAt
+  if (binding && scalar(sample)) binding.sample = digest(sample)
   const o: Observation = {
     role: 'tool',
     source,

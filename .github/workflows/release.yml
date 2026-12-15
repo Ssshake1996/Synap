@@ -41,7 +41,7 @@ jobs:
           gh release create "$tag" --draft --verify-tag "${kind[@]}" \
             --title "Synap $version" --notes-file RELEASE_NOTES.md \
             "$dir/dsh-synap-$version.tgz" "$dir/synap-source-$version.zip" \
-            "$dir/synap-server-$version.zip" "$dir/SHA256SUMS.txt"
+            "$dir/synap-server-$version.zip" "$dir/synap-pilot-$version.zip" "$dir/SHA256SUMS.txt"
           dest="$(mktemp -d)"
           gh release download "$tag" --dir "$dest"
           cmp "$dir/SHA256SUMS.txt" "$dest/SHA256SUMS.txt"

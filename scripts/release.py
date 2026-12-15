@@ -25,7 +25,7 @@ def include(z, source, target=None):
         for f in sorted(src.rglob("*")):
             if f.is_file() and not f.is_symlink():
                 name = target / f.relative_to(src)
-                if any(part in (".env",".npmrc",".git","__pycache__") for part in name.parts):
+                if any(part in (".env",".npmrc",".git","__pycache__",".synap-pilot") for part in name.parts):
                     raise RuntimeError("unexpected private file")
                 z.write(f, name.as_posix())
 
@@ -48,7 +48,20 @@ source = release / f"synap-source-{version}.zip"
 with archive(source) as z:
     for f in [*docs,"AGENTS.md","RELEASE_NOTES.md",".github/workflows","console","src","tests","fixtures","evals","examples","scripts","ops","plugin","tsconfig.json","tsconfig.dev.json",".prettierrc.json",".gitignore"]:
         include(z,f,f)
-artifacts = [plugin,server,source]
+kit = subprocess.check_output(["node","scripts/pack-pilot.mjs"],text=True,encoding="utf8")
+stage = Path(kit.strip().split()[-1]).resolve()
+if stage.parent != root / "output" or not stage.name.startswith("pilot-kit-"):
+    raise RuntimeError("unexpected pilot staging directory")
+pilot = release / f"synap-pilot-{version}.zip"
+with archive(pilot) as z:
+    for line in (stage / "SHA256SUMS.txt").read_text("utf8").splitlines():
+        digest,name = line.split()
+        path = (stage/name).resolve()
+        if not path.is_relative_to(stage) or sha256(path.read_bytes()).hexdigest() != digest:
+            raise RuntimeError("invalid trial file")
+        include(z,path,name)
+    include(z,stage/"SHA256SUMS.txt")
+artifacts = [plugin,server,source,pilot]
 with (release/"SHA256SUMS.txt").open("w",encoding="utf8") as sums:
     for f in artifacts:
         print(sha256(f.read_bytes()).hexdigest(),f.name,sep="  ",file=sums)

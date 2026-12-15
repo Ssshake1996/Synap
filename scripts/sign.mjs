@@ -9,6 +9,7 @@ const engine = readFileSync('plugin/engine.mjs'),
   sha256 = createHash('sha256').update(engine).digest('hex')
 const payload = JSON.stringify({
   product: 'synap-client-v1',
+  bundle: JSON.parse(readFileSync('plugin/package.json', 'utf8')).version,
   version,
   expires: Date.now() + 14 * 86400000,
   sha256,
