@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import {
   instruction,
+  statusInstruction,
   messageText,
   privateText,
   type Extract,
@@ -52,7 +53,15 @@ export function hostModel(llm: Host['llm']): Extract {
     ]
     let text = '',
       done = false
-    for await (const chunk of call.stream({ ...call.config, system: instruction, messages, signal })) {
+    for await (const chunk of call.stream({
+      ...call.config,
+      system:
+        input.topic === 'toolStatus' && input.evidence.some((o) => o.role === 'tool')
+          ? statusInstruction
+          : instruction,
+      messages,
+      signal,
+    })) {
       if (chunk.type === 'block-end' && chunk.block.type === 'text') text += chunk.block.text
       if (chunk.type === 'finish') done = chunk.reason.kind === 'stop'
     }

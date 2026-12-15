@@ -126,6 +126,22 @@ export function intents(input: string): Goal[] {
     if (!exclude.includes(problem) && !result.some((x) => x.problem === problem && x.when === when))
       result.push(requestGoal.parse({ problem, when, actions: word, conditional, single, mixed, exclude }))
   }
+  if (topics.includes('toolStatus') && !/(不问|不查|无需|跳过).{0,5}(工具|宿主)/.test(text)) {
+    const missing =
+      /(?:正文|返回|文本).{0,5}(?:没有|未含|不含|无|没出现|未出现).{0,4}(?:失败|错误|error)/i.test(text)
+    const reported =
+      !missing && /(?:正文|返回|文本).{0,12}(?:含|有|写着|出现).{0,6}(?:失败|错误|error)/i.test(text)
+    const clear =
+      /(?:宿主|工具)(?:端|层|自身|本身|调用|执行)?(?:未|没|没有|并未)(?:报错|失败)|isError\s*[:=]\s*false/i.test(
+        text,
+      )
+    const silent = !clear && /(?:宿主|工具)(?:已)?报错|isError\s*[:=]\s*true/i.test(text) && missing
+    const uncertain = /假设|如果|猜测|可能|未确认|是否报错/.test(text)
+    add(
+      'toolStatus',
+      uncertain ? undefined : reported && clear ? 'textConflict' : silent ? 'silentError' : undefined,
+    )
+  }
   if (topics.includes('order') || a.when) {
     if (a.conflict || a.invalid) return []
     add('order', a.when)
@@ -134,7 +150,13 @@ export function intents(input: string): Goal[] {
   const testIntent = /测试|用例|套件|断言|TAP\b/i.test(text) ? testsAsked(text) : new Set<string>()
   for (const t of testIntent) add('tests', t)
   for (const problem of topics) {
-    if (problem === 'order' || (problem === 'tests' && testIntent.size)) continue
+    if (problem === 'order' || problem === 'toolStatus' || (problem === 'tests' && testIntent.size)) continue
+    if (
+      problem === 'state' &&
+      topics.includes('toolStatus') &&
+      !/探头|设备|绑定|刷新|切换|旧编号|业务状态/.test(text)
+    )
+      continue
     if (problem === 'slow' && a.when === 'waitFails' && !a.noOrder) continue
     if (problem === 'cache') {
       add(problem, undefined, !/已(?:经)?(?:验证|确认|观察到).{0,10}(?:缓存命中|读到旧值)/.test(text))
@@ -180,6 +202,27 @@ const act: Partial<Record<Action, string>> = {
 }
 function line(s: Step) {
   const m = s.item.method
+  if (m.problem === 'toolStatus') {
+    const b = m.branches.find((b) => b.when === s.when) ?? m.branches[0]
+    return (
+      '[' +
+      key(s.item) +
+      '] ' +
+      conditions.paired +
+      '。' +
+      actions.readHost +
+      '。' +
+      actions.readBody +
+      '。若' +
+      observations[b.when] +
+      '→' +
+      actions[b.then] +
+      '。' +
+      verifications.reconcile +
+      '。' +
+      stops.unknown
+    )
+  }
   const branch = s.when
     ? observations[s.when] + '→' + (act[s.action] ?? actions[s.action])
     : s.via !== 'field' || s.conditional

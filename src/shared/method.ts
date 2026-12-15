@@ -5,6 +5,7 @@ import { z } from 'zod'
 export const problems = {
   order: '单跑通过，组合执行失败',
   tests: '测试执行结果与失败目标核对',
+  toolStatus: '核对工具调用的执行状态与返回正文',
   flaky: '结果不稳定或偶发失败',
   slow: '执行缓慢或超时',
   cache: '更新后仍读到旧数据',
@@ -25,6 +26,7 @@ export const conditions = {
   isolate: '可隔离初始状态',
   diagnostics: '有可信的语法诊断',
   caseList: '可核对目标用例清单',
+  paired: '可按调用号配对返回并读取宿主错误标志',
   summary: '有一致的外层统计',
   replay: '可复现原问题',
   serial: '可控制并确认执行顺序',
@@ -39,6 +41,11 @@ export const conditions = {
 }
 export const actions = {
   baseline: '保留原始失败判据并建立基线',
+  pairCall: '按轮次、步骤和调用号匹配每个返回',
+  readHost: '只按宿主错误标志判断工具层是否报错',
+  readBody: '单独记录正文中的成败词，不把提及当作执行结论',
+  compareSignals: '对比同类调用的宿主状态与正文信号',
+  checkValue: '用调用前声明的期望值核对同一对象的独立读回结果',
   parseDiagnostic: '定位首个语法错误并回看前段分隔符',
   locateCase: '按稳定用例标识核对失败目标与执行范围',
   inspectSuite: '分别核对进程、外层汇总与目标结果，排除嵌套引文',
@@ -83,6 +90,8 @@ export const actions = {
 }
 export const observations = {
   onlyGroup: '仅前序组稳定失败',
+  textConflict: '正文含失败词但宿主未报错',
+  silentError: '宿主报错但正文缺少失败词',
   diagnostic: '存在语法诊断',
   targetFailed: '个别目标失败',
   nested: '汇总与断言引文混杂',
@@ -107,6 +116,7 @@ export const observations = {
 export const verifications = {
   reproduce: '重复对照能稳定区分各组，确认目标已执行',
   syntaxClean: '在同样输入下检查首条语法诊断是否消失',
+  reconcile: '逐项复核调用配对与错误标志，业务成败须独立验证',
   suiteCounts: '核对外层计数和实际退出状态',
   targets: '相同目标逐项核对，分列跳过、取消和新增',
   original: '原失败用例与对照组均通过，未跳过测试',
@@ -142,6 +152,30 @@ export const methodSchema = z
     stop: choice(stops),
   })
   .superRefine((m, c) => {
+    const auditSteps = new Set(['pairCall', 'readHost', 'readBody', 'compareSignals'])
+    const auditBranches = new Set(['textConflict', 'silentError'])
+    if (m.problem === 'toolStatus') {
+      if (
+        m.preconditions.length !== 1 ||
+        !m.preconditions.includes('paired') ||
+        !m.steps.includes('readHost') ||
+        !m.steps.includes('readBody') ||
+        m.steps.some((a) => !auditSteps.has(a)) ||
+        m.branches.some(
+          (b) => !auditBranches.has(b.when) || !['pause', 'limit', 'readHost'].includes(b.then),
+        ) ||
+        m.verify !== 'reconcile' ||
+        m.stop !== 'unknown'
+      )
+        c.addIssue({ code: 'custom', message: '工具核验限于可配对的执行证据，不能推断业务结果' })
+    } else if (
+      m.preconditions.includes('paired') ||
+      m.verify === 'reconcile' ||
+      m.steps.some((a) => auditSteps.has(a)) ||
+      m.branches.some((b) => auditBranches.has(b.when) || auditSteps.has(b.then))
+    ) {
+      c.addIssue({ code: 'custom', message: '工具状态不能充当业务验证' })
+    }
     if ((m.steps.includes('reverse') || m.steps.includes('group')) && !m.preconditions.includes('serial'))
       c.addIssue({ code: 'custom', message: '顺序对照须声明串行前提' })
     if (m.steps.includes('wait') && !m.preconditions.includes('clock'))
@@ -196,6 +230,8 @@ export function render(m: Method) {
   ].join('\n')
 }
 export const labels: Record<Problem, RegExp> = {
+  toolStatus:
+    /(?:宿主|工具(?:调用|返回|结果|执行|输出)|isError|tool[ /_-]?result).{0,38}(?:正文|状态|错误|失败|报错|成败|成功|isError|退出码)|(?:正文|错误词|失败词).{0,32}(?:宿主|工具调用|isError)/i,
   order:
     /单跑|单测通过|单独.{0,10}(过|正常)|顺序|前序|用例.{0,8}(一起|组合)|整组|一起跑|test order|in isolation/i,
   tests: /套件|测试汇总|测试执行|测试结果|断言|失败目标|用例.{0,5}(?:跳过|计数|失败项)|\bTAP\b|0 passed/i,

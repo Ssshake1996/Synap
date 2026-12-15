@@ -27,7 +27,7 @@ const id = z.uuid(),
   })
 const flag = z.strictObject({ id, revision: rev, reason })
 function tools(db: Catalog) {
-  const m = new McpServer({ name: 'synap', version: '1.0.0' })
+  const m = new McpServer({ name: 'synap', version: '1.1.0' })
   const result = (structuredContent: Record<string, unknown>, text?: string) => ({
     structuredContent,
     content: [{ type: 'text' as const, text: text || JSON.stringify(structuredContent) }],
@@ -149,7 +149,7 @@ export function httpServer(db: Catalog, hosts = ['localhost', '127.0.0.1', '[::1
       const path = req.method + ' ' + u.pathname
       switch (path) {
         case 'GET /health':
-          result = { ok: true, version: '1.0.0' }
+          result = { ok: true, version: '1.1.0' }
           break
         case 'GET /v1/bootstrap':
           result = await db.bootstrap()

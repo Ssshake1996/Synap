@@ -16,7 +16,6 @@ import {
   type Method,
 } from '../shared/method.js'
 import {
-  actionsFor,
   eligible,
   localFacts,
   messageText,
@@ -30,14 +29,18 @@ import {
   type Input,
 } from './observe.js'
 
-type Call = { action: string[]; seq: number }
+import { startCall, decodeResult, auditTopic, type Call } from './tools.js'
+import { project, auditSample, focus, statusPort } from './window.js'
 type Turn = {
   observations: Observation[]
   calls: Record<string, Call>
+  paired?: Record<string, true>
+  ambiguous?: boolean
   last?: Problem
   topics: Problem[]
   route?: Route
   marker?: string
+  port?: ReturnType<typeof statusPort>
   samples?: ReturnType<typeof sample>[]
 }
 function start(last?: Problem): Turn {
@@ -65,6 +68,7 @@ export class Personal {
  CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS sessions(s TEXT PRIMARY KEY,seq INTEGER NOT NULL,private INTEGER DEFAULT 0,parent TEXT,pending TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS evidence(s TEXT,topic TEXT,seq INTEGER,obs TEXT NOT NULL,PRIMARY KEY(s,topic,seq));
+ CREATE TABLE IF NOT EXISTS tool_patterns(s TEXT,port TEXT,PRIMARY KEY(s,port));
  CREATE TABLE IF NOT EXISTS facts(s TEXT,hash TEXT,value TEXT,observed INTEGER,PRIMARY KEY(s,hash));
  CREATE VIRTUAL TABLE IF NOT EXISTS fact_fts USING fts5(words);
  CREATE TABLE IF NOT EXISTS issues(s TEXT,topic TEXT,upto INTEGER NOT NULL,done INTEGER DEFAULT -1,route TEXT,card TEXT,hash TEXT,blocked INTEGER DEFAULT 0,attempts INTEGER DEFAULT 0,retry INTEGER DEFAULT 0,PRIMARY KEY(s,topic));
@@ -141,6 +145,8 @@ export class Personal {
     )
     for (const row of affected) {
       this.run('DELETE FROM anchors WHERE s=?', row.s)
+      this.run("DELETE FROM evidence WHERE s=? AND topic IN ('@tools','toolStatus')", row.s)
+      this.run('DELETE FROM tool_patterns WHERE s=?', row.s)
       this.cancel.get(row.s)?.abort()
       this.run('UPDATE sessions SET private=1 WHERE s=?', row.s)
       this.run("DELETE FROM outbox WHERE s=? AND state='queued'", row.s)
@@ -163,6 +169,7 @@ export class Personal {
       d = e.data || {}
     this.tx(() => {
       if (this.value('private') === '1' && !row.private) this.protect(s)
+      if (e.type === 'assistant/message' || e.type === 'user/message') delete p.port
       if (e.type === 'user/message' && d.source?.kind === 'user') {
         const text = messageText(d)
         if (privateText(text)) this.protect(s)
@@ -188,50 +195,38 @@ export class Personal {
         e.type === 'tool/call' &&
         !/synap|knowledge_(search|get|related|report|plan|hypotheses|verify)/i.test(d.name)
       ) {
-        p.calls[JSON.stringify([d.turn, d.step, d.callId])] = {
-          seq: e.seq,
-          action: actionsFor(
-            d.name +
-              ' ' +
-              (typeof d.arguments === 'string' ? d.arguments : JSON.stringify(d.arguments ?? {})).slice(
-                0,
-                8192,
-              ),
-          ),
+        if (
+          typeof d.callId === 'string' &&
+          d.callId.length &&
+          Number.isInteger(d.turn) &&
+          Number.isInteger(d.step)
+        ) {
+          const k = JSON.stringify([d.turn, d.step, d.callId])
+          if (p.calls[k] || p.paired?.[sha(k)]) {
+            p.ambiguous = true
+            delete p.port
+          } else p.calls[k] = startCall(e.seq, d)
         }
       }
       if (e.type === 'tool/result' && e.surfaceOp?.op !== 'replace') {
         const key = JSON.stringify([d.turn, d.step, d.message?.toolCallId])
         const call = p.calls[key]
+        if (p.paired?.[sha(key)]) {
+          p.ambiguous = true
+          delete p.port
+        }
         if (call) {
-          const text = messageText(d.message)
-          const code = d.error?.code
-          const o = observation(
-            text,
-            'tool',
-            e.seq,
-            call.action,
-            code === 'TOOL_OUTCOME_UNKNOWN' || code === 'TOOL_NOT_STARTED'
-              ? 'unknown'
-              : d.message?.isError
-                ? 'failure'
-                : undefined,
-            d.exitCode ?? d.message?.exitCode ?? d.message?.details?.exitCode,
-          )
+          p.paired ??= {}
+          p.paired[sha(key)] = true
+          const { o, text, exit, error } = decodeResult(call, d, e.seq)
           p.observations.push(o)
+          if (!p.ambiguous && !p.marker && !this.privateMode(s)) p.port ??= statusPort(o.trace)
           if (p.marker && call.action.includes('assert') && o.outcome?.family === 'tests') {
             p.samples ??= []
-            p.samples.push(
-              sample(
-                text,
-                d.exitCode ?? d.message?.exitCode ?? d.message?.details?.exitCode,
-                code ? 'unknown' : d.message?.isError ? 'failure' : undefined,
-                e.seq,
-              ),
-            )
+            p.samples.push(sample(text, exit, error, e.seq))
           }
           delete p.calls[key]
-          if (!d.message?.isError) this.facts(s, text)
+          if (!error) this.facts(s, messageText(d.message))
         }
       }
       if (e.type === 'request/header')
@@ -239,6 +234,7 @@ export class Personal {
       let next = p
       if (e.type === 'turn/end') {
         if (
+          !p.ambiguous &&
           p.marker &&
           p.samples?.length === 1 &&
           d.reason?.kind === 'completed' &&
@@ -269,45 +265,84 @@ export class Personal {
   private finish(s: string, p: Turn, seq: number, route: Route | undefined, complete: boolean) {
     if (
       !complete ||
+      p.ambiguous ||
       Object.keys(p.calls).length ||
       this.privateMode(s) ||
       !p.observations.some((o) => o.role === 'goal')
     )
       return
-    const topic =
-      p.topics[0] || p.last || p.observations.find((o) => o.role === 'tool' && o.topic.length)?.topic[0]
-    if (!topic) return
     const obs = p.observations
-    if (
-      !obs.some(
-        (o) =>
-          o.role === 'tool' ||
-          (o.role === 'goal' && o.result.some((k) => k === 'correction' || k === 'verified')),
-      )
-    )
-      return p.last
-    // Split clearly attributed tool results; never transfer ambiguous outcomes between problems.
-    for (const key of new Set([topic, ...p.topics])) {
-      const subset = obs.filter(
-        (o) =>
-          p.topics.length <= 1 ||
-          o.topic.includes(key) ||
-          (key === topic && o.topic.length === 0 && o.role !== 'tool'),
-      )
-      if (!subset.some((o) => o.role !== 'summary' && o.result.length)) continue
-      for (const o of subset)
-        this.run('INSERT OR IGNORE INTO evidence VALUES(?,?,?,?)', s, key, o.source, JSON.stringify(o))
+    const tools = obs.filter((o) => o.role === 'tool' && o.trace)
+    const store = (topic: string, list: Observation[]) => {
+      for (const o of list)
+        this.run('INSERT OR IGNORE INTO evidence VALUES(?,?,?,?)', s, topic, o.source, JSON.stringify(o))
+    }
+    const schedule = (topic: Problem, list: Observation[]) => {
+      store(topic, list)
       this.run(
         `INSERT INTO issues(s,topic,upto,route) VALUES(?,?,?,?) ON CONFLICT(s,topic) DO UPDATE SET upto=excluded.upto,route=excluded.route,retry=0,attempts=0`,
         s,
-        key,
+        topic,
         seq,
         JSON.stringify(route || {}),
       )
     }
+    if (tools.length) {
+      // Neutral calls are local context only. Never copy a query result into a business topic.
+      store('@tools', tools)
+      this.run(
+        "DELETE FROM evidence WHERE s=? AND topic='@tools' AND seq IN (SELECT seq FROM evidence WHERE s=? AND topic='@tools' ORDER BY seq DESC LIMIT -1 OFFSET 80)",
+        s,
+        s,
+      )
+      const history = this.rows("SELECT obs FROM evidence WHERE s=? AND topic='@tools' ORDER BY seq", s).map(
+        (r) => JSON.parse(r.obs),
+      )
+      const used = new Set<string>(
+        this.rows('SELECT port FROM tool_patterns WHERE s=?', s).map((r) => r.port),
+      )
+      const audit = auditSample(history, tools[0].source, used)
+      if (audit) {
+        for (const b of audit.ports) this.run('INSERT OR IGNORE INTO tool_patterns VALUES(?,?)', s, b)
+        schedule(auditTopic, audit.sample)
+      }
+    }
+    const topic = p.topics[0] || p.last || tools.find((o) => o.topic.length)?.topic[0]
+    if (!topic) return
+    const keys = new Set([topic, ...p.topics, ...tools.flatMap((o) => o.topic)])
+    for (const key of keys) {
+      const subset = obs.filter((o) => {
+        if (o.role === 'tool') return o.topic.includes(key) && o.trace?.target !== 'unverified'
+        if (key === auditTopic)
+          return o.role === 'goal' && o.topic.includes(key) && o.result.includes('correction')
+        return (
+          o.topic.includes(key) ||
+          (!o.topic.length &&
+            key === topic &&
+            o.role === 'goal' &&
+            o.result.some((k) => k === 'verified' || k === 'correction'))
+        )
+      })
+      if (
+        !subset.some(
+          (o) =>
+            o.role === 'tool' ||
+            (o.role === 'goal' && o.result.some((k) => k === 'verified' || k === 'correction')),
+        )
+      )
+        continue
+      schedule(key, subset)
+    }
     return topic
   }
 
+  pendingPort(s: string): ReturnType<typeof statusPort> {
+    const port = this.get(
+      "SELECT json_extract(pending,'$.port') AS port FROM sessions WHERE s=? AND private=0 AND json_extract(pending,'$.marker') IS NULL AND json_extract(pending,'$.calls')='{}'",
+      s,
+    )?.port
+    return port === 'textConflict' || port === 'silentError' ? port : undefined
+  }
   anchor(s: string, topic: Problem, methods: Published[]) {
     this.run('DELETE FROM anchors WHERE s=? AND topic=?', s, topic)
     if (methods.length === 1)
@@ -341,7 +376,7 @@ export class Personal {
       for (const j of jobs) {
         const { s, topic, upto } = j
         if (this.privateMode(s)) continue
-        const list: Observation[] = this.rows(
+        const rows: Observation[] = this.rows(
           'SELECT obs FROM evidence WHERE s=? AND topic=? AND seq<=? ORDER BY seq DESC LIMIT 40',
           s,
           topic,
@@ -349,6 +384,12 @@ export class Personal {
         )
           .reverse()
           .map((r) => JSON.parse(r.obs))
+        // Pre-1.1 pending observations lack target bindings. Keep them local but don't infer new outcomes from them.
+        const list = focus(
+          rows.filter((o) => o.role !== 'tool' || !!o.trace),
+          j.done,
+          topic,
+        )
         const delta = list.findIndex((x) => x.source > j.done)
         // A recall is a reference, never an observation. Require fresh explicit counterevidence
         // before attributing a revision to a method from another installation.
@@ -373,14 +414,14 @@ export class Personal {
             topic,
             previous,
             newFrom: delta,
-            evidence: list.map(({ source, ...o }) => o),
+            evidence: project(list),
           }
           const result = validated(
             input,
             await extract(
               input,
               JSON.parse(j.route),
-              AbortSignal.any([controller.signal, AbortSignal.timeout(45000)]),
+              AbortSignal.any([controller.signal, AbortSignal.timeout(90000)]),
             ),
           )
           if (

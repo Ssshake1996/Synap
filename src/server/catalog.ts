@@ -227,9 +227,12 @@ export class Catalog {
         if (base?.state !== 'active' || base.rev !== p.base.revision || base.topic !== card.problem)
           return { state: 'stale' }
       }
-      const state = (await q('SELECT 1 FROM bans WHERE topic=$1 LIMIT 1', [card.problem])).length
-        ? 'hold'
-        : 'pending'
+      // Status interpretation is advisory. The operator checks its scope before it becomes searchable.
+      const state =
+        card.problem === 'toolStatus' ||
+        (await q('SELECT 1 FROM bans WHERE topic=$1 LIMIT 1', [card.problem])).length
+          ? 'hold'
+          : 'pending'
       await q(
         'INSERT INTO inbox(request,installation,digest,hash,topic,base_id,base_rev,card,state) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
         [

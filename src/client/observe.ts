@@ -1,3 +1,5 @@
+import type { Binding, Trace } from './tools.js'
+import { comparable, contrasts, project } from './window.js'
 import { layer, type Evidence } from './results.js'
 import { classify, dictionary, methodSchema, type Method, type Problem } from '../shared/method.js'
 import { z } from 'zod'
@@ -14,12 +16,14 @@ export type Observation = {
   topic: Problem[]
   source: number
   outcome?: Evidence
+  trace?: Trace
+  binding?: Binding
 }
 export type Route = { provider: string; model: string }
 export type Input = {
   topic: Problem
   previous: Method | null
-  evidence: Omit<Observation, 'source'>[]
+  evidence: Omit<Observation, 'source' | 'binding'>[]
   newFrom: number
 }
 export type Extract = (input: Input, route: Route, signal: AbortSignal) => Promise<unknown>
@@ -30,10 +34,25 @@ export const extraction = z.strictObject({
 })
 export type Extraction = z.infer<typeof extraction>
 export const instruction =
-  `从已有软件问题的去标识轨迹提炼可迁移的诊断、验证或选择方法。每次只分析一个问题，不得把操作成功当最优或把相关性写成原因。evidence 为按时间记录的结构化信号。source 只在本地，引用从 0 开始的数组下标。newFrom 是本轮第一条证据的下标。工具观察优先，忽略复述，unknown、skipped 不算验证。考虑同时改变的变量、反例和停止条件。只有足够的工具证据或明确的用户复测对照才提出方法。优先保留最少的必要步骤，禁止凭空增加未验证的操作。有反证应 revise 或 withdraw。若证据不足、仅环境事实、单次成功或词表无法正确表达，返回 {"op":"none","evidence":[],"method":null}。
+  `从已有软件问题的去标识轨迹提炼可迁移的诊断、验证或选择方法。每次只分析一个问题，不得把操作成功当最优或把相关性写成原因。evidence 为按时间记录的结构化信号。source 只在本地，引用从 0 开始的数组下标。newFrom 是本轮第一条证据的下标。trace.family 和 subject 是窗口内的临时编号，分别表示工具类别和相同目标与验收判据。host 是宿主报错标志，process 是进程退出状态，words 仅为正文用词。三者都不能代替目标验证。只允许同一判据、同一目标下确实执行的对照。readback 仅限状态核验，有 observe 前提且 steps 包含 checkValue，verify 用 readback，分支仅允许 match、mismatch 或 unstable，去向仅为 checkValue、consistency、pause、limit 或 rerun。工具观察优先，忽略复述，unknown、skipped 不算验证。考虑同时改变的变量、反例和停止条件。只有足够的工具证据或明确的用户复测对照才提出方法。优先保留最少的必要步骤，禁止凭空增加未验证的操作。有反证应 revise 或 withdraw。若证据不足、仅环境事实、单次成功或词表无法正确表达，返回 {"op":"none","evidence":[],"method":null}。
 只返回 JSON。op 只能为 none/propose/revise/withdraw/support。引用新证据必须包含有效下标。propose 和 revise 返回 {"op":"propose","evidence":[0,1],"method":{"problem":"一个 problems 键","preconditions":["conditions 键"],"steps":["actions 键","另一个 actions 键"],"branches":[{"when":"observations 键","then":"actions 键"}],"verify":"verifications 键","stop":"stops 键"}}。其他 op 的 method 必须为 null。group、reverse 须序列前提 serial；wait 需要 clock。只能用对应词典键，禁止实例值。` +
   JSON.stringify(dictionary)
 
+export const statusInstruction =
+  `你复核的是工具调用层的判读方法。请从去标识的实际对照中独立判断是否有值得保留的可复用经验。不能从调用状态推断命令、业务成败、根因或最优做法。每一行是按轮次、步骤和调用号配对的独立调用。trace.family 是本窗口临时类别编号。host=ok/error 仅表示宿主未标错/标错。words=negative/mixed 表示正文有失败词，positive/none 表示无失败词。引用同类中至少三个下标，同时检查相同用词下的两种宿主标志及同一宿主标志下有无失败词的对照。只保留有上述对照支持的观察分支。证据不足、无新经验或可能越界时返回 {"op":"none","evidence":[],"method":null}。
+仅返回 JSON，字段为 op (首次 propose、已有修订 revise 或 none)、evidence (从0起的调用下标数组，至少一个不小于 newFrom)、method。方法字段如下，值使用词典键。problem 为 toolStatus，preconditions 数组为 paired，steps 从 pairCall/readHost/readBody/compareSignals 选择必要步骤，必须包含 readHost 和 readBody。branches 是包含 when 和 then 的对象数组，when 为 textConflict 或 silentError，then 为 pause/limit/readHost。verify 为 reconcile，stop 为 unknown。禁止额外字段。词典 ` +
+  JSON.stringify({
+    pairCall: dictionary.actions.pairCall,
+    readHost: dictionary.actions.readHost,
+    readBody: dictionary.actions.readBody,
+    compareSignals: dictionary.actions.compareSignals,
+    textConflict: dictionary.observations.textConflict,
+    silentError: dictionary.observations.silentError,
+    pause: dictionary.actions.pause,
+    limit: dictionary.actions.limit,
+    reconcile: dictionary.verifications.reconcile,
+    unknown: dictionary.stops.unknown,
+  })
 export const privateText = (s: string) =>
   /仅本地|只在本地|仅限个人|私人|私密|不(?:要|能|可|许)?(?:向团队)?(?:上传|上行|分享|共享|外传|公开|同步)|保密|local[ -]?only|private\b|do not share/i.test(
     s,
@@ -182,6 +201,10 @@ export function eligible(events: Observation[], delta: number, previous: Method 
   if (!fresh.length) return false
   const has = (o: Observation, k: string) => o.result.includes(k)
   if (previous && fresh.some((s) => s.role !== 'summary' && has(s, 'correction'))) return true
+  const projected = project(events)
+  if (events.some((o) => o.topic.includes('toolStatus') && o.result.includes('paired')))
+    return contrasts(projected).size > 0
+  if (!comparable(projected)) return false
   const real = events.filter((o) => o.role === 'tool' || (o.role === 'goal' && has(o, 'verified')))
   const valid = (e: Observation) => has(e, 'positive') || has(e, 'negative')
   if (!fresh.some((e) => real.includes(e) && valid(e))) return false
@@ -200,9 +223,10 @@ export function eligible(events: Observation[], delta: number, previous: Method 
 export function validated(input: Input, raw: unknown) {
   const out = extraction.parse(typeof raw === 'string' ? JSON.parse(raw) : raw)
   if (out.op === 'none') {
-    if (out.method) throw Error('unexpected method')
+    if (out.method || out.evidence.length) throw Error('unexpected method')
     return out
   }
+  if (new Set(out.evidence).size !== out.evidence.length) throw Error('duplicate reference')
   const obs = out.evidence.map((n) => input.evidence[n])
   if (
     obs.some((o) => !o || o.result.some((k) => ['unknown', 'skipped'].includes(k))) ||
@@ -221,7 +245,34 @@ export function validated(input: Input, raw: unknown) {
       ))
   )
     throw Error('no counterexample')
+  if (input.topic === 'toolStatus' && out.op !== 'withdraw') {
+    const ports = contrasts(obs)
+    if (
+      !out.method ||
+      out.method.problem !== 'toolStatus' ||
+      !['propose', 'revise'].includes(out.op) ||
+      (out.op === 'revise') !== !!input.previous ||
+      obs.some((o) => o.role !== 'tool' || !o.result.includes('paired')) ||
+      out.method.branches.some((b) => !ports.has(b.when as 'textConflict' | 'silentError')) ||
+      out.method.steps.some((k) => !obs.every((o) => o.action.includes(k)))
+    )
+      throw Error('unsupported tool contrast')
+    return out
+  }
   if (['propose', 'revise'].includes(out.op)) {
+    if (!comparable(facts)) throw Error('incomparable targets')
+    if (
+      facts.some((x) => x.trace?.operation === 'readback') &&
+      (out.method?.verify !== 'readback' ||
+        !out.method.steps.includes('checkValue') ||
+        !out.method.preconditions.includes('observe') ||
+        out.method.branches.some(
+          (b) =>
+            !['match', 'mismatch', 'unstable'].includes(b.when) ||
+            !['checkValue', 'consistency', 'pause', 'limit', 'rerun'].includes(b.then),
+        ))
+    )
+      throw Error('unsupported readback')
     if (
       new Set(facts).size < 2 ||
       !out.method ||

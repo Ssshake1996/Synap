@@ -11,7 +11,7 @@ import {
   type Published,
   type Problem,
 } from '../shared/method.js'
-import { planSchema, trial } from '../shared/plan.js'
+import { planSchema, requestGoal, trial } from '../shared/plan.js'
 import { intents, compact } from './intent.js'
 import { actionsFor, privateText, secret } from './observe.js'
 const receipt = z.strictObject({ request: z.uuid(), state: z.string(), target: z.uuid().nullable() })
@@ -228,6 +228,15 @@ export class Sync {
       return ''
     if (secret(input) || /#synap-[a-f0-9]{8}-[AB]\b/.test(input)) return ''
     const request = intents(input)
+    // Keep explicit user goals first. Only the controlled port leaves the client.
+    const when = this.local.pendingPort(s)
+    if (
+      when &&
+      request.length < 3 &&
+      !request.some((g) => g.problem === 'toolStatus') &&
+      !/(不问|不查|不看|无需|跳过|忽略).{0,6}(工具|宿主)/.test(input)
+    )
+      request.push(requestGoal.parse({ problem: 'toolStatus', when, single: true }))
     if (!request.length) return ''
     const start = performance.now()
     const ms = Math.min(270, timeout)

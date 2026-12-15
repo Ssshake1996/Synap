@@ -75,6 +75,7 @@ export class Relations {
       }
       const src = await current(a.from),
         dst = await current(a.to)
+      if ((src.problem === 'toolStatus') !== (dst.problem === 'toolStatus')) throw Error('incompatible scope')
       if (!portAction(src, a.port)) throw Error('missing source port')
       if (
         ['parallel', 'conflicts'].includes(a.kind) &&
