@@ -1,0 +1,24 @@
+# Inside http {}, on the same host as Synap. Replace example subnet, host and paths.
+limit_req_zone $binary_remote_addr zone=synap:10m rate=6r/s;
+server {
+    listen 443 ssl;
+    server_name synap.internal;
+    ssl_certificate     /etc/synap/tls/server-chain.pem;
+    ssl_certificate_key /etc/synap/tls/server-key.pem;
+    allow 10.32.0.0/16;
+    deny all;
+    access_log off;
+    client_max_body_size 64k;
+    limit_req zone=synap burst=40 nodelay;
+    location /updates/ {
+        alias /srv/synap/updates/;
+        autoindex off;
+        add_header Cache-Control no-store;
+    }
+    location / {
+        proxy_pass http://127.0.0.1:7437;
+        proxy_set_header Host $http_host;
+        proxy_buffering off;
+        proxy_read_timeout 120s;
+    }
+}

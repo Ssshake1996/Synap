@@ -1,0 +1,42 @@
+{
+  "name": "synap-intranet",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=24.11"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "npm run check && node scripts/build.mjs",
+    "start": "node dist/server/main.js",
+    "serve": "node ops/supervise.mjs",
+    "pack:server": "python scripts/release.py",
+    "sign:engine": "node scripts/sign.mjs",
+    "admin": "node dist/server/admin.js",
+    "dev": "tsx src/server/main.ts",
+    "test": "tsx --test --test-concurrency=1 tests/*.test.ts",
+    "pack:plugin": "node scripts/pack.mjs",
+    "console": "node dist/server/console.js",
+    "backup": "node ops/backup.mjs",
+    "verify": "npm run build && npm test"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@electric-sql/pglite-pgvector": "0.1.3",
+    "@modelcontextprotocol/server": "2.5.0",
+    "@modelcontextprotocol/node": "2.1.2",
+    "pg": "^8.16.3",
+    "zod": "^4.3.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.2.0",
+    "@types/node": "^24",
+    "@types/pg": "^8",
+    "esbuild": "^0.27.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.3",
+    "playwright-core": "^1.56.0",
+    "prettier": "^3.6.2"
+  }
+}

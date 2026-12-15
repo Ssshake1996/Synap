@@ -1,0 +1,42 @@
+{
+  "name": "dsh-synap",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Synap · 个人保留事实，团队共享方法",
+  "main": "./index.mjs",
+  "icon": "./icon.svg",
+  "exports": {
+    ".": "./index.mjs",
+    "./client": "./client.js",
+    "./locale/en.json": "./locale/en.json",
+    "./locale/zh.json": "./locale/zh.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  },
+  "files": [
+    "index.mjs",
+    "engine.mjs",
+    "client.js",
+    "deployment.json",
+    "locale/en.json",
+    "locale/zh.json",
+    "icon.svg",
+    ".codex-plugin/plugin.json",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSES.txt"
+  ]
+}

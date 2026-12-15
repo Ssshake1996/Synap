@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Synap · 方法治理</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="base.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="frame mast">
+        <div class="brand">
+          <svg viewBox="0 0 36 36" width="33" height="33" aria-hidden="true">
+            <path d="M7 18 27 6V30Z" />
+            <circle cx="7" cy="18" r="4" />
+            <circle cx="27" cy="6" r="4" />
+            <circle cx="27" cy="30" r="4" /></svg
+          >Synap
+        </div>
+        <div class="rule"></div>
+        <span>团队方法治理</span>
+        <div class="push"></div>
+        <span class="tag">本机管理</span><button id="refresh">刷新</button>
+      </div>
+    </header>
+    <main class="frame">
+      <div class="title">
+        <div>
+          <h1>复核工作台</h1>
+          <div id="status" role="status">读取本机服务状态…</div>
+        </div>
+        <button class="primary" id="new">＋ 提出关系</button>
+      </div>
+      <section id="stats" aria-label="运行概览"></section>
+      <section class="desk">
+        <div class="tools">
+          <nav id="tabs" aria-label="队列"></nav>
+          <input id="filter" aria-label="筛选列表" type="search" placeholder="筛选当前列表或粘贴完整 ID" />
+        </div>
+        <div class="split">
+          <div id="list" aria-label="记录列表"></div>
+          <article id="detail" aria-live="polite"></article>
+        </div>
+      </section>
+      <details>
+        <summary>近期治理记录</summary>
+        <div id="audit"></div>
+      </details>
+      <footer>Synap 1.0　/　运维专用　·　退出终端后本次管理会话失效</footer>
+    </main>
+    <dialog id="dialog">
+      <div id="body"></div>
+      <div class="actions">
+        <button id="cancel">取消</button><button id="confirm" class="primary">确认</button>
+      </div>
+    </dialog>
+  </body>
+</html>

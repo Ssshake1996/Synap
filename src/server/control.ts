@@ -1,0 +1,83 @@
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+  unlinkSync,
+  existsSync,
+} from 'node:fs'
+import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { setTimeout as wait } from 'node:timers/promises'
+import { z } from 'zod'
+import { relation } from '../shared/plan.js'
+import { decision } from './relations.js'
+import { Catalog } from './catalog.js'
+const command = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('stats') }),
+  z.strictObject({ op: z.literal('inspect'), id: z.uuid() }),
+  z.strictObject({ op: z.literal('suggest'), value: relation }),
+  z.strictObject({ op: z.literal('decision'), value: decision }),
+  z.strictObject({
+    op: z.literal('restore'),
+    id: z.uuid(),
+    revision: z.int().positive(),
+    from: z.int().positive(),
+  }),
+  z.strictObject({ op: z.literal('list') }),
+  z.strictObject({ op: z.literal('history'), id: z.uuid() }),
+  z.strictObject({ op: z.enum(['publish', 'reject']), request: z.uuid() }),
+  z.strictObject({ op: z.enum(['keep', 'hide', 'delete']), id: z.uuid(), revision: z.int().positive() }),
+])
+export async function execute(db: Catalog, input: unknown) {
+  const a = command.parse(input)
+  if (a.op === 'inspect') return db.get(a.id)
+  if (a.op === 'suggest') return db.relations.suggest(a.value)
+  if (a.op === 'decision') return db.relations.decide(a.value)
+  if (a.op === 'list') return db.queue()
+  if (a.op === 'stats') return db.stats()
+  if (a.op === 'restore') return db.restore(a.id, a.revision, a.from)
+  if (a.op === 'history') return db.history(a.id)
+  if ('request' in a) return db.decide(a.request, { decision: a.op, target: null }, 'operator')
+  await db.govern(a.id, a.op, a.revision)
+  return 'ok'
+}
+// No HTTP management endpoint. This directory must be writable only by the operator account.
+export async function listenLocal(db: Catalog, dir: string) {
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  for (const file of readdirSync(dir)
+    .filter((x) => /^[a-f0-9-]{36}\.in$/.test(x))
+    .slice(0, 8)) {
+    const src = join(dir, file),
+      dst = src.slice(0, -3) + '.out'
+    let reply
+    try {
+      const obj = JSON.parse(readFileSync(src, 'utf8'))
+      if (Date.now() - obj.created > 10000) throw Error('expired')
+      reply = { ok: true, result: await execute(db, obj.command) }
+    } catch {
+      reply = { ok: false, error: 'expired, invalid or stale command' }
+    }
+    writeFileSync(dst + '.tmp', JSON.stringify(reply), { mode: 0o600 })
+    renameSync(dst + '.tmp', dst)
+    unlinkSync(src)
+  }
+}
+export async function sendLocal(dir: string, input: unknown) {
+  const file = join(dir, randomUUID())
+  writeFileSync(file + '.tmp', JSON.stringify({ created: Date.now(), command: command.parse(input) }), {
+    mode: 0o600,
+  })
+  renameSync(file + '.tmp', file + '.in')
+  for (let i = 0; i < 120; i++) {
+    if (existsSync(file + '.out')) {
+      const reply = JSON.parse(readFileSync(file + '.out', 'utf8'))
+      unlinkSync(file + '.out')
+      if (!reply.ok) throw Error(reply.error)
+      return reply.result
+    }
+    await wait(100)
+  }
+  throw Error('No reply. Check server and list before retrying.')
+}

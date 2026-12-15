@@ -1,0 +1,55 @@
+"""Build the offline distribution from the locked production dependency tree."""
+from hashlib import sha256
+import json, os, shutil, subprocess, tempfile
+from pathlib import Path
+from zipfile import ZipFile, ZIP_DEFLATED
+
+root = Path(__file__).resolve().parents[1]
+os.chdir(root)
+release = root / 'release' / ('v'+json.loads(Path('package.json').read_text('utf8'))['version'])
+release.mkdir(exist_ok=True,parents=True)
+work = root / ".work"
+work.mkdir(exist_ok=True)
+version = json.loads(Path("package.json").read_text("utf8"))["version"]
+plugin = release / f"dsh-synap-{version}.tgz"
+assert plugin.is_file(), "Run npm run pack:plugin"
+docs = ["LICENSE","README.md", "ARCHITECTURE.md", "ACCEPTANCE.md", "CHANGELOG.md", "package.json", "package-lock.json"]
+
+def include(z, source, target=None):
+    src = Path(source)
+    assert src.exists(), source
+    target = Path(target or src.name)
+    if src.is_file():
+        z.write(src, target.as_posix())
+    else:
+        for f in sorted(src.rglob("*")):
+            if f.is_file() and not f.is_symlink():
+                name = target / f.relative_to(src)
+                if any(part in (".env",".npmrc",".git") for part in name.parts):
+                    raise RuntimeError("unexpected private file")
+                z.write(f, name.as_posix())
+
+def archive(name):
+    return ZipFile(name, "w", compression=ZIP_DEFLATED, compresslevel=6)
+
+server = release / f"synap-server-{version}.zip"
+with tempfile.TemporaryDirectory(prefix="ship-",dir=work) as tmp:
+    for f in ("package.json","package-lock.json"):
+        shutil.copyfile(f,Path(tmp)/f)
+    npm = os.environ.get("npm_execpath")
+    cmd = [shutil.which("node"),npm] if npm else [shutil.which("npm")]
+    subprocess.run(cmd+["ci","--omit=dev","--ignore-scripts","--no-fund","--no-audit","--prefer-offline"],cwd=tmp,check=True)
+    with archive(server) as z:
+        include(z,Path(tmp)/"node_modules","node_modules")
+        for f in [*docs,"plugin/README.md","dist/server","dist/shared","console","ops/backup.mjs","ops/supervise.mjs","ops/nginx.conf.example"]:
+            include(z,f,f)
+        include(z,"ops/start.cmd","start.cmd")
+source = release / f"synap-source-{version}.zip"
+with archive(source) as z:
+    for f in [*docs,"console","src","tests","scripts","ops","plugin","tsconfig.json",".prettierrc.json",".gitignore"]:
+        include(z,f,f)
+artifacts = [plugin,server,source]
+with (release/"SHA256SUMS.txt").open("w",encoding="utf8") as sums:
+    for f in artifacts:
+        print(sha256(f.read_bytes()).hexdigest(),f.name,sep="  ",file=sums)
+        print(f.name, f.stat().st_size)

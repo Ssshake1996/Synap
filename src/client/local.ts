@@ -1,0 +1,604 @@
+import { trialState, capture, sample } from './trial.js'
+import { DatabaseSync } from 'node:sqlite'
+import { randomUUID } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
+import {
+  classify,
+  problems,
+  fp,
+  methodSchema,
+  render,
+  sha,
+  type Batch,
+  type Problem,
+  type Published,
+  type Method,
+} from '../shared/method.js'
+import {
+  actionsFor,
+  eligible,
+  localFacts,
+  messageText,
+  observation,
+  privateText,
+  validated,
+  type Event,
+  type Extract,
+  type Observation,
+  type Route,
+  type Input,
+} from './observe.js'
+
+type Call = { action: string[]; seq: number }
+type Turn = {
+  observations: Observation[]
+  calls: Record<string, Call>
+  last?: Problem
+  topics: Problem[]
+  route?: Route
+  marker?: string
+  samples?: ReturnType<typeof sample>[]
+}
+function start(last?: Problem): Turn {
+  return { observations: [], calls: {}, last, topics: [] }
+}
+function tokens(s: string) {
+  return (
+    s
+      .toLowerCase()
+      .match(/[a-z0-9_]+|[\u3400-\u9fff]/g)
+      ?.join(' ') || ''
+  )
+}
+const asRow = (v: unknown) => v as any
+export class Personal {
+  db: DatabaseSync
+  readonly installation: string
+  private working = false
+  private cancel = new Map<string, AbortController>()
+  constructor(file: string) {
+    if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
+    this.db = new DatabaseSync(file)
+    // Rollback journal also works in hosts bundling older SQLite without the WAL reset fix.
+    this.db.exec(`PRAGMA synchronous=FULL;PRAGMA busy_timeout=3000;PRAGMA foreign_keys=ON;
+ CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS sessions(s TEXT PRIMARY KEY,seq INTEGER NOT NULL,private INTEGER DEFAULT 0,parent TEXT,pending TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS evidence(s TEXT,topic TEXT,seq INTEGER,obs TEXT NOT NULL,PRIMARY KEY(s,topic,seq));
+ CREATE TABLE IF NOT EXISTS facts(s TEXT,hash TEXT,value TEXT,observed INTEGER,PRIMARY KEY(s,hash));
+ CREATE VIRTUAL TABLE IF NOT EXISTS fact_fts USING fts5(words);
+ CREATE TABLE IF NOT EXISTS issues(s TEXT,topic TEXT,upto INTEGER NOT NULL,done INTEGER DEFAULT -1,route TEXT,card TEXT,hash TEXT,blocked INTEGER DEFAULT 0,attempts INTEGER DEFAULT 0,retry INTEGER DEFAULT 0,PRIMARY KEY(s,topic));
+ CREATE TABLE IF NOT EXISTS anchors(s TEXT,topic TEXT,id TEXT,revision INTEGER,PRIMARY KEY(s,topic));
+ CREATE TABLE IF NOT EXISTS team(id TEXT PRIMARY KEY,revision INTEGER,topic TEXT,hash TEXT,card TEXT,seen INTEGER);
+ CREATE INDEX IF NOT EXISTS team_topic ON team(topic,seen);
+ CREATE INDEX IF NOT EXISTS team_hash ON team(hash);
+ CREATE TABLE IF NOT EXISTS banned(hash TEXT PRIMARY KEY);
+ CREATE TABLE IF NOT EXISTS outbox(request TEXT PRIMARY KEY,s TEXT,topic TEXT,hash TEXT,body TEXT,stamp INTEGER,state TEXT,kind TEXT,created INTEGER,target TEXT);
+ CREATE INDEX IF NOT EXISTS outbox_state ON outbox(state,created);
+ CREATE TABLE IF NOT EXISTS acknowledged(request TEXT PRIMARY KEY);
+ INSERT OR IGNORE INTO acknowledged SELECT request FROM outbox WHERE kind='proposal' AND state IN ('published','merged');
+ CREATE INDEX IF NOT EXISTS issue_hash ON issues(hash,blocked);
+ CREATE INDEX IF NOT EXISTS queued_by_hash ON outbox(hash,state,kind);
+ CREATE INDEX IF NOT EXISTS queued_by_target ON outbox(target);
+ CREATE INDEX IF NOT EXISTS queued_by_base ON outbox(json_extract(body,'$.base.id'));
+ CREATE TABLE IF NOT EXISTS counts(k TEXT PRIMARY KEY,n INTEGER);
+ `)
+    this.installation = this.value('installation') || randomUUID()
+    this.set('installation', this.installation)
+  }
+  get(sql: string, ...params: any[]) {
+    return asRow(this.db.prepare(sql).get(...params))
+  }
+  rows(sql: string, ...params: any[]): any[] {
+    return this.db.prepare(sql).all(...params)
+  }
+  run(sql: string, ...params: any[]) {
+    return this.db.prepare(sql).run(...params)
+  }
+  tx<T>(fn: () => T): T {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const r = fn()
+      this.db.exec('COMMIT')
+      return r
+    } catch (e) {
+      this.db.exec('ROLLBACK')
+      throw e
+    }
+  }
+  value(k: string): string {
+    return this.get('SELECT v FROM kv WHERE k=?', k)?.v || ''
+  }
+  set(k: string, v: string) {
+    this.run('INSERT OR REPLACE INTO kv VALUES(?,?)', k, v)
+  }
+  count(k: string) {
+    this.run('INSERT INTO counts VALUES(?,1) ON CONFLICT(k) DO UPDATE SET n=n+1', k)
+  }
+  seq(s: string): number | undefined {
+    return this.get('SELECT seq FROM sessions WHERE s=?', s)?.seq
+  }
+  privateMode(s: string) {
+    return this.value('private') === '1' || !!this.get('SELECT private FROM sessions WHERE s=?', s)?.private
+  }
+  register(s: string, first = 0, parent?: string) {
+    // Unobserved ancestry must not leak an inherited private prefix.
+    const unknownParent = !!parent && (this.seq(parent) === undefined || this.privateMode(parent))
+    this.run(
+      'INSERT OR IGNORE INTO sessions(s,seq,parent,pending,private) VALUES(?,?,?,?,?)',
+      s,
+      first - 1,
+      parent ?? null,
+      JSON.stringify(start()),
+      +unknownParent,
+    )
+  }
+  protect(s: string) {
+    this.register(s)
+    const affected = this.rows(
+      'WITH RECURSIVE tree(s) AS (SELECT ? UNION SELECT sessions.s FROM sessions JOIN tree ON sessions.parent=tree.s) SELECT * FROM tree',
+      s,
+    )
+    for (const row of affected) {
+      this.run('DELETE FROM anchors WHERE s=?', row.s)
+      this.cancel.get(row.s)?.abort()
+      this.run('UPDATE sessions SET private=1 WHERE s=?', row.s)
+      this.run("DELETE FROM outbox WHERE s=? AND state='queued'", row.s)
+      this.run('UPDATE issues SET done=upto,blocked=1 WHERE s=?', row.s)
+    }
+  }
+  toggle(on: boolean) {
+    this.tx(() => {
+      this.set('private', on ? '1' : '0')
+      if (on) this.set('trial', '')
+      if (on) for (const r of this.rows('SELECT s FROM sessions WHERE private=0')) this.protect(r.s)
+    })
+  }
+  ingest(s: string, e: Event, route?: Route) {
+    this.register(s)
+    const row = this.get('SELECT * FROM sessions WHERE s=?', s)
+    if (e.seq <= row.seq) return
+    if (e.seq !== row.seq + 1) throw Error('event gap')
+    const p: Turn = JSON.parse(row.pending),
+      d = e.data || {}
+    this.tx(() => {
+      if (this.value('private') === '1' && !row.private) this.protect(s)
+      if (e.type === 'user/message' && d.source?.kind === 'user') {
+        const text = messageText(d)
+        if (privateText(text)) this.protect(s)
+        p.marker = text.match(/#synap-[a-f0-9]{8}-[AB]\b/)?.[0]
+        const o = observation(text, 'goal', e.seq)
+        if (
+          !o.topic.length &&
+          o.result.includes('correction') &&
+          /(刚才|上次|团队|这个|推荐|召回).{0,6}(方法|步骤|结论)/.test(text)
+        ) {
+          const cited = this.rows('SELECT topic FROM anchors WHERE s=? LIMIT 2', s)
+          if (cited.length === 1) o.topic.push(cited[0].topic)
+        }
+        if (o.topic.length) p.topics = [...new Set([...p.topics, ...o.topic.slice(0, 3)])]
+        p.observations.push(o)
+        this.facts(s, text)
+      }
+      if (e.type === 'assistant/message' && !d.interrupted) {
+        const o = observation(messageText(d.message), 'summary', e.seq)
+        p.observations.push(o)
+      }
+      if (
+        e.type === 'tool/call' &&
+        !/synap|knowledge_(search|get|related|report|plan|hypotheses|verify)/i.test(d.name)
+      ) {
+        p.calls[JSON.stringify([d.turn, d.step, d.callId])] = {
+          seq: e.seq,
+          action: actionsFor(
+            d.name +
+              ' ' +
+              (typeof d.arguments === 'string' ? d.arguments : JSON.stringify(d.arguments ?? {})).slice(
+                0,
+                8192,
+              ),
+          ),
+        }
+      }
+      if (e.type === 'tool/result' && e.surfaceOp?.op !== 'replace') {
+        const key = JSON.stringify([d.turn, d.step, d.message?.toolCallId])
+        const call = p.calls[key]
+        if (call) {
+          const text = messageText(d.message)
+          const code = d.error?.code
+          const o = observation(
+            text,
+            'tool',
+            e.seq,
+            call.action,
+            code === 'TOOL_OUTCOME_UNKNOWN' || code === 'TOOL_NOT_STARTED'
+              ? 'unknown'
+              : d.message?.isError
+                ? 'failure'
+                : undefined,
+            d.exitCode ?? d.message?.exitCode ?? d.message?.details?.exitCode,
+          )
+          p.observations.push(o)
+          if (p.marker && call.action.includes('assert') && o.outcome?.family === 'tests') {
+            p.samples ??= []
+            p.samples.push(
+              sample(
+                text,
+                d.exitCode ?? d.message?.exitCode ?? d.message?.details?.exitCode,
+                code ? 'unknown' : d.message?.isError ? 'failure' : undefined,
+                e.seq,
+              ),
+            )
+          }
+          delete p.calls[key]
+          if (!d.message?.isError) this.facts(s, text)
+        }
+      }
+      if (e.type === 'request/header')
+        p.route = { provider: d.header?.config?.provider, model: d.header?.config?.model }
+      let next = p
+      if (e.type === 'turn/end') {
+        if (
+          p.marker &&
+          p.samples?.length === 1 &&
+          d.reason?.kind === 'completed' &&
+          !Object.keys(p.calls).length
+        )
+          capture(this, s, p.marker, p.samples[0])
+        const topic = p.marker
+          ? p.last
+          : this.finish(s, p, e.seq, route || p.route, d.reason?.kind === 'completed')
+        next = start(topic ?? p.last)
+        next.route = route || p.route
+      }
+      this.run('UPDATE sessions SET seq=?,pending=? WHERE s=?', e.seq, JSON.stringify(next), s)
+    })
+  }
+  private facts(s: string, text: string) {
+    for (const fact of localFacts(text)) {
+      const row = this.get(
+        'INSERT INTO facts VALUES(?,?,?,?) ON CONFLICT(s,hash) DO UPDATE SET observed=excluded.observed RETURNING rowid',
+        s,
+        sha(fact),
+        fact,
+        Date.now(),
+      )
+      this.run('INSERT OR REPLACE INTO fact_fts(rowid,words) VALUES(?,?)', row.rowid, tokens(fact))
+    }
+  }
+  private finish(s: string, p: Turn, seq: number, route: Route | undefined, complete: boolean) {
+    if (
+      !complete ||
+      Object.keys(p.calls).length ||
+      this.privateMode(s) ||
+      !p.observations.some((o) => o.role === 'goal')
+    )
+      return
+    const topic =
+      p.topics[0] || p.last || p.observations.find((o) => o.role === 'tool' && o.topic.length)?.topic[0]
+    if (!topic) return
+    const obs = p.observations
+    if (
+      !obs.some(
+        (o) =>
+          o.role === 'tool' ||
+          (o.role === 'goal' && o.result.some((k) => k === 'correction' || k === 'verified')),
+      )
+    )
+      return p.last
+    // Split clearly attributed tool results; never transfer ambiguous outcomes between problems.
+    for (const key of new Set([topic, ...p.topics])) {
+      const subset = obs.filter(
+        (o) =>
+          p.topics.length <= 1 ||
+          o.topic.includes(key) ||
+          (key === topic && o.topic.length === 0 && o.role !== 'tool'),
+      )
+      if (!subset.some((o) => o.role !== 'summary' && o.result.length)) continue
+      for (const o of subset)
+        this.run('INSERT OR IGNORE INTO evidence VALUES(?,?,?,?)', s, key, o.source, JSON.stringify(o))
+      this.run(
+        `INSERT INTO issues(s,topic,upto,route) VALUES(?,?,?,?) ON CONFLICT(s,topic) DO UPDATE SET upto=excluded.upto,route=excluded.route,retry=0,attempts=0`,
+        s,
+        key,
+        seq,
+        JSON.stringify(route || {}),
+      )
+    }
+    return topic
+  }
+
+  anchor(s: string, topic: Problem, methods: Published[]) {
+    this.run('DELETE FROM anchors WHERE s=? AND topic=?', s, topic)
+    if (methods.length === 1)
+      this.run('INSERT INTO anchors VALUES(?,?,?,?)', s, topic, methods[0].id, methods[0].revision)
+  }
+  private base(hash: string) {
+    return this.get('SELECT id,revision FROM team WHERE hash=?', hash)
+  }
+  private queue(s: string, topic: Problem, seq: number, kind: string, hash: string, payload: unknown) {
+    const request = randomUUID()
+    this.run(
+      "INSERT INTO outbox VALUES(?,?,?,?,?,?,'queued',?,?,NULL)",
+      request,
+      s,
+      topic,
+      hash,
+      JSON.stringify(payload),
+      seq,
+      kind,
+      Date.now(),
+    )
+  }
+  async drain(extract: Extract) {
+    if (this.working) return
+    this.working = true
+    try {
+      const jobs = this.rows(
+        'SELECT * FROM issues WHERE upto>done AND retry<=? ORDER BY retry,upto LIMIT 8',
+        Date.now(),
+      )
+      for (const j of jobs) {
+        const { s, topic, upto } = j
+        if (this.privateMode(s)) continue
+        const list: Observation[] = this.rows(
+          'SELECT obs FROM evidence WHERE s=? AND topic=? AND seq<=? ORDER BY seq DESC LIMIT 40',
+          s,
+          topic,
+          upto,
+        )
+          .reverse()
+          .map((r) => JSON.parse(r.obs))
+        const delta = list.findIndex((x) => x.source > j.done)
+        // A recall is a reference, never an observation. Require fresh explicit counterevidence
+        // before attributing a revision to a method from another installation.
+        const anchor =
+          !j.card && list.slice(delta).some((o) => o.role === 'goal' && o.result.includes('correction'))
+            ? this.get(
+                'SELECT t.card,t.hash FROM anchors a JOIN team t ON a.id=t.id AND a.revision=t.revision WHERE a.s=? AND a.topic=?',
+                s,
+                topic,
+              )
+            : null
+        const previous = j.card || anchor?.card ? methodSchema.parse(JSON.parse(j.card || anchor.card)) : null
+        if (delta < 0 || !eligible(list, delta, previous)) {
+          // Keep incomplete evidence available to a future turn even when no model call is warranted.
+          this.run('UPDATE issues SET done=? WHERE s=? AND topic=?', upto, s, topic)
+          continue
+        }
+        const controller = new AbortController()
+        this.cancel.set(s, controller)
+        try {
+          const input: Input = {
+            topic,
+            previous,
+            newFrom: delta,
+            evidence: list.map(({ source, ...o }) => o),
+          }
+          const result = validated(
+            input,
+            await extract(
+              input,
+              JSON.parse(j.route),
+              AbortSignal.any([controller.signal, AbortSignal.timeout(45000)]),
+            ),
+          )
+          if (
+            controller.signal.aborted ||
+            this.privateMode(s) ||
+            this.get('SELECT upto FROM issues WHERE s=? AND topic=?', s, topic)?.upto !== upto
+          )
+            continue
+          this.tx(() => {
+            this.run('UPDATE issues SET done=?,attempts=0 WHERE s=? AND topic=?', upto, s, topic)
+            this.count('extractions')
+            if (result.op === 'none' || result.op === 'support') return
+            const priorHash = j.hash || anchor?.hash
+            const base = priorHash ? this.base(priorHash) : null
+            if (result.op === 'withdraw') {
+              this.run('UPDATE issues SET blocked=1,hash=? WHERE s=? AND topic=?', priorHash, s, topic)
+              this.run("DELETE FROM outbox WHERE s=? AND topic=? AND state='queued'", s, topic)
+              if (base) this.queue(s, topic, upto, 'report', priorHash, { ...base, reason: 'evidence_lost' })
+              return
+            }
+            const m = result.method!
+            const h = fp(m)
+            if (j.hash === h) return
+            const blocked = !!this.get('SELECT 1 FROM banned WHERE hash=?', h)
+            this.run(
+              'UPDATE issues SET card=?,hash=?,blocked=? WHERE s=? AND topic=?',
+              JSON.stringify(m),
+              h,
+              +blocked,
+              s,
+              topic,
+            )
+            this.run(
+              "DELETE FROM outbox WHERE s=? AND topic=? AND state='queued' AND kind='proposal'",
+              s,
+              topic,
+            )
+            if (!blocked && !this.base(h))
+              this.queue(s, topic, upto, 'proposal', h, { method: m, ...(base ? { base } : {}) })
+          })
+        } catch {
+          if (!controller.signal.aborted) {
+            this.run(
+              'UPDATE issues SET attempts=attempts+1,retry=? WHERE s=? AND topic=? AND upto=?',
+              Date.now() + Math.min(900000, 5000 * 2 ** Math.min(8, j.attempts)),
+              s,
+              topic,
+              upto,
+            )
+            this.count('deferred')
+          }
+        } finally {
+          this.cancel.delete(s)
+        }
+      }
+    } finally {
+      this.working = false
+    }
+  }
+  add(row: Published) {
+    const h = fp(row.method)
+    if (this.get('SELECT 1 FROM banned WHERE hash=?', h)) return
+    this.run(
+      'INSERT INTO team VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,topic=excluded.topic,hash=excluded.hash,card=excluded.card,seen=excluded.seen WHERE excluded.revision>=team.revision',
+      row.id,
+      row.revision,
+      row.method.problem,
+      h,
+      JSON.stringify(row.method),
+      Date.now(),
+    )
+  }
+  apply(batch: Batch, reset = false) {
+    this.tx(() => {
+      if (reset) {
+        this.run('DELETE FROM team')
+        this.run('DELETE FROM anchors')
+      }
+      for (const r of batch.changes) {
+        if (r.kind === 'publish' && r.method) this.add({ id: r.id, revision: r.revision, method: r.method })
+        else {
+          this.run('DELETE FROM anchors WHERE id=? AND revision<=?', r.id, r.revision)
+          this.run('DELETE FROM team WHERE id=? AND revision<=?', r.id, r.revision)
+          for (const h of r.banned) {
+            this.run('INSERT OR IGNORE INTO banned VALUES(?)', h)
+            this.run('UPDATE issues SET blocked=1 WHERE hash=?', h)
+            this.run(
+              "UPDATE outbox SET state='banned',body=NULL WHERE hash=? OR target=? OR json_extract(body,'$.base.id')=?",
+              h,
+              r.id,
+              r.id,
+            )
+          }
+        }
+      }
+      this.trim()
+      if (reset || this.value('cold') === '1') this.set('cold', batch.more ? '1' : '0')
+      this.set('epoch', batch.epoch)
+      this.set('through', String(batch.through))
+    })
+  }
+  trim() {
+    this.run('DELETE FROM team WHERE id IN (SELECT id FROM team ORDER BY seen DESC LIMIT -1 OFFSET 2048)')
+  }
+  candidates(topic: Problem): Published[] {
+    return this.rows(
+      'SELECT id,revision,card FROM team WHERE topic=? AND hash NOT IN(SELECT hash FROM issues WHERE blocked=1 AND hash IS NOT NULL) ORDER BY seen DESC LIMIT 12',
+      topic,
+    ).map((r) => ({ id: r.id, revision: r.revision, method: JSON.parse(r.card) }))
+  }
+  panel(text = '', limit = 40) {
+    const base = this.browse(text, limit, true)
+    const query = text.trim().slice(0, 100)
+    const grouped = `FROM issues i JOIN sessions s ON s.s=i.s WHERE i.done<i.upto AND s.private=0`
+    const queued = `FROM outbox o JOIN sessions s ON s.s=o.s WHERE o.kind='proposal' AND o.state='queued' AND s.private=0
+      AND NOT EXISTS (SELECT 1 FROM team WHERE hash=o.hash) AND NOT EXISTS(SELECT 1 FROM banned WHERE hash=o.hash)`
+    const posted = `FROM outbox o JOIN acknowledged a ON a.request=o.request WHERE o.kind='proposal'`
+    const topic = (code: Problem) => problems[code] ?? code
+    const search = (rows: any[]) => rows.filter((r) => !query || r.text.includes(query)).slice(0, limit)
+    const pending = search(
+      this.rows(
+        `SELECT i.s,group_concat(DISTINCT i.topic) topics,max(i.retry) retry,max(i.attempts) attempts ` +
+          grouped +
+          ' GROUP BY i.s ORDER BY min(i.rowid) LIMIT 2048',
+      ).map((r) => ({
+        text: r.topics.split(',').map(topic).join(' · '),
+        code: sha(r.s).slice(0, 8),
+        retry: r.retry,
+        attempts: r.attempts,
+      })),
+    )
+    const sending = search(
+      this.rows(
+        'SELECT o.topic,o.hash,o.body,min(o.created) created ' +
+          queued +
+          ' GROUP BY o.hash ORDER BY created LIMIT ' +
+          (query ? 2048 : limit),
+      ).map((r) => ({
+        text: render(methodSchema.parse(JSON.parse(r.body).method)),
+        code: r.hash.slice(0, 8),
+        created: r.created,
+      })),
+    )
+    const sent = search(
+      this.rows(
+        'SELECT o.topic,o.hash,o.state,max(o.created) created ' +
+          posted +
+          ' GROUP BY o.hash ORDER BY created DESC LIMIT 2048',
+      ).map((r) => ({
+        text: topic(r.topic),
+        code: r.hash.slice(0, 8),
+        state: r.state,
+        created: r.created,
+      })),
+    )
+    const { team: omitted, stats, ...own } = base
+    const { team: cached, states, jobs, queued: allJobs, ...counters } = stats
+    const count = (key: string, from: string) => this.get('SELECT count(distinct ' + key + ') n ' + from).n
+    return {
+      ...own,
+      pending,
+      sending,
+      sent,
+      stats: {
+        ...counters,
+        pending: count('i.s', grouped),
+        sending: count('o.hash', queued),
+        sent: count('o.hash', posted),
+      },
+    }
+  }
+  browse(text = '', limit = 40, personalOnly = false) {
+    const t = text.trim().slice(0, 100)
+    const terms = tokens(t)
+    const local = terms
+      ? this.rows(
+          'SELECT value,observed FROM facts WHERE rowid IN(SELECT rowid FROM fact_fts WHERE words MATCH ?) ORDER BY observed DESC LIMIT ?',
+          terms,
+          limit,
+        )
+      : this.rows('SELECT value,observed FROM facts ORDER BY observed DESC LIMIT ?', limit)
+    const list = (table: 'team' | 'issues') =>
+      this.rows(
+        'SELECT * FROM ' +
+          table +
+          ' WHERE card IS NOT NULL ' +
+          (table === 'issues'
+            ? 'AND blocked=0 GROUP BY hash ORDER BY max(rowid) DESC'
+            : 'AND hash NOT IN(SELECT hash FROM issues WHERE blocked=1 AND hash IS NOT NULL) ORDER BY seen DESC') +
+          ' LIMIT 2048',
+      )
+        .map((r) => {
+          const method = JSON.parse(r.card)
+          return { id: r.id, revision: r.revision, text: render(method), topic: method.problem }
+        })
+        .filter((r) => !t || r.text.includes(t) || classify(t).includes(r.topic))
+        .slice(0, limit)
+    return {
+      local,
+      personal: list('issues'),
+      team: personalOnly ? [] : list('team'),
+      trial: trialState(this),
+      private: this.value('private') === '1',
+      stats: {
+        team: this.get('select count(*) n from team').n,
+        personal: this.get('SELECT count(DISTINCT hash) n FROM issues WHERE card IS NOT NULL AND blocked=0')
+          .n,
+        facts: this.get('select count(*) n from facts').n,
+        jobs: this.get('select count(*) n from issues where done<upto').n,
+        queued: this.get("select count(*) n from outbox where state='queued'").n,
+        states: this.rows('SELECT state,count(*) n FROM outbox GROUP BY state'),
+        counts: Object.fromEntries(this.rows('select * from counts').map((r) => [r.k, r.n])),
+        lastSync: this.value('lastSync'),
+      },
+    }
+  }
+  close() {
+    for (const c of this.cancel.values()) c.abort()
+    this.db.close()
+  }
+}
