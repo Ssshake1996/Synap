@@ -147,6 +147,22 @@ test('Live event gap uses the missing range, preserves private switch and keeps 
       }),
     )
     assert.equal((await r.json()).local.length, 1)
+    const panel = (data: unknown) =>
+      endpoint.fetch(
+        new Request('http://localhost/api/synap/local', {
+          method: 'POST',
+          headers: { 'x-synap-panel': '1' },
+          body: JSON.stringify(data),
+        }),
+      )
+    const summary = await (await panel({ op: 'read', q: '版本', includeFacts: false })).json()
+    assert.equal(summary.local.length, 0)
+    assert.equal(summary.stats.facts, 1)
+    const facts = await panel({ op: 'facts', q: '版本', group: 'software', page: 0 })
+    assert.equal(facts.headers.get('cache-control'), 'no-store')
+    assert.equal((await facts.json()).items.length, 1)
+    assert.equal((await panel({ op: 'facts', q: '版本', group: 'invalid', page: 0 })).status, 400)
+    assert.equal((await panel({ op: 'facts', q: '版本', group: 'all', page: -1 })).status, 400)
     assert.equal(remote, n)
   } finally {
     await close()

@@ -14,6 +14,7 @@ import {
   type Route,
 } from '../client/observe.js'
 import { authorize, consent } from '../client/trial.js'
+import { factGroups, factPage } from '../client/dashboard.js'
 import { Personal } from '../client/local.js'
 import { reuse } from '../client/economy.js'
 import { Connection, commands } from './connection.js'
@@ -287,8 +288,20 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
   })
   const request = z.discriminatedUnion('op', [
     ...commands,
-    z.strictObject({ op: z.literal('read'), q: z.string().max(100), team: z.boolean().optional() }),
+    z.strictObject({
+      op: z.literal('read'),
+      q: z.string().max(100),
+      team: z.boolean().optional(),
+      includeFacts: z.boolean().optional(),
+    }),
     z.strictObject({ op: z.literal('sync') }),
+    z.strictObject({ op: z.literal('refreshTools') }),
+    z.strictObject({
+      op: z.literal('facts'),
+      q: z.string().max(100),
+      group: z.enum(factGroups),
+      page: z.int().nonnegative(),
+    }),
     z.strictObject({ op: z.literal('cancelTrial') }),
     z.strictObject({ op: z.enum(['authorize', 'consent']), id: z.uuid(), revision: z.int().positive() }),
     z.strictObject({ op: z.literal('private'), enabled: z.boolean() }),
@@ -303,6 +316,15 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
       try {
         if (closed || req.headers.get('x-synap-panel') !== '1') return new Response(null, { status: 403 })
         const a = request.parse(await req.json())
+        if (a.op === 'facts')
+          return Response.json(factPage(local, a.q, a.group, a.page), {
+            headers: { 'Cache-Control': 'no-store' },
+          })
+        if (a.op === 'refreshTools' && !missing.size) {
+          await pumping
+          connection.refreshTools()
+          await pump()
+        }
         let tested
         if (a.op === 'probe') {
           try {
@@ -358,7 +380,8 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
             tested,
             online: connection.sync.online,
             problem,
-            ...local.panel(a.op === 'read' ? a.q : ''),
+            // The current panel pages facts separately. Keep the read contract for older clients.
+            ...local.panel(a.op === 'read' ? a.q : '', 40, a.op === 'read' && a.includeFacts !== false),
           },
           { headers: { 'Cache-Control': 'no-store' } },
         )

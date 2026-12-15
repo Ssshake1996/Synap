@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { feedback, record } from './dashboard.js'
 import { Personal } from './local.js'
 import {
   batchSchema,
@@ -113,6 +114,7 @@ export class Sync {
   private mark(request: string, state: string, target?: string | null, confirmed = false) {
     if (!states.has(state)) throw Error('unexpected state')
     this.local.tx(() => {
+      feedback(this.local, request, state)
       this.local.run(
         'UPDATE outbox SET state=?,target=?,body=NULL WHERE request=?',
         state,
@@ -196,6 +198,16 @@ export class Sync {
       known[r.hash] = answer.state === 'pending' || answer.state === 'hold' ? 'exists' : answer.state
     }
   }
+  private warned?: string
+  offline() {
+    this.online = false
+    if (this.controller.signal.aborted) return
+    const reason = this.mismatch ? 'wrongLibrary' : 'syncUnavailable'
+    if (this.warned !== reason) {
+      this.warned = reason
+      record(this.local, reason)
+    }
+  }
   run() {
     if (!this.busy)
       this.busy = (async () => {
@@ -204,8 +216,9 @@ export class Sync {
           await this.push()
           this.local.set('lastSync', String(Date.now()))
           this.online = true
+          this.warned = undefined
         } catch {
-          this.online = false
+          this.offline()
         }
       })().finally(() => {
         this.busy = undefined

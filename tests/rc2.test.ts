@@ -325,6 +325,13 @@ test('One active library and six MCP tools, preflight is read-only, old sessions
   const ref = await A.add(graph.order)
   await c.tick()
   assert.equal(c.status().tools.length, 6)
+  assert.equal(c.status().mcp, 'ready')
+  const previous = tools.get('mcp__synap__knowledge_get')
+  c.refreshTools()
+  await c.tick()
+  assert.equal(c.status().mcp, 'ready')
+  assert.equal(tools.size, 6)
+  assert.notEqual(previous, tools.get('mcp__synap__knowledge_get'))
   const lib = l.library,
     origin = l.origin
   const invoke = (name: string, args: unknown, s = 'agent') =>

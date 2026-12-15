@@ -6,6 +6,114 @@ window.__ModuleLoader__.load({
     const PANEL_ID = 'synap',
       NS = 'synap'
     const zh = {
+      all: '全部',
+      network: '网络',
+      location: '路径',
+      software: '系统与版本',
+      device: '设备',
+      environment: '环境配置',
+      findFact: '在本机事实中搜索',
+      factsIntro: '设备、环境与配置，仅存本机',
+      noFacts: '暂时没有本机事实',
+      noFactsHint: '对话里明确说明的设备和环境信息会保存在这里。',
+      found: '匹配',
+      prev: '上一页',
+      nextPage: '下一页',
+      observed: '记录于',
+      resetFilter: '清除筛选',
+      stored: '提取',
+      skipped: '跳过',
+      duplicate: '查重',
+      pushed: '推送',
+      attention: '异常',
+      journal: '最近处理',
+      journalHint: '仅显示当前知识库最近 200 条本机记录，旧版仅保留累计统计。',
+      journalEmpty: '暂无处理记录',
+      journalLead: '查看提取、查重和推送结果',
+      localStats: '本机累计',
+      rec_created: '已保存在个人知识库',
+      rec_revised: '已根据新证据修订',
+      rec_rechecked: '复验通过，重新排队推送',
+      rec_insufficient: '对照证据不足，等待后续观察',
+      rec_noMethod: '未发现新的可复用方法',
+      rec_supported: '本次观察支持已有方法',
+      rec_unchanged: '与本机已有方法相同',
+      rec_exists: '团队库已有相同内容，未重复推送',
+      rec_banned: '方法已禁入，停止推送',
+      rec_pending: '服务已接收，等待复核',
+      rec_hold: '服务已接收，等待人工复核',
+      rec_published: '已在团队知识库发布',
+      rec_merged: '已合并到已有方法',
+      rec_rejected: '复核未通过',
+      rec_stale: '关联版本已失效',
+      rec_withdrawn: '证据不再成立，方法已停用',
+      rec_invalid: '提取结果未通过校验，已搁置',
+      rec_retryModel: '模型调用未完成，将自动重试',
+      rec_retryEvidence: '提取结果未通过校验，将自动重试',
+      rec_syncUnavailable: '同步暂不可用，恢复后自动重试',
+      rec_wrongLibrary: '知识库已变更，请重新测试连接',
+      serviceSync: '知识同步',
+      processEmpty: '后续的提取、跳过和推送会按时间记录。',
+      labIntro: '记录四轮 A/B 对照，验证方法是否适用',
+      labWait: '待验证',
+      labActive: '进行中',
+      labComplete: '已完成',
+      labStopped: '已停止',
+      labConfirm: '待提交',
+      labQueued: '结果待同步',
+      labReceived: '结果已提交',
+      labExpired: '提交已失效',
+      labA: '基线',
+      labB: '处理',
+      roundName: '第',
+      roundDone: '已记录',
+      roundNext: '下一轮',
+      roundPending: '待记录',
+      pass: '通过',
+      fail: '未通过',
+      noTrial: '从 MCP 的“验证假设”中取得编号，获授权后开始记录。',
+      expires: '有效至',
+      discardCheck: '确定丢弃本次对照记录吗？此操作无法撤回。',
+      copy: '复制',
+      copied: '已复制',
+      copyError: '复制失败，请选中文字复制',
+      midHint: '知识检索、组合规划与人工复核',
+      mcp_ready: '已就绪',
+      mcp_failed: '发现失败',
+      mcp_offline: '离线',
+      mcp_checking: '正在发现',
+      reloadTools: '重新发现',
+      mcpOffline: '工具暂不可用。请检查当前团队服务和网络连接。',
+      mcpMissing: '未能获取工具，请重新发现或检查服务版本。',
+      mcpStale: '上次发现的工具，当前无法调用',
+      confirmNeeded: '需确认',
+      toolCopy: '复制工具调用名',
+      tool_search: '检索知识',
+      use_search: '按问题和操作查找已发布方法',
+      tool_get: '查看方法',
+      use_get: '读取指定方法的有效版本',
+      tool_related: '关联方法',
+      use_related: '查看条件分支与备选路径',
+      tool_plan: '组合规划',
+      use_plan: '根据实际观察选择下一步',
+      tool_hypotheses: '验证假设',
+      use_hypotheses: '查找待验证的关系和对照方案',
+      tool_report: '申请复核',
+      use_report: '经本人确认后提交问题反馈',
+      preconditions: '适用前提',
+      steps: '操作步骤',
+      branches: '观察与分支',
+      counter: '反例边界',
+      verify: '验证方法',
+      stop: '停止条件',
+      showSteps: '步',
+      listHint: '搜索当前知识列表',
+      lastSubmission: '上次提交',
+      noMatch: '换个关键词或清除筛选后再试。',
+      nextRetry: '下次重试',
+      extractPaused: '自动提取已暂停',
+      mutedFacts: '仅本机',
+      whyLocal: '检查环境是否有变动，历史记录可能已过时。',
       settings: '团队服务',
       currentRoot: '当前服务',
       address: '服务地址',
@@ -122,6 +230,114 @@ window.__ModuleLoader__.load({
       invalid: '验证编号格式不正确',
     }
     const en = {
+      all: 'All',
+      network: 'Network',
+      location: 'Paths',
+      software: 'Versions',
+      device: 'Devices',
+      environment: 'Environment',
+      findFact: 'Search device facts',
+      factsIntro: 'Device and environment details stay here',
+      noFacts: 'No device facts yet',
+      noFactsHint: 'Explicit device and environment details from chats appear here.',
+      found: 'Matches',
+      prev: 'Previous',
+      nextPage: 'Next',
+      observed: 'Recorded',
+      resetFilter: 'Clear filters',
+      stored: 'Extracted',
+      skipped: 'Skipped',
+      duplicate: 'Duplicate',
+      pushed: 'Sent',
+      attention: 'Issues',
+      journal: 'Recent activity',
+      journalHint: 'Shows up to 200 recent entries for this library. Earlier versions saved totals only.',
+      journalEmpty: 'No activity yet',
+      journalLead: 'Review extraction, deduplication and delivery',
+      localStats: 'Device totals',
+      rec_created: 'Saved to your personal library',
+      rec_revised: 'Revised with fresh evidence',
+      rec_rechecked: 'Revalidated and queued again',
+      rec_insufficient: 'Not enough evidence for a comparison yet',
+      rec_noMethod: 'No new reusable method found',
+      rec_supported: 'Observation supports an existing method',
+      rec_unchanged: 'Matches an existing local method',
+      rec_exists: 'Already in the team library. No duplicate upload',
+      rec_banned: 'Blocked method. Delivery stopped',
+      rec_pending: 'Received and awaiting review',
+      rec_hold: 'Received and awaiting manual review',
+      rec_published: 'Published in the team library',
+      rec_merged: 'Merged into an existing method',
+      rec_rejected: 'Review rejected',
+      rec_stale: 'Referenced revision expired',
+      rec_withdrawn: 'Evidence no longer holds. Method disabled',
+      rec_invalid: 'Invalid extraction held for new evidence',
+      rec_retryModel: 'Model call incomplete. Will retry',
+      rec_retryEvidence: 'Validation failed. Will retry',
+      rec_syncUnavailable: 'Sync unavailable. Will retry when online',
+      rec_wrongLibrary: 'Library changed. Test the connection again',
+      serviceSync: 'Library sync',
+      processEmpty: 'New extraction, skip and delivery events will appear here.',
+      labIntro: 'Record four A/B trials to test a method',
+      labWait: 'Ready',
+      labActive: 'In progress',
+      labComplete: 'Complete',
+      labStopped: 'Stopped',
+      labConfirm: 'Ready to submit',
+      labQueued: 'Result queued',
+      labReceived: 'Result submitted',
+      labExpired: 'Submission expired',
+      labA: 'Baseline',
+      labB: 'Treatment',
+      roundName: 'Round',
+      roundDone: 'Recorded',
+      roundNext: 'Next',
+      roundPending: 'Waiting',
+      pass: 'Passed',
+      fail: 'Failed',
+      noTrial: 'Get a reference from Test hypotheses and start only if authorized.',
+      expires: 'Expires',
+      discardCheck: 'Discard this trial record? This cannot be undone.',
+      copy: 'Copy',
+      copied: 'Copied',
+      copyError: 'Select and copy manually',
+      midHint: 'Search, planning and review',
+      mcp_ready: 'Ready',
+      mcp_failed: 'Discovery failed',
+      mcp_offline: 'Offline',
+      mcp_checking: 'Discovering',
+      reloadTools: 'Rediscover',
+      mcpOffline: 'Tools unavailable. Check the team service and your connection.',
+      mcpMissing: 'Could not load tools. Retry discovery or check the server version.',
+      mcpStale: 'Last seen tools, currently unavailable',
+      confirmNeeded: 'Confirmation required',
+      toolCopy: 'Copy full tool name',
+      tool_search: 'Search methods',
+      use_search: 'Find published methods by problem and action',
+      tool_get: 'Read a method',
+      use_get: 'Read the active revision of a method',
+      tool_related: 'Related methods',
+      use_related: 'Check branches and alternative paths',
+      tool_plan: 'Plan across methods',
+      use_plan: 'Choose a next step from observed results',
+      tool_hypotheses: 'Test hypotheses',
+      use_hypotheses: 'Find pending relationships and experiments',
+      tool_report: 'Request review',
+      use_report: 'Submit feedback after your approval',
+      preconditions: 'Requirements',
+      steps: 'Steps',
+      branches: 'Observations and branches',
+      counter: 'Counterexample',
+      verify: 'Verification',
+      stop: 'Stop when',
+      showSteps: 'steps',
+      listHint: 'Search the selected list',
+      lastSubmission: 'Last submission',
+      noMatch: 'Try another keyword or clear the filters.',
+      nextRetry: 'Next retry',
+      extractPaused: 'Auto-extraction paused',
+      mutedFacts: 'Device only',
+      whyLocal: 'Confirm the current environment before using an older observation.',
       settings: 'Team service',
       currentRoot: 'Connected address',
       address: 'Service address',
@@ -292,7 +508,172 @@ window.__ModuleLoader__.load({
  .synap .synap-stat strong.synap-mid{font-size:clamp(26px,3.4cqw,36px)}.synap .synap-stat strong.synap-long{font-size:clamp(20px,2.55cqw,26px)}
  @container(max-width:760px){.synap .synap-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:20px 0}.synap button.synap-stat{min-height:140px;padding:15px}}
  @container(max-width:460px){.synap .synap-metrics{gap:10px;margin:17px 0}.synap button.synap-stat{min-height:124px;padding:13px 12px;gap:7px}.synap .synap-metric-top{font-size:13px;gap:6px}.synap .synap-metric-foot{font-size:11px;gap:3px}.synap .synap-metric-top svg{width:17px}.synap .synap-stat strong.synap-long{font-size:19px}.synap form{margin-top:17px}}
- @container(max-width:430px){.synap h1{font-size:21px}.synap form button{padding-inline:13px}.synap header{gap:6px}.synap [role=tab] small{display:none}}`
+ @container(max-width:430px){.synap h1{font-size:21px}.synap form button{padding-inline:13px}.synap header{gap:6px}.synap [role=tab] small{display:none}}
+.synap{--sp-green:light-dark(#086a5b,#80e2cc);--sp-muted:light-dark(#606b76,#adb9c4);--sp-soft:color-mix(in srgb,currentColor 3%,transparent);--sp-rule:color-mix(in srgb,currentColor 10%,transparent);--sub:var(--dsw-alias-label-secondary,var(--sp-muted))}
+.synap .synap-wrap{padding-block:clamp(20px,3.5cqw,38px) 56px}
+.synap .synap-metrics{margin:21px 0}
+.synap .synap-live{color:var(--sp-green)}
+.synap .sp-row,.synap .sp-between,.synap .sp-pages,.synap .sp-link,.synap .sp-icon-btn{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.synap .sp-between{justify-content:space-between;gap:6px 12px}
+.synap .sp-between>small{flex:1 1 180px}
+.synap .sp-between>small+small{flex:none}
+.synap svg{flex:none;vertical-align:middle}
+.synap .sp-teal{--sp-ink:var(--sp-green)}
+.synap .sp-blue{--sp-ink:light-dark(#2c60a4,#97c7ff)}
+.synap .sp-gold{--sp-ink:light-dark(#94550f,#f3bf82)}
+.synap .sp-red{--sp-ink:light-dark(#b23e2f,#ffafa3)}
+.synap .sp-gray{--sp-ink:var(--sp-muted)}
+.synap .sp-badge,.synap .sp-avatar{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;color:var(--sp-ink);background:color-mix(in srgb,var(--sp-ink) 9%,transparent)}
+.synap .sp-avatar{width:39px;height:39px;border-radius:12px}
+.synap .sp-badge{min-height:24px;border-radius:7px;padding:2px 9px;font-size:12px;line-height:1.45;font-weight:550;font-variant-numeric:tabular-nums}
+.synap time,.synap code{font-variant-numeric:tabular-nums}
+.synap time{font-size:12px;white-space:nowrap}
+.synap .sp-fold,.synap .sp-method,.synap .sp-entry{overflow-wrap:anywhere;text-align:start}
+.synap footer{margin-top:20px;padding:0;border:1px solid var(--stroke);border-radius:15px}
+.synap .sp-fold+.sp-fold{border-top:1px solid var(--sp-rule)}
+.synap button.sp-toggle{display:flex;align-items:center;gap:14px;text-align:start;width:100%;border:0;padding:15px 19px;background:transparent;border-radius:13px;min-height:75px}
+.synap .sp-toggle:hover,.synap .sp-fold.is-open>.sp-toggle{background:var(--sp-soft)}
+.synap .sp-fold.is-open>.sp-toggle{border-bottom-left-radius:0;border-bottom-right-radius:0}
+.synap .sp-title{display:flex;flex:1;flex-direction:column;min-width:0;gap:1px;line-height:1.55}
+.synap .sp-title strong{font-size:15px;font-weight:620}
+.synap .sp-title small,.synap .sp-footnote{font-size:12.5px;color:var(--sp-muted)}
+.synap .sp-chevron{color:var(--sp-muted);display:flex;align-items:center}
+.synap .sp-toggle[aria-expanded=true] .sp-chevron,.synap details[open]>summary>svg:last-child{transform:rotate(180deg)}
+.synap .sp-body{padding:16px 20px 20px;min-width:0}
+.synap .sp-body[hidden]{display:none}
+.synap .sp-body p{margin:4px 0 12px}
+.synap .sp-find,.synap .sp-search{display:flex;align-items:center;gap:9px;flex:1 1 170px;padding-inline:12px;min-width:0;border:1px solid var(--stroke);border-radius:9px;cursor:text;color:var(--sp-muted)}
+.synap .sp-find:focus-within,.synap .sp-search:focus-within{border-color:var(--sp-green);box-shadow:0 0 0 2px color-mix(in srgb,var(--sp-green) 13%,transparent)}
+.synap .sp-find input,.synap .sp-search input{border:0;padding-inline:0;outline:none;width:100%;min-width:0;color:var(--dsw-alias-label-primary,CanvasText)}
+.synap .sp-search input{height:39px}
+.synap .sp-filters{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:13px 0}
+.synap .sp-filters button,.synap button.sp-link,.synap .sp-pages button{display:inline-flex;gap:6px;align-items:center;border:1px solid transparent;min-height:30px;padding:3px 10px;color:var(--sp-muted);font-size:13px}
+.synap .sp-filters button[aria-pressed=true]{color:var(--sp-green);background:color-mix(in srgb,var(--sp-green) 10%,transparent);font-weight:600}
+.synap .sp-filters button span{font-size:12px;font-variant-numeric:tabular-nums}
+.synap button.sp-link,.synap .sp-pages button{color:var(--sp-green);font-weight:530}
+.synap .sp-pages{justify-content:center;margin:13px 0 0;font-size:12px;color:var(--sp-muted)}
+.synap .sp-fact,.synap .sp-events li{border-bottom:1px solid var(--sp-rule)}
+.synap summary::-webkit-details-marker{display:none}
+.synap .sp-fact>summary,.synap .sp-entry>summary,.synap .sp-entry>.sp-line,.synap .sp-events li{display:flex;align-items:center;gap:12px;list-style:none;padding:12px 4px}
+.synap .sp-fact>summary>svg,.synap .sp-entry>summary>svg{color:var(--sp-muted)}
+.synap .sp-value{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1;min-width:0}
+.synap .sp-fact-body{padding:10px 14px 12px;background:var(--sp-soft);border-radius:9px;user-select:text;margin-bottom:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.synap .sp-fact-body small{display:block;margin-top:7px}
+.synap .sp-totals{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:var(--sp-soft);padding:14px 8px;gap:15px 0;border-radius:10px;margin:8px 0 20px}
+.synap .sp-totals>div{display:flex;flex-direction:column;gap:4px;align-items:center;text-align:center;padding:0 5px}
+.synap .sp-totals>div+div{border-inline-start:1px solid var(--sp-rule)}
+.synap .sp-totals strong{font:620 23px/1.2 'Segoe UI',sans-serif;letter-spacing:-.03em}
+.synap .sp-totals small,.synap .sp-events small{display:block;font-size:12px}
+.synap .sp-totals strong small{display:inline;font-weight:400;font-size:14px}
+.synap .sp-events,.synap .sp-method ol,.synap .sp-method ul,.synap .sp-rounds{list-style:none;margin:0;padding:0}
+.synap .sp-events li>div{flex:1;min-width:0}
+.synap .sp-events li strong{font-weight:570}
+.synap .sp-footnote{display:block;margin-top:13px}
+.synap .sp-entry{border-bottom:1px solid var(--sp-rule)}
+.synap .sp-entry>summary,.synap .sp-entry>.sp-line{padding:13px 8px;gap:11px}
+.synap .sp-entry[open]>summary{color:var(--sp-green)}
+.synap .sp-meta{display:flex;flex-wrap:wrap;align-items:center;gap:3px 12px;font-size:12px;color:var(--sp-muted)}
+.synap .sp-meta code{font-size:12px}
+.synap .sp-method{padding:4px 15px 18px 58px;display:grid;gap:16px}
+.synap .sp-part h4,.synap .sp-subhead{font-size:13px;font-weight:600;margin:0 0 6px;color:var(--sp-muted)}
+.synap .sp-condition{border-radius:6px;background:var(--sp-soft);padding:4px 9px;font-size:13px}
+.synap .sp-method li{display:flex;align-items:baseline;gap:9px;margin-top:6px}
+.synap .sp-method li b{display:inline-grid;place-items:center;min-width:21px;background:color-mix(in srgb,var(--sp-green) 9%,transparent);color:var(--sp-green);border-radius:50%;font-size:12px;line-height:21px}
+.synap .sp-method li svg{color:var(--sp-green);align-self:start;margin-top:3px}
+.synap .sp-outcomes,.synap .sp-tools{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.synap .sp-verify,.synap .sp-boundary{background:color-mix(in srgb,var(--ink) 6%,transparent);border-radius:9px;padding:11px 13px;--ink:var(--sp-green)}
+.synap .sp-boundary{--ink:light-dark(#91500a,#f7be7e)}
+.synap .sp-verify h4,.synap .sp-boundary h4{color:var(--ink)}
+.synap .sp-rounds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0 16px}
+.synap .sp-rounds li{border-radius:9px;padding:10px 12px;border:1px solid var(--stroke);display:flex;flex-direction:column;gap:4px}
+.synap .sp-rounds strong span{font-family:'Segoe UI',sans-serif;margin-right:2px}
+.synap .sp-rounds .done{border-color:transparent;background:var(--sp-soft)}
+.synap .sp-rounds .now{border-color:var(--sp-green);background:color-mix(in srgb,var(--sp-green) 6%,transparent);color:var(--sp-green)}
+.synap .sp-rounds .done svg{color:var(--sp-green);margin-right:5px}
+.synap .sp-rounds .failed svg{color:light-dark(#b04335,#ff9a8c)}
+.synap .sp-start{margin-top:14px}
+.synap .sp-start input{min-width:0;flex:1 1 260px}
+.synap .sp-start [role=alert]{flex-basis:100%;color:light-dark(#b23e2f,#ffafa3)}
+.synap .sp-marker{margin:12px 0;padding:12px;border-radius:8px;background:var(--sp-soft)}
+.synap .sp-marker code,.synap .sp-tool code{user-select:all}
+.synap .sp-body button.synap-main,.synap .synap-service button.synap-main{background:var(--accent);color:#fff;border-color:transparent}
+.synap .synap-main:hover{filter:brightness(.93)}
+.synap .synap-service{gap:14px;padding:18px}
+.synap .synap-service>.sp-fold{border:1px solid var(--sp-rule);border-radius:12px}
+.synap .synap-service .sp-toggle{padding:12px 14px;min-height:68px}
+.synap .synap-service .sp-body{padding:10px 14px 14px}
+.synap .sp-tools{margin-top:10px}
+.synap .sp-tool{border:1px solid var(--sp-rule);border-radius:10px;padding:12px 13px 8px;display:flex;gap:4px;flex-direction:column}
+.synap .sp-tool .sp-row>svg{color:var(--sp-green)}
+.synap .sp-tool .sp-between{gap:3px;flex-wrap:nowrap;margin-top:auto}
+.synap .sp-tool code{color:var(--sp-muted);font-size:11.5px;line-height:1.4;word-break:break-all}
+.synap .sp-copy button{border:none;padding:3px;min-height:28px;width:28px;display:inline-grid;place-items:center;color:var(--sp-green)}
+.synap .sp-copy{display:inline-flex;align-items:center;gap:2px;flex:none}
+.synap .sp-copy small{max-width:85px;font-size:11px}
+.synap form{margin:18px 0 10px}
+.synap .synap-empty{padding:27px 12px;display:flex;align-items:center;text-align:left;gap:14px;justify-content:center;border-radius:12px}
+.synap .synap-empty>svg{color:var(--sp-muted)}
+.synap .synap-empty p{margin:3px 0}
+.synap .synap-empty strong{font-weight:580}
+.synap .sp-tools:empty{display:none}
+@container(max-width:800px){.synap .sp-totals{grid-template-columns:repeat(3,minmax(0,1fr))}.synap .sp-totals>div:nth-child(4){border-inline-start:0}.synap .sp-tools{grid-template-columns:minmax(0,1fr)}}
+@container(max-width:600px){
+.synap .sp-method{padding:5px 0 17px}.synap .sp-outcomes{grid-template-columns:minmax(0,1fr)}.synap .sp-rounds{grid-template-columns:1fr 1fr}
+.synap .synap-empty{flex-wrap:wrap;gap:7px;text-align:center;padding:20px 5px}
+.synap .synap-service{padding:12px;gap:10px}.synap .synap-service .sp-body{padding:10px}.synap button.sp-toggle,.synap .synap-service .sp-toggle{padding:14px 12px;gap:10px}
+.synap .sp-avatar{width:32px;height:32px;border-radius:10px}.synap .sp-avatar>svg{width:18px}
+.synap .sp-body{padding:12px}.synap .sp-title strong{font-size:14px}.synap .sp-title small{font-size:12px}
+.synap .sp-badge{font-size:11.5px;padding:2px 6px}.synap .sp-entry>summary,.synap .sp-entry>.sp-line{padding-inline:2px;gap:7px}
+.synap .sp-events li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 9px}.synap .sp-events time{grid-column:2}
+.synap .sp-fact>summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 8px}.synap .sp-fact summary time{grid-column:2}.synap .sp-fact summary>svg{grid-column:3;grid-row:1/3}
+.synap .sp-filters{gap:4px 2px}.synap .sp-filters button{padding-inline:7px}.synap .sp-between{gap:5px}.synap .sp-rounds li{padding:8px}
+.synap .sp-title small{line-height:1.45}.synap .sp-entry .sp-avatar{display:none}
+.synap .sp-toggle{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center}
+.synap .sp-toggle .sp-title{display:contents}.synap .sp-toggle .sp-avatar{grid-row:1/3}.synap .sp-toggle .sp-title small{grid-column:2/4;grid-row:2}.synap .sp-toggle .sp-chevron{grid-row:1/3;grid-column:4}
+.synap button.sp-toggle,.synap .synap-service .sp-toggle{row-gap:4px;column-gap:8px}
+}
+@container(max-width:370px){.synap .sp-toggle .sp-avatar{display:none}.synap .sp-toggle .sp-title strong{grid-column:2}.synap .sp-toggle{grid-template-columns:0 minmax(0,1fr) auto auto!important}.synap .sp-toggle .sp-title small{font-size:11.5px}.synap .sp-toggle .sp-badge svg{display:none}.synap .sp-empty{flex-wrap:wrap}}
+`
+    const glyphs = {
+      facts: 'M3 5h18v12H3z M8 21h8 M12 17v4 M7 9h6 M7 13h3',
+      inspect: 'M3 11a9 9 0 1 1 2 7 M3 5v6h6 M12 7v5l3 2',
+      lab: 'M9 3h6 M10 3v6l-6 10a1.4 1.4 0 0 0 1.2 2h13.6a1.4 1.4 0 0 0 1.2-2L14 9V3 M8 13h8 M10 17h.01 M14 18h.01',
+      mcp: 'M9 7V3m6 4V3M6 7h12v4a6 6 0 0 1-12 0zM12 17v4M4 7h16',
+      chevron: 'm6 9 6 6 6-6',
+      lock: 'M6 10h12v10H6z M8 10V7a4 4 0 1 1 8 0v3',
+      search: 'M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0zm-2 5L21 21',
+      get: 'M4 4h5a3 3 0 0 1 3 3v14a3 3 0 0 0-3-3H4z M20 4h-5a3 3 0 0 0-3 3v14a3 3 0 0 1 3-3h5z',
+      related:
+        'M7 6v9c0 2 1 3 3 3h4 M7 9h7 M17 6a3 3 0 1 1 0 6 3 3 0 1 1 0-6 M17 15a3 3 0 1 1 0 6 3 3 0 1 1 0-6 M7 2a2 2 0 1 1 0 4 2 2 0 1 1 0-4',
+      plan: 'M3 4h6v6H3z M15 14h6v6h-6z M9 7h6q3 0 3 3v4 M6 10v4q0 3 3 3h6',
+      hypotheses: 'M9 17h6c0-4 4-4 4-9a7 7 0 0 0-14 0c0 5 4 5 4 9z M10 21h4',
+      report: 'M5 21V4c6-4 9 4 15 0v10c-6 4-9-4-15 0',
+      copy: 'M8 8h12v13H8z M5 16H3V3h12v2',
+      check: 'm4 12 5 5L20 6',
+      cross: 'M5 5l14 14M5 19 19 5',
+      sync: 'M4 10a8 8 0 0 1 14-4l2 3m0-5v5h-5 M20 14a8 8 0 0 1-14 4l-2-3m0 5v-5h5',
+      empty: 'M4 8l3-4h10l3 4v11H4z M4 12h5l1 2h4l1-2h5',
+      warn: 'M12 4 2 20h20zM12 10v4m0 3v.1',
+      settings:
+        'M3 7h4m4 0h10M3 17h10m4 0h4 M7 7a2 2 0 1 1 4 0 2 2 0 1 1-4 0M13 17a2 2 0 1 1 4 0 2 2 0 1 1-4 0',
+    }
+    const ic = (name, size = 17) =>
+      h(
+        'svg',
+        {
+          'aria-hidden': true,
+          viewBox: '0 0 24 24',
+          width: size,
+          height: size,
+          stroke: 'currentColor',
+          strokeWidth: 1.7,
+          fill: 'none',
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+        },
+        h('path', { d: glyphs[name] }),
+      )
+
     function apply(ctx) {
       ctx.effect(() => {
         ctx.locale.register(NS, { zh, en })
@@ -371,12 +752,477 @@ window.__ModuleLoader__.load({
         )
       }
 
+      const badge = (tone, label, icon) =>
+        h('span', { className: 'sp-badge sp-' + tone }, icon && ic(icon, 13), label)
+      const stamp = (n) =>
+        n
+          ? h(
+              'time',
+              { dateTime: new Date(n).toISOString(), title: new Date(n).toLocaleString() },
+              new Date(n).toLocaleString(undefined, {
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: false,
+              }),
+            )
+          : null
+      const empty = (title, note, action) =>
+        h(
+          'div',
+          { className: 'synap-empty' },
+          ic('empty', 24),
+          h('div', null, h('strong', null, t(title)), note && h('p', { className: 'synap-note' }, t(note))),
+          action,
+        )
+      function Fold({ id, icon, title, subtitle, tone, status, children }) {
+        const [open, setOpen] = R.useState(() => sessionStorage.getItem('synap.open.' + id) === '1')
+        const body = 'synap-fold-' + id
+        return h(
+          'section',
+          { className: 'sp-fold' + (open ? ' is-open' : '') },
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'sp-toggle',
+              id: body + '-title',
+              'aria-expanded': open,
+              'aria-controls': body,
+              onClick: () => {
+                sessionStorage.setItem('synap.open.' + id, open ? '0' : '1')
+                setOpen(!open)
+              },
+            },
+            h('span', { className: 'sp-avatar sp-' + tone }, ic(icon, 21)),
+            h('span', { className: 'sp-title' }, h('strong', null, title), h('small', null, subtitle)),
+            status,
+            h('span', { className: 'sp-chevron' }, ic('chevron', 17)),
+          ),
+          h(
+            'div',
+            {
+              className: 'sp-body',
+              id: body,
+              hidden: !open,
+              role: 'region',
+              'aria-labelledby': body + '-title',
+            },
+            open && children,
+          ),
+        )
+      }
+      function Copy({ value, label }) {
+        const [msg, show] = R.useState('')
+        R.useEffect(() => {
+          if (!msg) return
+          const timer = setTimeout(() => show(''), 2500)
+          return () => clearTimeout(timer)
+        }, [msg])
+        const name = label || t('copy')
+        return h(
+          'span',
+          { className: 'sp-copy' },
+          h(
+            'button',
+            {
+              type: 'button',
+              title: name + ' · ' + value,
+              'aria-label': name + ' ' + value,
+              onClick: async () => {
+                try {
+                  await navigator.clipboard.writeText(value)
+                  show('copied')
+                } catch {
+                  show('copyError')
+                }
+              },
+            },
+            ic(msg === 'copied' ? 'check' : 'copy', 15),
+          ),
+          msg && h('small', { role: 'status' }, t(msg)),
+        )
+      }
+      function filters(keys, current, pick, counts) {
+        return h(
+          'div',
+          { className: 'sp-filters' },
+          keys.map((k) =>
+            h(
+              'button',
+              { type: 'button', key: k, 'aria-pressed': k === current, onClick: () => pick(k) },
+              t(k),
+              counts && h('span', null, counts[k] || 0),
+            ),
+          ),
+        )
+      }
+      function Pages({ total, size, page, onChange }) {
+        if (total <= size) return null
+        const last = Math.ceil(total / size)
+        return h(
+          'div',
+          { className: 'sp-pages' },
+          h('button', { type: 'button', disabled: page === 0, onClick: () => onChange(page - 1) }, t('prev')),
+          h('span', { 'aria-live': 'polite' }, page + 1 + ' / ' + last),
+          h(
+            'button',
+            { type: 'button', disabled: page >= last - 1, onClick: () => onChange(page + 1) },
+            t('nextPage'),
+          ),
+        )
+      }
+      function Facts({ snapshot }) {
+        const [term, search] = R.useState(''),
+          [group, pick] = R.useState('all'),
+          [page, go] = R.useState(0),
+          [data, save] = R.useState(null),
+          [error, fail] = R.useState(false),
+          [retry, again] = R.useState(0)
+        const key = JSON.stringify([term.trim(), group, page])
+        R.useEffect(() => {
+          const ctl = new AbortController()
+          fail(false)
+          const timer = setTimeout(
+            async () => {
+              try {
+                const result = await fetch('/api/synap/local', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', 'x-synap-panel': '1' },
+                  body: JSON.stringify({ op: 'facts', q: term.trim(), group, page }),
+                  signal: ctl.signal,
+                })
+                if (!result.ok) throw Error()
+                const view = await result.json()
+                if (!ctl.signal.aborted) {
+                  save({ ...view, key })
+                  if (page !== view.page) go(view.page)
+                }
+              } catch {
+                if (!ctl.signal.aborted) fail(true)
+              }
+            },
+            term ? 170 : 0,
+          )
+          return () => {
+            clearTimeout(timer)
+            ctl.abort()
+          }
+        }, [key, snapshot, retry])
+        const reset = () => {
+          go(0)
+          search('')
+          pick('all')
+        }
+        if (!snapshot.stats.facts) return empty('noFacts', 'noFactsHint')
+        const ready = data?.key === key
+        return h(
+          R.Fragment,
+          null,
+          h(
+            'div',
+            { className: 'sp-row' },
+            h(
+              'label',
+              { className: 'sp-find' },
+              ic('search'),
+              h('input', {
+                type: 'search',
+                value: term,
+                placeholder: t('findFact'),
+                'aria-label': t('findFact'),
+                maxLength: 100,
+                onChange: (e) => {
+                  search(e.target.value)
+                  go(0)
+                },
+              }),
+            ),
+            badge('teal', t('mutedFacts'), 'lock'),
+          ),
+          filters(['all', 'network', 'location', 'software', 'device', 'environment'], group, (k) => {
+            pick(k)
+            go(0)
+          }),
+          error
+            ? h(
+                'div',
+                { role: 'alert', className: 'synap-warn' },
+                t('error'),
+                ' ',
+                h('button', { onClick: () => again(retry + 1) }, t('retry')),
+              )
+            : !ready
+              ? h('small', { role: 'status' }, t('busy'))
+              : !data.total
+                ? empty('localEmpty', 'noMatch', h('button', { onClick: reset }, t('resetFilter')))
+                : h(
+                    R.Fragment,
+                    null,
+                    h(
+                      'div',
+                      { className: 'sp-between' },
+                      h('small', null, t('whyLocal')),
+                      h('small', { role: 'status' }, t('found') + ' ' + data.total),
+                    ),
+                    data.items.map((row) =>
+                      h(
+                        'details',
+                        { key: row.n, className: 'sp-fact' },
+                        h(
+                          'summary',
+                          null,
+                          badge('blue', t(row.category)),
+                          h('span', { className: 'sp-value' }, row.value),
+                          stamp(row.observed),
+                          ic('chevron', 16),
+                        ),
+                        h(
+                          'div',
+                          { className: 'sp-fact-body' },
+                          h('div', null, row.value),
+                          h(
+                            'small',
+                            null,
+                            t('observed') + ' · ',
+                            stamp(row.observed),
+                            ' · ',
+                            t('privateOnly'),
+                          ),
+                        ),
+                      ),
+                    ),
+                    h(Pages, { total: data.total, page: data.page, size: data.size, onChange: go }),
+                  ),
+        )
+      }
+      const logTone = { stored: 'teal', skipped: 'gray', duplicate: 'gold', pushed: 'blue', attention: 'red' }
+      function Journal({ activity, counts, refresh, busy }) {
+        const [kind, pick] = R.useState('all'),
+          [page, go] = R.useState(0)
+        const totals = { all: activity.length }
+        for (const item of activity) totals[item.kind] = (totals[item.kind] || 0) + 1
+        const rows = activity.filter((r) => kind === 'all' || r.kind === kind)
+        const start = Math.max(0, Math.min(page, Math.ceil(rows.length / 8) - 1))
+        return h(
+          R.Fragment,
+          null,
+          h(
+            'div',
+            { className: 'sp-between' },
+            h('small', null, t('localStats')),
+            h(
+              'button',
+              { className: 'sp-link', disabled: busy, onClick: refresh },
+              ic('sync', 15),
+              t('refresh'),
+            ),
+          ),
+          h(
+            'div',
+            { className: 'sp-totals' },
+            ['extractions', 'hits', 'recall', 'modelCalls', 'reused', 'invalidOutput'].map((k) =>
+              h(
+                'div',
+                { key: k },
+                h('small', null, t(k)),
+                h(
+                  'strong',
+                  null,
+                  (counts[k === 'recall' ? 'recalls' : k] || 0).toLocaleString(),
+                  k === 'hits' && h('small', null, ' / ' + (counts.searches || 0).toLocaleString()),
+                ),
+              ),
+            ),
+          ),
+          h('strong', { className: 'sp-subhead' }, t('journal')),
+          filters(
+            ['all', ...Object.keys(logTone)],
+            kind,
+            (v) => {
+              pick(v)
+              go(0)
+            },
+            totals,
+          ),
+          !rows.length
+            ? empty(activity.length ? 'empty' : 'journalEmpty', activity.length ? null : 'processEmpty')
+            : h(
+                'ol',
+                { className: 'sp-events' },
+                rows
+                  .slice(start * 8, start * 8 + 8)
+                  .map((r) =>
+                    h(
+                      'li',
+                      { key: r.n },
+                      badge(logTone[r.kind], t(r.kind)),
+                      h(
+                        'div',
+                        null,
+                        h('strong', null, r.title || t('serviceSync')),
+                        h('small', null, t('rec_' + r.reason)),
+                      ),
+                      stamp(r.at),
+                    ),
+                  ),
+              ),
+          h(Pages, { total: rows.length, page: start, size: 8, onChange: go }),
+          h('small', { className: 'sp-footnote' }, t('journalHint')),
+        )
+      }
+      function Tools({ service, reload, busy }) {
+        const state = service.mcp || (service.tools.length ? 'ready' : 'offline')
+        const ready = state === 'ready'
+        const label = t('mcp_' + state) + (ready ? ' · ' + service.tools.length : '')
+        return h(
+          Fold,
+          {
+            id: 'mcp',
+            icon: 'mcp',
+            title: t('toolList'),
+            tone: 'teal',
+            subtitle: t('midHint'),
+            status: badge(
+              ready ? 'teal' : state === 'failed' ? 'red' : 'gray',
+              label,
+              ready ? 'check' : undefined,
+            ),
+          },
+          h(
+            'div',
+            { className: 'sp-between' },
+            h(
+              'small',
+              null,
+              t(
+                ready
+                  ? 'toolHint'
+                  : state === 'offline'
+                    ? 'mcpOffline'
+                    : state === 'checking'
+                      ? 'busy'
+                      : 'mcpMissing',
+              ),
+            ),
+            h(
+              'button',
+              { className: 'sp-link', onClick: reload, disabled: busy },
+              ic('sync', 15),
+              t('reloadTools'),
+            ),
+          ),
+          !ready && service.tools.length > 0 && h('small', { className: 'sp-footnote' }, t('mcpStale')),
+          h(
+            'div',
+            { className: 'sp-tools' },
+            service.tools.map((name) => {
+              const suffix = name.replace(/^knowledge_/, '')
+              const full = 'mcp__synap__' + name
+              return h(
+                'div',
+                { key: name, className: 'sp-tool' },
+                h(
+                  'div',
+                  { className: 'sp-row' },
+                  ic(suffix),
+                  h('strong', null, t('tool_' + suffix)),
+                  suffix === 'report' && badge('gold', t('confirmNeeded')),
+                ),
+                h('small', null, t('use_' + suffix)),
+                h(
+                  'div',
+                  { className: 'sp-between' },
+                  h('code', { title: full }, full),
+                  h(Copy, { value: full, label: t('toolCopy') }),
+                ),
+              )
+            }),
+          ),
+        )
+      }
+      function Knowledge({ detail: d }) {
+        const group = (k, content, tone = '') =>
+          h('div', { className: 'sp-part ' + tone }, h('h4', null, t(k)), content)
+        return h(
+          'div',
+          { className: 'sp-method' },
+          group(
+            'preconditions',
+            h(
+              'div',
+              { className: 'sp-row' },
+              d.requires.map((v) => h('span', { className: 'sp-condition', key: v }, v)),
+            ),
+          ),
+          group(
+            'steps',
+            h(
+              'ol',
+              null,
+              d.steps.map((v, i) => h('li', { key: i }, h('b', null, i + 1), v)),
+            ),
+          ),
+          group(
+            'branches',
+            h(
+              'ul',
+              null,
+              d.branches.map((v, i) => h('li', { key: i }, ic('related', 15), v)),
+            ),
+          ),
+          d.counterexample && group('counter', d.counterexample, 'sp-boundary'),
+          h(
+            'div',
+            { className: 'sp-outcomes' },
+            group('verify', d.verify, 'sp-verify'),
+            group('stop', d.stop, 'sp-boundary'),
+          ),
+        )
+      }
+      function Steps({ lab }) {
+        return h(
+          'ol',
+          { className: 'sp-rounds' },
+          Array.from('ABAB', (arm, i) => {
+            const seen = i < (lab?.count || 0),
+              next = lab && !lab.verdict && i === lab.count
+            return h(
+              'li',
+              {
+                key: i,
+                className: seen ? (lab.results?.[i] === false ? 'done failed' : 'done') : next ? 'now' : '',
+              },
+              h('strong', null, h('span', null, arm), ' ', t('lab' + arm)),
+              h(
+                'small',
+                null,
+                seen && lab.results?.[i] !== undefined ? ic(lab.results[i] ? 'check' : 'cross', 14) : null,
+                t(
+                  seen
+                    ? lab.results?.[i] === undefined
+                      ? 'roundDone'
+                      : lab.results[i]
+                        ? 'pass'
+                        : 'fail'
+                    : next
+                      ? 'roundNext'
+                      : 'roundPending',
+                ),
+              ),
+            )
+          }),
+        )
+      }
+
       function Page() {
         const [tab, select] = R.useState(() => {
           const i = tabs.indexOf(sessionStorage.getItem('synap.tab'))
           return i < 0 ? 0 : i
         })
-        const [settings, showSettings] = R.useState(false),
+        const [settings, showSettings] = R.useState(() => sessionStorage.getItem('synap.settings') === '1'),
           [address, setAddress] = R.useState(''),
           [probe, setProbe] = R.useState(null),
           [notice, setNotice] = R.useState('')
@@ -404,7 +1250,7 @@ window.__ModuleLoader__.load({
                 method: 'POST',
                 signal: ctl.signal,
                 headers: { 'Content-Type': 'application/json', 'x-synap-panel': '1' },
-                body: JSON.stringify(a),
+                body: JSON.stringify(a.op === 'read' ? { ...a, includeFacts: false } : a),
               })
               if (!r.ok) throw Error('unavailable')
               return r.json()
@@ -440,6 +1286,9 @@ window.__ModuleLoader__.load({
           }
         }, [])
         const service = state?.service
+        R.useEffect(() => {
+          if (settings && service && !address && !probe) setAddress(service.url)
+        }, [settings, service?.url])
         const changeAddress = (value) => {
           setAddress(value)
           setProbe(null)
@@ -455,7 +1304,7 @@ window.__ModuleLoader__.load({
         const settingsPanel = () =>
           h(
             'section',
-            { className: 'synap-service', 'aria-label': t('settings') },
+            { id: 'synap-settings', className: 'synap-service', 'aria-label': t('settings') },
             h('small', null, t('currentRoot') + ' · ', h('code', null, service.url), '  ', service.library),
             h(
               'label',
@@ -532,13 +1381,7 @@ window.__ModuleLoader__.load({
                   probe.changed && act('transfer', () => connect(true)),
                 ),
               ),
-            h(
-              'details',
-              null,
-              h('summary', null, t('toolList') + ' · ' + service.tools.length),
-              h('code', null, service.tools.join(' · ') || t('unavailableService')),
-              h('p', null, h('small', null, t('toolHint'))),
-            ),
+            h(Tools, { service, busy, reload: () => load({ op: 'refreshTools' }) }),
             h(
               'div',
               { className: 'synap-row' },
@@ -554,13 +1397,6 @@ window.__ModuleLoader__.load({
                     : ''),
               ),
               act('checkUpdate', () => load({ op: 'update' })),
-            ),
-            h(
-              'small',
-              null,
-              ['modelCalls', 'reused', 'invalidOutput']
-                .map((key) => t(key) + ' ' + (state.stats.counts[key] || 0))
-                .join('  ·  '),
             ),
           )
         const refresh = () => load({ op: 'read', q: last.current })
@@ -592,43 +1428,105 @@ window.__ModuleLoader__.load({
         }
         const stats = state?.stats
         const lab = state?.trial
+        const receipt = state?.lastTrial
+        const lastDelivery =
+          receipt?.state === 'queued'
+            ? 'labQueued'
+            : ['stale', 'rejected', 'banned'].includes(receipt?.state)
+              ? 'labExpired'
+              : 'labReceived'
+        const verdict = lab?.verdict
+        const stage = lab
+          ? verdict
+            ? verdict === 'inconclusive'
+              ? 'labStopped'
+              : 'labComplete'
+            : lab.count
+              ? 'labActive'
+              : 'labWait'
+          : receipt
+            ? lastDelivery
+            : 'labWait'
         const trialForm = () =>
           h(
-            'details',
-            null,
-            h('summary', null, t('lab')),
-            h('p', { className: 'synap-note' }, t('note')),
+            Fold,
+            {
+              id: 'lab',
+              icon: 'lab',
+              title: t('lab'),
+              tone: 'gold',
+              subtitle: lab
+                ? verdict
+                  ? t(verdict)
+                  : t('labIntro')
+                : receipt
+                  ? t('lastSubmission') + ' · ' + new Date(receipt.created).toLocaleString()
+                  : t('labIntro'),
+              status: badge(
+                ['labExpired', 'labStopped'].includes(stage)
+                  ? 'red'
+                  : ['labWait', 'labQueued'].includes(stage)
+                    ? 'gray'
+                    : 'teal',
+                t(stage) + (lab && !verdict ? ' · ' + lab.count + '/4' : ''),
+              ),
+            },
+            !lab && h('small', null, t('noTrial')),
+            lab &&
+              h(
+                'div',
+                { className: 'sp-between' },
+                h(
+                  'span',
+                  { className: 'sp-row' },
+                  h('code', { title: lab.id }, lab.id.slice(0, 8) + ' · v' + lab.revision),
+                  h(Copy, { value: lab.id + '@' + lab.revision }),
+                ),
+                lab.until && h('small', null, t('expires') + ' ', stamp(lab.until)),
+              ),
+            h(Steps, { lab }),
+            !verdict && h('p', { className: 'synap-note' }, t('note')),
             lab
               ? h(
                   'div',
-                  { className: 'synap-method' },
-                  h('p', null, lab.id.slice(0, 8) + ' · ' + lab.count + '/4'),
-                  h('p', null, lab.verdict ? t(lab.verdict) : t('next') + ' ' + lab.marker),
+                  null,
+                  verdict
+                    ? h(
+                        'div',
+                        { className: 'sp-marker sp-row' },
+                        badge(verdict === 'supports' ? 'teal' : 'gold', t(verdict)),
+                        verdict !== 'inconclusive' && t('labConfirm'),
+                      )
+                    : h(
+                        'div',
+                        { className: 'sp-marker sp-row' },
+                        h('small', null, t('next')),
+                        h('code', null, lab.marker),
+                        h(Copy, { value: lab.marker }),
+                      ),
                   h(
                     'div',
-                    { className: 'synap-row' },
-                    h('button', { disabled: busy, onClick: refresh }, t('refresh')),
-                    ['supports', 'refutes'].includes(lab.verdict) &&
-                      h(
-                        'button',
-                        {
-                          disabled: busy,
-                          onClick: () =>
-                            window.confirm(t('confirmSend')) &&
-                            load({ op: 'consent', id: lab.id, revision: lab.revision }),
-                        },
-                        t('send'),
+                    { className: 'sp-row' },
+                    ['supports', 'refutes'].includes(verdict) &&
+                      act(
+                        'send',
+                        () =>
+                          window.confirm(t('confirmSend')) &&
+                          load({ op: 'consent', id: lab.id, revision: lab.revision }),
+                        true,
                       ),
-                    h('button', { disabled: busy, onClick: () => load({ op: 'cancelTrial' }) }, t('cancel')),
+                    !verdict && act('refresh', refresh),
+                    act('cancel', () => window.confirm(t('discardCheck')) && load({ op: 'cancelTrial' })),
                   ),
                 )
               : h(
                   'div',
-                  { className: 'synap-row' },
+                  { className: 'sp-start sp-row' },
                   h('input', {
                     value: ref,
                     placeholder: t('ref'),
                     'aria-label': t('ref'),
+                    'aria-invalid': invalid,
                     onChange: (e) => {
                       reference(e.target.value)
                       mark(false)
@@ -637,15 +1535,20 @@ window.__ModuleLoader__.load({
                   h(
                     'button',
                     {
-                      disabled: busy || !ref,
+                      disabled: busy || !ref.trim(),
+                      className: 'synap-main',
                       onClick: () => {
-                        const x = /^([a-f0-9-]{36})@([1-9]\d*)$/i.exec(ref.trim())
-                        if (!x) {
+                        const x = /^([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})@([1-9]\d*)$/i.exec(
+                          ref.trim(),
+                        )
+                        if (!x || !Number.isSafeInteger(+x[2])) {
                           mark(true)
                           return
                         }
-                        if (window.confirm(t('confirmTrial')))
+                        if (window.confirm(t('confirmTrial'))) {
                           void load({ op: 'authorize', id: x[1], revision: +x[2] })
+                          reference('')
+                        }
                       },
                     },
                     t('start'),
@@ -654,25 +1557,107 @@ window.__ModuleLoader__.load({
                 ),
           )
         const row = (item, index) => {
-          const [title, ...lines] = item.text.split('\n')
-          return h(
-            lines.length ? 'details' : 'article',
-            { className: 'synap-item', key: item.code || title + index },
-            h(lines.length ? 'summary' : 'strong', null, title),
-            lines.length > 0 &&
-              h('div', { className: 'synap-method' }, ...lines.map((x, i) => h('p', { key: i }, x))),
-            item.code &&
+          const d = item.detail,
+            title = d?.title || item.text.split('\n')[0]
+          const info =
+            tab === 0
+              ? item.attempts
+                ? t('attempt') + ' ' + item.attempts
+                : t('queued')
+              : tab === 1
+                ? t('queued')
+                : item.state
+                  ? t('inbox_' + item.state)
+                  : d
+                    ? d.steps.length + ' ' + t('showSteps')
+                    : ''
+          const color =
+            tab === 0 && item.attempts
+              ? 'gold'
+              : item.state
+                ? ['rejected', 'banned', 'stale'].includes(item.state)
+                  ? 'red'
+                  : ['hold', 'pending'].includes(item.state)
+                    ? 'gold'
+                    : 'teal'
+                : tab < 2
+                  ? 'gray'
+                  : 'teal'
+          const header = h(
+            d ? 'summary' : 'div',
+            { className: 'sp-line' },
+            h(
+              'span',
+              { className: 'sp-avatar sp-' + ['teal', 'blue', 'gold', 'teal'][tab] },
+              ic(['inspect', 'sync', 'get', 'check'][tab], 18),
+            ),
+            h(
+              'span',
+              { className: 'sp-title' },
+              h('strong', null, title),
               h(
-                'small',
-                { className: 'synap-row' },
-                h('span', null, (tab === 0 ? t('session') + ' ' : '') + item.code),
-                item.created && h('time', null, new Date(item.created).toLocaleString()),
+                'span',
+                { className: 'sp-meta' },
+                item.code && h('code', null, (tab === 0 ? t('session') + ' ' : '') + item.code),
+                item.created && stamp(item.created),
                 tab === 0 &&
-                  h('span', null, item.attempts ? t('attempt') + ' ' + item.attempts : t('queued')),
-                item.state && h('span', null, t('inbox_' + item.state)),
+                  !!item.attempts &&
+                  !!item.retry &&
+                  h('span', null, t('nextRetry') + ' ', stamp(item.retry)),
               ),
+            ),
+            info && badge(color, info),
+            d && ic('chevron', 17),
+          )
+          return h(
+            d ? 'details' : 'article',
+            { key: item.code || index, className: 'sp-entry' },
+            header,
+            d && h(Knowledge, { detail: d }),
           )
         }
+        const activity = state?.activity || []
+        const issues = activity.filter((e) => e.kind === 'attention').length
+        const summary = stats
+          ? [
+              ['extractions', stats.counts.extractions],
+              ['recall', stats.counts.recalls],
+            ]
+              .map(([k, n]) => t(k) + ' ' + (n || 0))
+              .join('  ·  ')
+          : ''
+        const more = () =>
+          h(
+            'footer',
+            null,
+            h(
+              Fold,
+              {
+                id: 'facts',
+                icon: 'facts',
+                title: t('facts'),
+                tone: 'teal',
+                subtitle: t('factsIntro'),
+                status: badge('teal', stats.facts.toLocaleString(), 'lock'),
+              },
+              h(Facts, { snapshot: state }),
+            ),
+            h(
+              Fold,
+              {
+                id: 'inspect',
+                icon: 'inspect',
+                title: t('inspect'),
+                tone: 'blue',
+                subtitle: summary,
+                status: issues
+                  ? badge('red', t('attention') + ' ' + issues, 'warn')
+                  : badge('blue', activity.length.toLocaleString()),
+              },
+              h(Journal, { activity, counts: stats.counts, refresh, busy }),
+            ),
+            !state.private && trialForm(),
+          )
         return h(
           'main',
           { className: 'synap' },
@@ -699,15 +1684,24 @@ window.__ModuleLoader__.load({
                     {
                       type: 'button',
                       'aria-expanded': settings,
+                      'aria-controls': settings ? 'synap-settings' : undefined,
+                      className: 'sp-icon-btn',
                       disabled: busy,
                       onClick: () => {
                         if (!settings) changeAddress(service.url)
+                        sessionStorage.setItem('synap.settings', settings ? '0' : '1')
                         showSettings(!settings)
                       },
                     },
+                    ic('settings', 15),
                     t('settings'),
                   ),
-                h('button', { disabled: busy, onClick: () => load({ op: 'sync' }) }, t('sync')),
+                h(
+                  'button',
+                  { className: 'sp-icon-btn', disabled: busy, onClick: () => load({ op: 'sync' }) },
+                  ic('sync', 15),
+                  t('sync'),
+                ),
               ),
             ),
             service?.mismatch && h('p', { className: 'synap-warn' }, t('mismatch')),
@@ -804,17 +1798,22 @@ window.__ModuleLoader__.load({
                   load({ op: 'read', q: q.trim() })
                 },
               },
-              h('input', {
-                type: 'search',
-                value: q,
-                maxLength: 100,
-                'aria-label': t('enter'),
-                placeholder: t('enter'),
-                onChange: (e) => {
-                  edit(e.target.value)
-                  if (!e.target.value && last.current) void load({ op: 'read', q: '' })
-                },
-              }),
+              h(
+                'label',
+                { className: 'sp-search' },
+                ic('search'),
+                h('input', {
+                  type: 'search',
+                  value: q,
+                  maxLength: 100,
+                  'aria-label': t('listHint'),
+                  placeholder: t('listHint'),
+                  onChange: (e) => {
+                    edit(e.target.value)
+                    if (!e.target.value && last.current) void load({ op: 'read', q: '' })
+                  },
+                }),
+              ),
               h('button', { disabled: busy }, t('search')),
             ),
             h(
@@ -848,56 +1847,11 @@ window.__ModuleLoader__.load({
                   ? null
                   : rows.length
                     ? h('div', null, rows.map(row), rows.length === 40 && h('small', null, t('more')))
-                    : h(
-                        'div',
-                        { className: 'synap-empty' },
-                        h('strong', null, t(last.current ? 'empty' : 'clear' + i)),
-                        h('p', { className: 'synap-note' }, t('tip' + i)),
-                      ),
+                    : empty(last.current ? 'empty' : 'clear' + i, last.current ? 'noMatch' : 'tip' + i),
               )
             }),
-            stats &&
-              h(
-                'footer',
-                null,
-                state.problem && h('p', { className: 'synap-warn' }, t('problem')),
-                h(
-                  'details',
-                  null,
-                  h('summary', null, t('facts') + ' · ' + stats.facts),
-                  h('small', null, t('localTip')),
-                  state.local.length
-                    ? state.local.map((r, i) =>
-                        h(
-                          'article',
-                          { className: 'synap-item', key: i },
-                          r.value,
-                          h('br'),
-                          h('time', null, new Date(r.observed).toLocaleString() + ' · ' + t('old')),
-                        ),
-                      )
-                    : h('p', null, t('localEmpty')),
-                ),
-                h(
-                  'details',
-                  null,
-                  h('summary', null, t('inspect')),
-                  h(
-                    'div',
-                    { className: 'synap-row' },
-                    h('span', null, t('extractions') + ' ' + (stats.counts.extractions || 0)),
-                    h(
-                      'span',
-                      null,
-                      t('hits') + ' ' + (stats.counts.hits || 0) + ' / ' + (stats.counts.searches || 0),
-                    ),
-                    h('span', null, t('recall') + ' ' + (stats.counts.recalls || 0)),
-                    h('button', { disabled: busy, onClick: refresh }, t('refresh')),
-                  ),
-                  h('small', null, t('tip')),
-                ),
-                !state.private && trialForm(),
-              ),
+            state?.problem && h('p', { role: 'alert', className: 'synap-warn' }, t('problem')),
+            stats && more(),
           ),
         )
       }

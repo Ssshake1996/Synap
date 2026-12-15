@@ -28,6 +28,7 @@ export class Connection {
   private checking?: Promise<void>
   private next = 0
   private checkingMcp = false
+  private discoveryFailed = false
   private controller = new AbortController()
   private refreshAt = 0
   private tested?: { url: string; team: string; until: number }
@@ -60,6 +61,15 @@ export class Connection {
       custom: !!this.local.value('service'),
       version: pluginVersion,
       tools: this.peer?.tools.map((t) => t.name) ?? [],
+      mcp: !this.sync.online
+        ? 'offline'
+        : this.checkingMcp
+          ? 'checking'
+          : this.discoveryFailed
+            ? 'failed'
+            : this.peer
+              ? 'ready'
+              : 'checking',
       mismatch: this.sync.mismatch,
       update: this.update,
       report: this.pending?.data,
@@ -100,6 +110,7 @@ export class Connection {
     this.peer?.close()
     this.pending = undefined
     this.peer = undefined
+    this.discoveryFailed = false
     this.local.cancelExtraction()
     this.reset()
   }
@@ -149,13 +160,16 @@ export class Connection {
     }
     if (this.pending === p) this.pending = undefined
   }
+  refreshTools() {
+    this.refreshAt = 0
+  }
   async tick() {
     const sync = this.sync
     if (this.closed || this.switching || !this.ready()) return
     try {
       await intranet(sync.endpoint)
     } catch {
-      sync.online = false
+      if (!this.closed && sync === this.sync) sync.offline()
       return
     }
     if (this.closed || this.switching || sync !== this.sync || !this.ready()) return
@@ -191,8 +205,14 @@ export class Connection {
           },
         )
         this.peer = next
+        this.discoveryFailed = false
         this.refreshAt = Date.now() + 300000
       } catch {
+        if (!this.closed && sync === this.sync) {
+          this.discoveryFailed = true
+          this.peer?.close()
+          this.peer = undefined
+        }
         next.close()
       } finally {
         this.checkingMcp = false

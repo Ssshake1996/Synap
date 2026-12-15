@@ -1,3 +1,4 @@
+import { record, recent, groupFact } from './dashboard.js'
 import { diagnosis } from './diagnosis.js'
 import { recoveries, realTopic } from './recovery.js'
 import { trialState, capture, sample } from './trial.js'
@@ -7,6 +8,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import {
   classify,
+  describe,
   problems,
   fp,
   methodSchema,
@@ -68,6 +70,7 @@ export class Personal {
   constructor(file: string) {
     if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
     this.db = new DatabaseSync(file)
+    this.db.function('synap_group', { deterministic: true }, (v) => groupFact(String(v)))
     // Rollback journal also works in hosts bundling older SQLite without the WAL reset fix.
     this.db.exec(`PRAGMA synchronous=FULL;PRAGMA busy_timeout=3000;PRAGMA foreign_keys=ON;
  CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT NOT NULL);
@@ -93,6 +96,12 @@ export class Personal {
  CREATE INDEX IF NOT EXISTS queued_by_target ON outbox(target);
  CREATE INDEX IF NOT EXISTS queued_by_base ON outbox(json_extract(body,'$.base.id'));
  CREATE TABLE IF NOT EXISTS counts(k TEXT PRIMARY KEY,n INTEGER);
+ CREATE TABLE IF NOT EXISTS activity(n INTEGER PRIMARY KEY AUTOINCREMENT,library TEXT NOT NULL,s TEXT REFERENCES sessions(s) ON DELETE CASCADE,topic TEXT,reason TEXT NOT NULL,at INTEGER NOT NULL);
+ CREATE INDEX IF NOT EXISTS activity_recent ON activity(library,n);
+ CREATE INDEX IF NOT EXISTS activity_session ON activity(s);
+ CREATE TRIGGER IF NOT EXISTS cap_activity AFTER INSERT ON activity BEGIN
+   DELETE FROM activity WHERE library=new.library AND n<=(SELECT n FROM activity WHERE library=new.library ORDER BY n DESC LIMIT 1 OFFSET 200);
+ END;
  INSERT OR IGNORE INTO kv VALUES('library',coalesce((SELECT v FROM kv WHERE k='epoch'),''));
  CREATE TABLE IF NOT EXISTS ownership(s TEXT PRIMARY KEY REFERENCES sessions(s) ON DELETE CASCADE,library TEXT NOT NULL);
  INSERT OR IGNORE INTO ownership SELECT s,(SELECT v FROM kv WHERE k='library') FROM sessions;
@@ -159,6 +168,7 @@ export class Personal {
       if (!before) {
         this.run("UPDATE ownership SET library=? WHERE library=''", team)
         this.run("UPDATE destination SET library=? WHERE library=''", team)
+        this.run("UPDATE activity SET library=? WHERE library=''", team)
       } else {
         this.run('INSERT OR IGNORE INTO library_bans SELECT ?, hash FROM banned', before)
         this.run('DELETE FROM banned')
@@ -243,6 +253,7 @@ export class Personal {
       s,
     )
     for (const row of affected) {
+      this.run('DELETE FROM activity WHERE s=?', row.s)
       this.run('DELETE FROM anchors WHERE s=?', row.s)
       this.run("DELETE FROM evidence WHERE s=? AND topic IN ('@tools','toolStatus')", row.s)
       this.run('DELETE FROM tool_patterns WHERE s=?', row.s)
@@ -593,7 +604,10 @@ export class Personal {
         )
         if (!selected) {
           // Keep incomplete evidence available to a future turn even when no model call is warranted.
-          this.run('UPDATE issues SET done=? WHERE s=? AND topic=?', upto, s, topic)
+          this.tx(() => {
+            this.run('UPDATE issues SET done=? WHERE s=? AND topic=?', upto, s, topic)
+            record(this, 'insufficient', s, topic)
+          })
           continue
         }
         if (maxCalls-- <= 0) break
@@ -625,10 +639,12 @@ export class Personal {
           this.tx(() => {
             this.run('UPDATE issues SET done=?,attempts=0 WHERE s=? AND topic=?', upto, s, topic)
             this.count('extractions')
-            if (result.op === 'none' || result.op === 'support') return
+            if (result.op === 'none' || result.op === 'support')
+              return record(this, result.op === 'none' ? 'noMethod' : 'supported', s, topic)
             const priorHash = j.hash || anchor?.hash
             const base = priorHash ? this.base(priorHash) : null
             if (result.op === 'withdraw') {
+              record(this, 'withdrawn', s, topic)
               this.run('UPDATE issues SET blocked=1,hash=? WHERE s=? AND topic=?', priorHash, s, topic)
               this.run("DELETE FROM outbox WHERE s=? AND topic=? AND state='queued'", s, topic)
               if (base) this.queue(s, topic, upto, 'report', priorHash, { ...base, reason: 'evidence_lost' })
@@ -652,7 +668,8 @@ export class Personal {
               ) {
                 this.queue(s, topic, upto, 'proposal', h, { method: m })
                 this.count('reverified')
-              }
+                record(this, 'rechecked', s, topic)
+              } else record(this, 'unchanged', s, topic)
               return
             }
             const blocked = !!this.get('SELECT 1 FROM banned WHERE hash=?', h)
@@ -669,12 +686,25 @@ export class Personal {
               s,
               topic,
             )
-            if (!blocked && !this.base(h))
+            const known = this.base(h)
+            record(
+              this,
+              blocked ? 'banned' : known ? 'exists' : result.op === 'revise' ? 'revised' : 'created',
+              s,
+              topic,
+            )
+            if (!blocked && !known)
               this.queue(s, topic, upto, 'proposal', h, { method: m, ...(base ? { base } : {}) })
           })
         } catch {
           if (!controller.signal.aborted && this.extractionState().id === epoch.id) {
+            if (
+              this.get('SELECT upto FROM issues WHERE s=? AND topic=?', s, topic)?.upto !== upto ||
+              this.privateMode(s)
+            )
+              continue
             if (answered && j.attempts >= 1) {
+              record(this, 'invalid', s, topic)
               this.run(
                 'UPDATE issues SET done=upto,attempts=0,retry=0 WHERE s=? AND topic=? AND upto=?',
                 s,
@@ -692,6 +722,7 @@ export class Personal {
               upto,
             )
             this.count('deferred')
+            record(this, answered ? 'retryEvidence' : 'retryModel', s, topic)
           }
         } finally {
           this.cancel.delete(s)
@@ -756,8 +787,8 @@ export class Personal {
       this.library,
     ).map((r) => ({ id: r.id, revision: r.revision, method: JSON.parse(r.card) }))
   }
-  panel(text = '', limit = 40) {
-    const base = this.browse(text, limit, true)
+  panel(text = '', limit = 40, includeFacts = true) {
+    const base = this.browse(text, limit, true, includeFacts)
     const query = text.trim().slice(0, 100)
     const grouped = `FROM issues i JOIN sessions s ON s.s=i.s JOIN ownership w ON w.s=s.s WHERE w.library=(SELECT v FROM kv WHERE k='library') AND i.done<i.upto AND s.private=0`
     const here = `o.request IN (SELECT request FROM destination WHERE library=(SELECT v FROM kv WHERE k='library'))`
@@ -784,30 +815,60 @@ export class Personal {
           queued +
           ' GROUP BY o.hash ORDER BY created LIMIT ' +
           (query ? 2048 : limit),
-      ).map((r) => ({
-        text: render(methodSchema.parse(JSON.parse(r.body).method)),
-        code: r.hash.slice(0, 8),
-        created: r.created,
-      })),
+      ).map((r) => {
+        const method = methodSchema.parse(JSON.parse(r.body).method)
+        return {
+          text: render(method),
+          detail: describe(method),
+          code: r.hash.slice(0, 8),
+          created: r.created,
+        }
+      }),
     )
-    const sent = search(
+    const receipts = search(
       this.rows(
-        'SELECT o.topic,o.hash,o.state,max(o.created) created ' +
+        'SELECT o.topic,o.s,o.hash,o.state,max(o.created) created ' +
           posted +
-          ' GROUP BY o.hash ORDER BY created DESC LIMIT 2048',
-      ).map((r) => ({
-        text: topic(r.topic),
-        code: r.hash.slice(0, 8),
-        state: r.state,
-        created: r.created,
-      })),
+          ' GROUP BY o.hash ORDER BY created DESC LIMIT ' +
+          (query ? 2048 : limit),
+      ).map((r) => ({ ...r, text: topic(r.topic) })),
     )
+    // Resolve only this page of receipts, from their original, still eligible session.
+    const details = new Map(
+      (receipts.length
+        ? this.rows(
+            `SELECT i.hash,i.card FROM json_each(?) page
+        JOIN issues i ON i.hash=json_extract(page.value,'$.hash') AND i.s=json_extract(page.value,'$.s')
+        JOIN sessions s ON s.s=i.s WHERE s.private=0 AND i.blocked=0 AND i.card IS NOT NULL
+        AND NOT EXISTS(SELECT 1 FROM banned WHERE hash=i.hash)`,
+            JSON.stringify(
+              receipts
+                .filter((r) => !['banned', 'stale', 'rejected'].includes(r.state))
+                .map(({ s, hash }) => ({ s, hash })),
+            ),
+          )
+        : []
+      ).map((r) => [r.hash, describe(methodSchema.parse(JSON.parse(r.card)))] as const),
+    )
+    const sent = receipts.map(({ text, hash, state, created }) => ({
+      text,
+      code: hash.slice(0, 8),
+      state,
+      created,
+      detail: details.get(hash),
+    }))
     const { team: omitted, stats, ...own } = base
     const { team: cached, states, jobs, queued: allJobs, ...counters } = stats
     const count = (key: string, from: string) => this.get('SELECT count(distinct ' + key + ') n ' + from).n
     return {
       ...own,
       autoExtract: this.autoExtract,
+      activity: recent(this),
+      lastTrial:
+        this.get(
+          "SELECT o.created,o.state FROM outbox o JOIN sessions s ON o.s=s.s JOIN destination d ON d.request=o.request WHERE o.kind='trial' AND d.library=? AND s.private=0 ORDER BY o.created DESC LIMIT 1",
+          this.library,
+        ) ?? null,
       pending,
       sending,
       sent,
@@ -819,16 +880,18 @@ export class Personal {
       },
     }
   }
-  browse(text = '', limit = 40, personalOnly = false) {
+  browse(text = '', limit = 40, personalOnly = false, includeFacts = true) {
     const t = text.trim().slice(0, 100)
     const terms = tokens(t)
-    const local = terms
-      ? this.rows(
-          'SELECT value,observed FROM facts WHERE rowid IN(SELECT rowid FROM fact_fts WHERE words MATCH ?) ORDER BY observed DESC LIMIT ?',
-          terms,
-          limit,
-        )
-      : this.rows('SELECT value,observed FROM facts ORDER BY observed DESC LIMIT ?', limit)
+    const local = !includeFacts
+      ? []
+      : terms
+        ? this.rows(
+            'SELECT value,observed FROM facts WHERE rowid IN(SELECT rowid FROM fact_fts WHERE words MATCH ?) ORDER BY observed DESC LIMIT ?',
+            terms,
+            limit,
+          )
+        : this.rows('SELECT value,observed FROM facts ORDER BY observed DESC LIMIT ?', limit)
     const list = (table: 'team' | 'issues') =>
       this.rows(
         'SELECT * FROM ' +
@@ -837,11 +900,18 @@ export class Personal {
           (table === 'issues'
             ? 'AND blocked=0 GROUP BY hash ORDER BY max(rowid) DESC'
             : "AND hash NOT IN(SELECT hash FROM issues JOIN ownership USING(s) WHERE library=(SELECT v FROM kv WHERE k='library') AND blocked=1 AND hash IS NOT NULL) ORDER BY seen DESC") +
-          ' LIMIT 2048',
+          ' LIMIT ?',
+        t ? 2048 : limit,
       )
         .map((r) => {
           const method = JSON.parse(r.card)
-          return { id: r.id, revision: r.revision, text: render(method), topic: method.problem }
+          return {
+            id: r.id,
+            revision: r.revision,
+            text: render(method),
+            topic: method.problem,
+            ...(personalOnly ? { detail: describe(method), code: r.hash.slice(0, 8) } : {}),
+          }
         })
         .filter((r) => !t || r.text.includes(t) || classify(t).includes(r.topic))
         .slice(0, limit)

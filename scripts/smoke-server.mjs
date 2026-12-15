@@ -1,12 +1,20 @@
 import { fork, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
+import { randomInt } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import { createServer } from 'node:net'
 import assert from 'node:assert/strict'
 const listen = async (s) => {
-  s.listen(0, '127.0.0.1')
-  await once(s, 'listening')
-  return s.address().port
+  // Some Windows hosts assign low ephemeral ports that Fetch rejects as "bad port".
+  for (let attempt = 0; ; attempt++) {
+    try {
+      s.listen(randomInt(49152, 65536), '127.0.0.1')
+      await once(s, 'listening')
+      return s.address().port
+    } catch (e) {
+      if (attempt >= 9 || !['EADDRINUSE', 'EACCES'].includes(e.code)) throw e
+    }
+  }
 }
 const tmp = createServer()
 const port = await listen(tmp)

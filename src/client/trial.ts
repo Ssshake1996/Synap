@@ -26,8 +26,10 @@ export function trialState(l: Personal) {
     ? {
         id: t.id,
         revision: t.revision,
-        marker: '#synap-' + t.ticket + '-' + 'ABAB'[t.records.length],
+        marker: t.verdict ? '' : '#synap-' + t.ticket + '-' + 'ABAB'[t.records.length],
         count: t.records.length,
+        until: t.until,
+        results: t.records.map((row) => row.ok),
         verdict: t.verdict,
       }
     : null
