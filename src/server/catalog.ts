@@ -1,3 +1,5 @@
+import { Concepts } from './concepts.js'
+import { terms, type Facet } from '../shared/learning.js'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, existsSync, openSync, closeSync, writeFileSync, fsyncSync } from 'node:fs'
 import { join } from 'node:path'
@@ -50,6 +52,7 @@ export function edges(id: string, m: Method) {
   const root = 'method:' + id
   return [
     ...(m.recovery?.ineffective ? [[root, 'failed_attempt', 'action:' + m.recovery.ineffective]] : []),
+    ...terms(m.pattern ?? {}).map((t) => [root, 'facet', t]),
     [root, 'solves', 'problem:' + m.problem],
     [root, 'verified_by', 'verify:' + m.verify],
     [root, 'stop', 'stop:' + m.stop],
@@ -136,6 +139,9 @@ async function erase(q: Sql, b: Ban, actor: string) {
 }
 
 export class Catalog {
+  get concepts() {
+    return new Concepts(this.store)
+  }
   readonly relations: Relations
   readonly semantics: Semantics
   readonly planner: Planner
@@ -200,7 +206,15 @@ export class Catalog {
       'SELECT team_id AS "teamId",epoch,cursor,generation::float8 AS generation FROM synap_meta',
     )
     const cursor = Number(row.cursor)
-    return { ...row, cursor, dictVersion, protocol: 1, timedBans: true, directPublication: true }
+    return {
+      ...row,
+      catalogCursor: await this.concepts.cursor(),
+      cursor,
+      dictVersion,
+      protocol: 2,
+      timedBans: true,
+      directPublication: true,
+    }
   }
   async feed(epoch?: string, after?: number, limit = 128, cold = after === undefined, timed = false) {
     const { epoch: now, cursor } = await this.bootstrap()
@@ -377,8 +391,9 @@ export class Catalog {
         : [],
     }
   }
-  async search(topic: Problem, limit = 5, actions: string[] = []) {
-    const g = requestGoal.parse({ problem: topic, actions })
+  async search(topic: Problem, limit = 5, actions: string[] = [], facets?: Facet) {
+    if (topic === 'open' && !actions.length && !terms(facets ?? {}).length) return []
+    const g = requestGoal.parse({ problem: topic, actions, facets })
     const rows = await this.planner.ranked(g, limit)
     return rows.map((r) => ({ id: r.id, revision: r.rev, method: methodSchema.parse(r.card) }))
   }
@@ -392,7 +407,7 @@ export class Catalog {
   }
   async related(id: string) {
     const [ref] = await this.store.read(
-      "SELECT rev,topic,features::text AS vec FROM methods WHERE id=$1 AND state='active'",
+      "SELECT rev,topic,features::text AS vec,card->'pattern' AS pattern FROM methods WHERE id=$1 AND state='active'",
       [id],
     )
     if (!ref) return { graph: [], alternatives: [] }
@@ -402,8 +417,8 @@ export class Catalog {
     )
     const alternatives = await this.store.read(
       `SELECT id,rev AS revision,card AS method FROM methods
-  WHERE topic=$1 AND state='active' AND id<>$2 ORDER BY features <=> $3::vector LIMIT 6`,
-      [ref.topic, id, ref.vec],
+  WHERE topic=$1 AND state='active' AND id<>$2 AND ($4::text IS NULL OR card->'pattern'->>'scope'=$4 AND card->'pattern'->>'measure'=$5) ORDER BY features <=> $3::vector LIMIT 6`,
+      [ref.topic, id, ref.vec, ref.pattern?.scope ?? null, ref.pattern?.measure ?? null],
     )
     const links = await this.store.read(
       'SELECT l.id,l.rev,l.kind,l.port,l.scope,l.dst,l.dst_rev' +

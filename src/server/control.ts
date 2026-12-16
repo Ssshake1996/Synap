@@ -14,12 +14,14 @@ import { agentStatus } from './agent.js'
 import { setTimeout as wait } from 'node:timers/promises'
 import { z } from 'zod'
 import { relation } from '../shared/plan.js'
+import { conceptDecision } from './concepts.js'
 import { decision } from './relations.js'
 import { Catalog } from './catalog.js'
 const command = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('stats') }),
   z.strictObject({ op: z.literal('inspect'), id: z.uuid() }),
   z.strictObject({ op: z.literal('suggest'), value: relation }),
+  z.strictObject({ op: z.literal('family'), value: conceptDecision }),
   z.strictObject({ op: z.literal('decision'), value: decision }),
   z.strictObject({
     op: z.literal('restore'),
@@ -43,6 +45,7 @@ export async function execute(db: Catalog, input: unknown) {
   const a = command.parse(input)
   if (a.op === 'inspect') return db.get(a.id)
   if (a.op === 'suggest') return db.relations.suggest(a.value)
+  if (a.op === 'family') return db.concepts.decide(a.value)
   if (a.op === 'decision') return db.relations.decide(a.value)
   if (a.op === 'list') return db.queue()
   if (a.op === 'stats') return db.stats()

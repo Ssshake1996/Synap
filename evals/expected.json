@@ -1,4 +1,7 @@
 {
+  "open-snapshot":["open","arrival","lower"],
+  "open-date":["open","boundary","higher"],
+  "open-count":["open","repetitions","higher"],
   "zh-cache-control": ["cache", "applyValue", "invalidateEntry"],
   "zh-reload": ["config", null, "reloadConfig"],
   "stale-cache": ["cache", "applyValue", "invalidateEntry"],

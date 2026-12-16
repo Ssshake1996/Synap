@@ -1,10 +1,13 @@
 import { sha, type Problem, type RepairAction } from '../shared/method.js'
-import { actionsFor, messageText, type Observation } from './observe.js'
+import { probe, reading, operation as parseOperation, type Reading } from './comparison.js'
+import { symbols, type SymbolId } from '../shared/learning.js'
+import { messageText, type Observation } from './observe.js'
 import { layer } from './results.js'
 
 // Local identifiers never cross the model boundary. The index starts over in each window.
 type Operation = 'reference' | 'query' | 'mutation' | 'readback' | 'command' | 'test' | 'unknown'
 export type Trace = {
+  symbol?: SymbolId
   operation: Operation
   host: 'ok' | 'error' | 'unknown'
   process: 'absent' | 'zero' | 'nonzero' | 'conflict' | 'unknown'
@@ -15,6 +18,8 @@ export type Trace = {
   subject?: number
 }
 export type Binding = {
+  reading?: Reading
+  probe?: ReturnType<typeof probe>
   family: string
   subject?: string
   object?: string
@@ -30,6 +35,7 @@ export type Binding = {
   fields?: string[]
 }
 export type Call = {
+  symbol?: SymbolId
   seq: number
   action: string[]
   operation?: Operation
@@ -189,7 +195,15 @@ function category(name: string, args: Record<string, any>, cmd: string): Operati
   return 'unknown'
 }
 export function startCall(seq: number, d: any): Call {
-  const name = typeof d.name === 'string' ? d.name.trim().toLowerCase().replace(/[.-]/g, '_') : ''
+  const rawName = typeof d.name === 'string' ? d.name.trim().toLowerCase().replace(/[.-]/g, '_') : ''
+  const adapters = new Map([
+    ['读取缓存', 'read_cache'],
+    ['清除缓存', 'invalidate_cache'],
+    ['写入缓存', 'write_cache'],
+    ['读取配置', 'read_config'],
+    ['重载配置', 'reload_config'],
+  ])
+  const name = adapters.get(rawName) ?? rawName
   const contract = contractPattern.exec(name)
   const rawArgs = object(d.arguments)
   const mapped = fields(rawArgs, !!contract)
@@ -200,10 +214,23 @@ export function startCall(seq: number, d: any): Call {
       : typeof args.cmd === 'string'
         ? args.cmd.trim()
         : ''
-  const operation = category(name, args, cmd)
+  const symbol = parseOperation(name, args)
+  const native = category(name, args, cmd)
+  const formal =
+    rawArgs?.protocol === 'synap.paired/1' && ['unknown', 'readback', 'query'].includes(native) && !symbol
+      ? probe(rawArgs)
+      : undefined
+  const operation: Operation = formal
+    ? 'readback'
+    : symbol
+      ? ['check', 'read'].includes(symbols[symbol][2])
+        ? 'query'
+        : 'mutation'
+      : native
   const sub = [args.action, args.operation, args.subcommand, args.method].map((v) => (scalar(v) ? v : null))
   const family = digest([d.name, operation, sub])
   const binding: Binding = { family, started: seq }
+  if (formal) binding.probe = formal
   // Bind changes to the same local namespace and object as the independent verifier.
   const ref = identity(args)
   if (ref && contract && !sub.some(Boolean)) {
@@ -238,9 +265,12 @@ export function startCall(seq: number, d: any): Call {
   const call: Call = {
     seq,
     operation,
+    symbol,
     binding,
     action: [],
-    ...(!name || mapped.invalid ? { invalid: true } : {}),
+    ...(!name || mapped.invalid || (rawArgs?.protocol === 'synap.paired/1' && !formal)
+      ? { invalid: true }
+      : {}),
   }
   if (binding.repair === 'applyValue') binding.value = digest(args.value)
   if (binding.object) call.object = ref
@@ -254,7 +284,7 @@ export function startCall(seq: number, d: any): Call {
     // A selector is opaque, including any incidental Chinese action names it contains.
     call.action = labelled
       ? [/单/.test(labelled[1]) ? 'single' : /等/.test(labelled[1]) ? 'wait' : 'group']
-      : actionsFor(body.slice(0, 8192))
+      : []
     if (operation === 'test' && !call.action.includes('assert')) call.action.push('assert')
     const selector =
       simpleTest && !object(d.arguments) ? body.slice(labelled?.[0].length ?? 0).trim() : undefined
@@ -325,6 +355,7 @@ export function decodeResult(call: Call, d: any, source: number) {
   const positive = /通过|成功|\b(?:success|passed)\b/i.test(raw)
   const trace: Trace = {
     operation: op,
+    ...(call.symbol ? { symbol: call.symbol } : {}),
     host: flag === true ? 'error' : flag === false ? 'ok' : 'unknown',
     process: invalid
       ? 'unknown'
@@ -466,6 +497,14 @@ export function decodeResult(call: Call, d: any, source: number) {
     o.topic = [binding.domain]
     o.action = [binding.repair]
     o.result = ['applied']
+  }
+  if (binding?.probe && flag === false && !error && ['absent', 'zero'].includes(trace.process)) {
+    const matched = reading(binding.probe, body, details)
+    if (matched) {
+      binding.subject = binding.probe.subject
+      binding.reading = matched.reading
+      binding.sample = matched.sample
+    }
   }
   return { o, text, exit, error }
 }

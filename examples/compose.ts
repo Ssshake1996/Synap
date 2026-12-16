@@ -11,7 +11,7 @@ import { httpServer } from '../src/server/http.js'
 import { Sync } from '../src/client/sync.js'
 import { Personal } from '../src/client/local.js'
 import { authorize, consent, trialState } from '../src/client/trial.js'
-import { intents } from '../src/client/intent.js'
+import { intents, type Frame } from '../src/client/frame.js'
 import { methodSchema, fp, type Method } from '../src/shared/method.js'
 import { planSchema, type Goal } from '../src/shared/plan.js'
 import { fixtures, replay, content } from './replay.js'
@@ -97,7 +97,12 @@ export async function compose(recovered?: Method) {
     const a = await add(db, methodSchema.parse(cases.order)),
       b = await add(db, methodSchema.parse(cases.timing)),
       c = await add(db, candidate)
-    const root = intents(cases.first)[0]
+    const initial: Frame = {
+      goals: [
+        { problem: 'order', kind: 'observed', when: 'waitFails', actions: ['single', 'group', 'wait'] },
+      ],
+    }
+    const root = intents(initial)[0]
     assert.equal(root.when, 'waitFails')
     const baseline = await plan(root)
     assert.equal(
@@ -130,10 +135,13 @@ export async function compose(recovered?: Method) {
     assert.equal(next.paths[0].reason, 'conditional')
     assert.equal(next.paths[0].steps[2].conditional, true)
     assert.equal(next.adviceOnly, true)
-    const before = await sync.recall('consumer', cases.first)
+    const before = await sync.recall('consumer', initial)
     assert.match(before, /分段计时/)
     assert(!before.includes(c.id))
-    const after = await sync.recall('consumer', cases.next)
+    const after = await sync.recall('consumer', {
+      goals: [],
+      continuation: { kind: 'observed', when: 'timeout' },
+    })
     assert.match(after, /若缓存随时龄变化/)
     assert.match(after, /原判据复验两次/)
     assert(Buffer.byteLength(after) <= 600)

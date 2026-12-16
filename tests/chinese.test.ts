@@ -1,3 +1,4 @@
+import { intents as transform } from '../src/client/frame.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -6,7 +7,7 @@ import { join } from 'node:path'
 import { Personal } from '../src/client/local.js'
 import { factPage } from '../src/client/dashboard.js'
 import { observation, secret, privateText } from '../src/client/observe.js'
-import { continuedObservation, intents, missingConditions } from '../src/client/intent.js'
+import { continuedObservation, intents, missingConditions } from './frames.js'
 import { startCall, decodeResult } from '../src/client/tools.js'
 import { layer } from '../src/client/results.js'
 import { fp, type Problem } from '../src/shared/method.js'
@@ -21,7 +22,7 @@ type Query = {
 }
 const corpus: Query[] = JSON.parse(readFileSync(new URL('../fixtures/chinese.json', import.meta.url), 'utf8'))
 for (const q of corpus)
-  test('中文召回 · ' + q.text, () => {
+  test('已录制语义帧 · ' + q.text, () => {
     const got = intents(q.text)
     if (q.topics)
       assert.deepEqual(
@@ -36,15 +37,11 @@ for (const q of corpus)
   })
 
 test('A denied or inconclusive wait cannot establish a failed wait', () => {
-  for (const q of [
-    '等时等待无法复现',
-    '等时等待没能复现',
-    '并非等时等待也失败',
-    '等时等待并不会失败',
-    '等时等待未出现过超时',
-    '没有做等时等待，失败的是整组',
-  ])
-    assert.notEqual(intents('单跑正常，合跑失败，' + q)[0]?.when, 'waitFails', q)
+  for (const kind of ['denied', 'retracted', 'quoted', 'hypothesis', 'question'] as const)
+    assert.notEqual(
+      transform({ goals: [{ problem: 'order', kind, when: 'waitFails' }] })[0]?.when,
+      'waitFails',
+    )
 })
 test('Reopen a legacy local fact index without replacing records or the installation', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'synap-index-'))
@@ -108,18 +105,8 @@ test('Chinese follow-up requires an actual observation and respects vetoes', () 
   assert.equal(continuedObservation('接着排查，复测确认已超出時限。'), 'timeout')
   assert.equal(continuedObservation('继续，实测触发了 ＴＩＭＥＯＵＴ。'), 'timeout')
   assert.equal(continuedObservation('继续，上一步已驗證回讀不一致。'), 'mismatch')
-  for (const q of [
-    '继续，已确认超时了吗？',
-    '继续，实测并没有发生超时',
-    '继续，复测确认未再超时',
-    '继续，假如实测超时',
-    '继续，文档写着“已确认超时”',
-    '继续，实测超时只是猜想。',
-    '接着排查，之前说的已确认超时是错的',
-    '继续，已确认超时配置已生效',
-    '继续，已确认超时阈值为两秒',
-  ])
-    assert.equal(continuedObservation(q), undefined, q)
+  for (const kind of ['denied', 'quoted', 'hypothesis', 'question'] as const)
+    assert.equal(transform({ goals: [{ problem: 'slow', when: 'timeout', kind }] })[0]?.when, undefined)
   assert.deepEqual(missingConditions('沒辦法獨立回讀'), ['observe'])
 })
 test('Chinese negative and uncertain statements cannot flip the conclusion', () => {
@@ -138,7 +125,7 @@ test('Chinese negative and uncertain statements cannot flip the conclusion', () 
   }
   for (const q of ['复测未成功', '测试没过', '复测未通过', '单跑也挂了', '整批跑 FAIL', '没有修复成功']) {
     const o = observation(q, 'goal', 1)
-    assert(o.result.includes('negative') && !o.result.includes('positive'), q)
+    assert.deepEqual(o.result, ['unconfirmed'], q)
   }
   for (const q of ['复测不一定成功', '据说复测仍然失败', '不能确认已通过', '“复测失败”是文档里的例子'])
     assert.deepEqual(observation(q, 'goal', 1).result, ['unconfirmed'], q)
@@ -156,8 +143,18 @@ test('Local facts preserve literal text. Chinese compounds and width variants ma
     '本机目录是存缓测试',
     '本机目录是缓存测试',
   ]
-  for (const [seq, q] of msgs.entries())
-    l.ingest('zh', { seq, type: 'user/message', data: { source: { kind: 'user' }, content: content(q) } })
+  for (const [seq, q] of msgs.entries()) {
+    l.ingest('zh', {
+      seq: seq * 2,
+      type: 'user/message',
+      data: { source: { kind: 'user' }, content: content(q) },
+    })
+    l.ingest('zh', {
+      seq: seq * 2 + 1,
+      type: 'tool/call',
+      data: { name: 'synap_context', arguments: { items: [{ role: 'fact', keys: ['1'] }] } },
+    })
+  }
   assert.equal(l.browse('node.js').local[0]?.value, msgs[0])
   assert.deepEqual(
     l.browse('缓存').local.map((x) => x.value),

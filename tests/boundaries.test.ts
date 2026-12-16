@@ -24,16 +24,16 @@ test('Fail closed on false successes, unsupported steps, self-citation and mixed
   ]) {
     assert(!obs(text).result.includes('positive'), text)
   }
-  assert.deepEqual(obs('10 passed, 0 failed').result, ['positive'])
-  assert.deepEqual(obs('# pass 30\n# fail 0').result, ['positive'])
+  assert.deepEqual(obs('10 passed, 0 failed').result, ['unknown'])
+  assert.deepEqual(obs('# pass 30\n# fail 0').result, ['unknown'])
   assert(!eligible([obs('test passed'), obs('test passed')], 0, null))
   const input: Input = {
     topic: 'order',
     previous: null,
     newFrom: 1,
     evidence: [
-      { ...obs('pass'), action: ['single'] },
-      { ...obs('failed'), action: ['group'] },
+      { ...obs('pass'), result: ['positive'], action: ['single'] },
+      { ...obs('failed'), result: ['negative'], action: ['group'] },
       observation('等时等待', 'summary', 2),
     ],
   }
@@ -117,9 +117,13 @@ test('Live event gap uses the missing range, preserves private switch and keeps 
             {
               seq: 8,
               type: 'user/message',
-              data: { source: { kind: 'user' }, content: [{ type: 'text', text: '#仅本地 本机版本为 2.5' }] },
+              data: { source: { kind: 'user' }, content: [{ type: 'text', text: '本机版本为 2.5' }] },
             },
-            { seq: 9, type: 'turn/end', data: { reason: { kind: 'completed' } } },
+            {
+              seq: 9,
+              type: 'tool/call',
+              data: { name: 'synap_context', arguments: { items: [{ role: 'fact', keys: ['1'] }] } },
+            },
           ],
         }
       },

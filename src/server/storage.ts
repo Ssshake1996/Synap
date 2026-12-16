@@ -27,6 +27,10 @@ ALTER TABLE methods ADD COLUMN IF NOT EXISTS explore_at timestamptz NOT NULL DEF
 CREATE INDEX IF NOT EXISTS explore_due ON methods(explore_at,id) WHERE state='active';
 CREATE INDEX IF NOT EXISTS synap_terms ON methods USING gin(terms) WHERE state='active';
 CREATE INDEX IF NOT EXISTS synap_branches ON methods USING gin((card->'branches') jsonb_path_ops) WHERE state='active';
+CREATE TABLE IF NOT EXISTS observations(method uuid,rev int,installation uuid,verdict text NOT NULL,origin text NOT NULL,PRIMARY KEY(method,rev,installation));
+CREATE TABLE IF NOT EXISTS concepts(id text PRIMARY KEY,rev int NOT NULL,definition jsonb NOT NULL,state text NOT NULL,n bigserial UNIQUE);
+CREATE TABLE IF NOT EXISTS memberships(method uuid,rev int,concept text REFERENCES concepts(id),PRIMARY KEY(method,rev,concept));
+CREATE INDEX IF NOT EXISTS members_by_concept ON memberships(concept);
 CREATE TABLE IF NOT EXISTS semantic(id uuid PRIMARY KEY,rev int NOT NULL,space text NOT NULL,embedding vector NOT NULL);
 CREATE INDEX IF NOT EXISTS semantic_space ON semantic(space);
 CREATE TABLE IF NOT EXISTS method_links(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),rev int NOT NULL DEFAULT 1,

@@ -1,4 +1,13 @@
-# Synap 1.1.0-rc.6 部署与运维
+# Synap 1.2.0-rc.1 部署与运维
+
+## 已有环境切换至 1.2
+
+1. 约定维护窗口，暂停旧版向团队库写入。保存服务程序、配置、数据库一致备份、库编号、独立删除档案和各成员退出 DSH 后的个人库。保留安装标识和队列，不清空个人数据。
+2. 在内网副本演练。首次启动会创建目录、归属、观察回执等表。服务进程需要在业务 schema 中建表、序列和索引的权限。沿用 PostgreSQL + pgvector 或现有试用库。无需另装图数据库或分词服务。
+3. 更新反代至 `/health`、`/v2/`、`/mcp`、`/updates/`。服务与插件仅使用协议 2。模型供应方的 `/v1/chat/completions` 保持原样。不要将旧协议重写到新协议上。
+4. 切换前可在旧地址预分发更新，或按下文离线安装新版 tgz。旧版插件可能因无法完成握手而不再检查更新。升级后重启 DSH，保留同一团队地址，检查 `GET /v2/bootstrap` 中的 `protocol=2`、`teamId` 和 `GET /v2/catalog?after=0`。运行 doctor 并检查 5 个 MCP 工具。`synap_context` 由插件在本机注册，独立于 MCP。
+5. 纯内网使用须由运维将 DSH 主模型、可选服务端模型和向量端点接到获准内网路由，并从网络层禁止公网出口。Synap 使用 DSH 已有的模型资源。能连通团队地址不能证明模型链路符合该要求。
+6. 检查热更新、离线队列和撤回。出现异常先隔离新旧写入，备份新增数据，按原版本还原同一时点的库和配置并核对最新删除档案。旧程序无法识别新的开放方法或删除档案时保持离线，修复后向前恢复。不要直接用旧版打开已写入新方法的库。
 
 **给执行部署的 Agent**　先读第 1 节，按表选一条路线。完成一步就检查结果。失败时按第 7 节排障，保留原库、原配置和现场，不能通过改连空库让检查通过。完成后按第 8 节报告。
 
@@ -21,18 +30,18 @@
 
 ## 2. 准备发布文件
 
-1. 从 [RC6 发布页](https://github.com/Ssshake1996/Synap/releases/tag/v1.1.0-rc.6) 获取文件，按公司流程送入内网。离线运行不访问 GitHub。
+1. 从 [1.2 候选版发布页](https://github.com/Ssshake1996/Synap/releases/tag/v1.2.0-rc.1) 获取文件，按公司流程送入内网。离线运行不访问 GitHub。
 2. 安装 Node.js 24.x，验收版本为 24.11.1。用 `node --version` 确认。数据库工具只在外置库运维时需要。
-3. 在同一下载目录对照 `SHA256SUMS.txt` 核对所用文件。四种文件都在时可执行 `sha256sum -c SHA256SUMS.txt`，Windows 可逐个用 `Get-FileHash -Algorithm SHA256 -LiteralPath .\synap-server-1.1.0-rc.6.zip`。签名更新包的核验见第 5 节。
+3. 在同一下载目录对照 `SHA256SUMS.txt` 核对所用文件。四种文件都在时可执行 `sha256sum -c SHA256SUMS.txt`，Windows 可逐个用 `Get-FileHash -Algorithm SHA256 -LiteralPath .\synap-server-1.2.0-rc.1.zip`。签名更新包的核验见第 5 节。
 4. 将服务包解压到**新版本目录**。以下命令均在该目录执行，先检查 `node dist/server/doctor.js --help`。应看到用法和 `--team`。服务包带生产依赖，不要在离线机重新执行 npm 安装。
 
 | 文件 | 放在哪里 |
 | --- | --- |
-| `synap-server-1.1.0-rc.6.zip` | 服务器。解压后应有 `dist/server/main.js`、`ops`、`console`、`node_modules` 和本指南 |
-| `dsh-synap-1.1.0-rc.6.tgz` | 成员安装的插件。首次分发保留 tgz |
-| `synap-updates-1.1.0-rc.6.zip` | 可选。反代的独立静态目录，仅含签名清单与哈希命名的 tgz |
-| `synap-source-1.1.0-rc.6.zip` | 开发者。源码构建与测试见 `AGENTS.md` |
-| `synap-pilot-1.1.0-rc.6.zip` | 可选试用评估。不得把真实会话放入分发目录 |
+| `synap-server-1.2.0-rc.1.zip` | 服务器。解压后应有 `dist/server/main.js`、`ops`、`console`、`node_modules` 和本指南 |
+| `dsh-synap-1.2.0-rc.1.tgz` | 成员安装的插件。首次分发保留 tgz |
+| `synap-updates-1.2.0-rc.1.zip` | 可选。反代的独立静态目录，仅含签名清单与哈希命名的 tgz |
+| `synap-source-1.2.0-rc.1.zip` | 开发者。源码构建与测试见 `AGENTS.md` |
+| `synap-pilot-1.2.0-rc.1.zip` | 可选试用评估。不得把真实会话放入分发目录 |
 
 下面的目录与域名均为示例。用服务账号创建和持有数据目录及归档目录，确保仅该账号和受信任管理员可读写。程序不需要写入自身版本目录。两种数据库路线都需要持久化这两个目录，保持归档独立于数据库备份。
 
@@ -108,7 +117,7 @@ node dist/server/admin.js agent
 ## 5. 让成员连接同一个入口
 
 1. 准备内网 DNS 和可信 HTTPS 证书。成员机器需要将入口域名解析到 RFC 1918 私网 IPv4 或 IPv6 ULA，所有地址都须符合规则。`localhost` 和回环地址只供同机试验。不要将 `127.0.0.1` 分发给其他机器。
-2. 将 `ops/nginx.conf.example` 放入现有 Nginx 的 `http` 配置范围。先替换域名、证书路径、允许网段、静态目录和上游端口，确认与 `SYNAP_HOSTS` 一致。保持原始 Host，转发 `/health`、`/v1/` 和 `/mcp`，保留 `x-synap-team`、`x-synap-cooldown`、MCP 协议头和流式响应。限制来源和速率，关闭正文日志。若入口有子路径，在转发时去掉该前缀。执行 `nginx -t` 成功后再按站点流程重载。
+2. 将 `ops/nginx.conf.example` 放入现有 Nginx 的 `http` 配置范围。先替换域名、证书路径、允许网段、静态目录和上游端口，确认与 `SYNAP_HOSTS` 一致。保持原始 Host，转发 `/health`、`/v2/` 和 `/mcp`，保留 `x-synap-team`、`x-synap-cooldown`、MCP 协议头和流式响应。限制来源和速率，关闭正文日志。若入口有子路径，在转发时去掉该前缀。执行 `nginx -t` 成功后再按站点流程重载。
 3. 从**成员所在网段**用相同版本的服务包运行检查，无需启动第二个服务。将下面的域名及 `1234abcd` 替换为真实入口与第 4 节得到的编号。
 
 ```sh
@@ -126,12 +135,12 @@ node dist/server/doctor.js --url https://synap.internal --team 1234abcd --update
 ```powershell
 $cli = Join-Path $env:LOCALAPPDATA 'Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
 if (!(Test-Path -LiteralPath $cli)) { throw '请先确认桌面版 DSH 实际安装目录' }
-$pkg = (Resolve-Path -LiteralPath '.\dsh-synap-1.1.0-rc.6.tgz' -ErrorAction Stop).Path
+$pkg = (Resolve-Path -LiteralPath '.\dsh-synap-1.2.0-rc.1.tgz' -ErrorAction Stop).Path
 & $cli plugin --profile desktop add $pkg --offline
 if ($LASTEXITCODE -ne 0) { throw '插件安装失败，请按部署指南第 7 节排查' }
 ```
 
-安装命令退出 0 后重新打开桌面端，在插件管理中确认 `dsh-synap 1.1.0-rc.6`。升级或回退时使用相同入口和已校验的目标包。勿将 `web` 配置当作 `desktop` 使用。
+安装命令退出 0 后重新打开桌面端，在插件管理中确认 `dsh-synap 1.2.0-rc.1`。升级或回退时使用相同入口和已校验的目标包。勿将 `web` 配置当作 `desktop` 使用。
 
 6. 在“我的知识 → 团队服务”检查连接。如果公司配置的域名与包内预设不同，填一个内网 HTTPS 根地址，点击“测试连接”，核对库编号后“保存并应用”。已保存的地址优先于 `SYNAP_URL` 和包内预设。推送、回流、MCP、更新共用此地址。插件显示 5 个只读工具，必要时重新发现并开新会话。首次连接会补推符合条件的本机积压，切库或复制历史方法须由负责人决定。不要为通过检查更改库编号。
 7. 经授权后，在隔离试用库让 A 完成可验证的对照，检查已推送回执。在 B 新会话用中文同义表达提问，检查实际召回与步骤。无需读取个人对话的场景可只做第 3 步协议验收，记录“未验证真实提取与跨成员复用”。

@@ -1,3 +1,4 @@
+import { reconcile } from './concepts.js'
 import type { Store, Sql } from './storage.js'
 import { relation, trial, experiment, portAction, demand, type Relation } from '../shared/plan.js'
 import { methodSchema, methodTerms, fp } from '../shared/method.js'
@@ -15,6 +16,16 @@ export async function note(q: Sql, event: string, id: string, rev: number, actor
   await q('INSERT INTO audit(event,target,rev,actor) VALUES($1,$2,$3,$4)', [event, id, rev, actor])
 }
 export async function recordChange(q: Sql, id: string, rev: number, kind: string, actor: string) {
+  if (
+    kind !== 'publish' ||
+    (
+      await q(
+        "SELECT 1 FROM methods WHERE id=$1 AND topic='open' UNION ALL SELECT 1 FROM memberships WHERE method=$1 LIMIT 1",
+        [id],
+      )
+    ).length
+  )
+    await reconcile(q, id)
   const [{ cursor }] = await q('UPDATE synap_meta SET cursor=cursor+1 RETURNING cursor')
   await q('INSERT INTO changes(n,id,rev,kind) VALUES($1,$2,$3,$4)', [cursor, id, rev, kind])
   await note(q, kind, id, rev, actor)
@@ -75,6 +86,8 @@ export class Relations {
       }
       const src = await current(a.from),
         dst = await current(a.to)
+      if (src.pattern && dst.pattern && src.pattern.scope !== dst.pattern.scope)
+        throw Error('incompatible comparison scope')
       if ((src.problem === 'toolStatus') !== (dst.problem === 'toolStatus')) throw Error('incompatible scope')
       if (!portAction(src, a.port)) throw Error('missing source port')
       if (

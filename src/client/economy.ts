@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto'
-import { validated, type Extract, type Extraction } from './observe.js'
+import { validated, type Extract } from './observe.js'
 import type { Personal } from './local.js'
 // Memory-only, exact projection including model route, ordered observations, delta and previous result.
 // A hit saves inference only. The caller still checks fresh evidence, privacy, bans and session ownership.
 export function reuse(local: Personal, model: Extract) {
-  const entries = new Map<string, { value: Extraction; expires: number }>()
+  const entries = new Map<string, { value: unknown; expires: number }>()
   let generation = 0
   const extract: Extract = async (input, route, signal) => {
     signal.throwIfAborted()
@@ -21,7 +21,8 @@ export function reuse(local: Personal, model: Extract) {
     const answer = await model(input, route, signal)
     signal.throwIfAborted()
     try {
-      const value = validated(input, answer)
+      validated(input, answer)
+      const value = structuredClone(answer)
       if (rev === generation) {
         if (entries.size >= 128) entries.delete(entries.keys().next().value!)
         entries.set(key, { value, expires: Date.now() + 600000 })

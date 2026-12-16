@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync } from 'node:fs'
 import { Catalog, features } from '../src/server/catalog.js'
 import { httpServer } from '../src/server/http.js'
 import { methodTerms, type Method } from '../src/shared/method.js'
-import { intents } from '../src/client/intent.js'
+import { intents } from '../src/client/frame.js'
 import assert from 'node:assert/strict'
 const n = Number(process.argv[2] || 10000)
 const clients = Number(process.argv[3] || 8)
@@ -57,8 +57,8 @@ try {
   await q('ANALYZE methods')
   const seedMs = Math.round(performance.now() - begin)
   await new Promise<void>((r) => http.listen(0, '127.0.0.1', r))
-  const address = 'http://127.0.0.1:' + (http.address() as any).port + '/v1/plan'
-  const goals = intents('单跑通过，整组失败，等时等待后也失败，如何继续排查超时？')
+  const address = 'http://127.0.0.1:' + (http.address() as any).port + '/v2/plan'
+  const goals = intents({ goals: [{ problem: 'order', kind: 'observed', when: 'waitFails' }] })
   const measure = async () => {
     const t = performance.now()
     const r = await fetch(address, {

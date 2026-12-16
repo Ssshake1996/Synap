@@ -1,20 +1,20 @@
-import { language } from '../shared/language.js'
+import { catalogPage } from '../shared/learning.js'
+import { semanticFrame, intents, type Frame } from './frame.js'
 import { z } from 'zod'
 import { feedback, record } from './dashboard.js'
 import type { Personal } from './local.js'
 import {
   batchSchema,
   checkUrl,
-  dictVersion,
   proposal,
   published,
   fp,
   type Published,
   type Problem,
 } from '../shared/method.js'
-import { planSchema, requestGoal, trial, type Goal } from '../shared/plan.js'
-import { intents, compact, continuedObservation, missingConditions, use } from './intent.js'
-import { actionsFor, privateText, secret } from './observe.js'
+import { outcome, planSchema, requestGoal, trial, type Goal } from '../shared/plan.js'
+import { compact, use } from './intent.js'
+
 const receipt = z.strictObject({ request: z.uuid(), state: z.string(), target: z.uuid().nullable() })
 const status = z.strictObject({
   active: z.array(z.strictObject({ id: z.uuid(), revision: z.int() })),
@@ -38,8 +38,9 @@ export const serviceMeta = z
     teamId: z.uuid().optional(),
     epoch: z.uuid(),
     cursor: z.int().nonnegative(),
-    dictVersion: z.literal(dictVersion),
-    protocol: z.literal(1),
+    dictVersion: z.string().min(1),
+    protocol: z.literal(2),
+    catalogCursor: z.int().nonnegative().default(0),
     timedBans: z.boolean().optional(),
     directPublication: z.boolean().optional(),
   })
@@ -73,7 +74,7 @@ export class Sync {
   }
   async request(path: string, data?: unknown, ms = 6000, signal?: AbortSignal) {
     this.controller.signal.throwIfAborted()
-    const resp = await fetch(this.endpoint + '/v1/' + path, {
+    const resp = await fetch(this.endpoint + '/v2/' + path, {
       method: data ? 'POST' : 'GET',
       headers: {
         'Content-Type': 'application/json',
@@ -99,6 +100,11 @@ export class Sync {
     if (this.timed) l.timedSnapshot()
     l.expireCooldowns()
     let reset = l.value('epoch') !== meta.epoch || Number(l.value('through')) > meta.cursor
+    if (reset || Number(l.value('catalog:' + l.library)) > meta.catalogCursor)
+      l.tx(() => {
+        l.run('DELETE FROM family_cache WHERE library=?', l.library)
+        l.set('catalog:' + l.library, '0')
+      })
     for (let i = 0; i < 32; i++) {
       const after = Number(l.value('through'))
       const batch = batchSchema.parse(
@@ -115,9 +121,51 @@ export class Sync {
       if (batch.epoch !== meta.epoch || (!reset && batch.through < after)) throw Error('invalid cursor')
       l.apply(batch, reset)
       reset = false
-      if (!batch.more) return
+      if (!batch.more) {
+        // Directory hints are optional. A newer entry type must not hold back revocations or delivery.
+        try {
+          await this.directory(meta.catalogCursor)
+        } catch {
+          l.count('directoryDeferred')
+        }
+        return
+      }
     }
     throw Error('more changes')
+  }
+  private async directory(cursor: number) {
+    const l = this.local,
+      library = l.library,
+      tag = 'catalog:' + library
+    for (let i = 0; i < 4; i++) {
+      const after = Number(l.value(tag))
+      if (after >= cursor) break
+      const page = catalogPage.parse(await this.request('catalog?after=' + after))
+      if (
+        l.library !== library ||
+        page.through <= after ||
+        page.entries.at(-1)?.n !== page.through ||
+        page.entries.some((r, i) => r.n <= (page.entries[i - 1]?.n ?? after))
+      )
+        throw Error('invalid directory')
+      l.tx(() => {
+        for (const item of page.entries) {
+          if (!item.definition || item.state === 'retired' || item.state === 'contested')
+            l.run('DELETE FROM family_cache WHERE library=? AND id=?', library, item.id)
+          else
+            l.run(
+              'INSERT OR REPLACE INTO family_cache VALUES(?,?,?,?,?)',
+              library,
+              item.id,
+              item.rev,
+              item.state,
+              JSON.stringify(item.definition),
+            )
+        }
+        l.set(tag, String(page.through))
+      })
+      if (!page.more) break
+    }
   }
   private mark(request: string, state: string, target?: string | null, confirmed = false) {
     if (!states.has(state)) throw Error('unexpected state')
@@ -136,6 +184,31 @@ export class Sync {
           request,
         )
     })
+  }
+  private async proofs() {
+    const l = this.local
+    for (const r of l.rows(
+      `SELECT p.s,p.hash,p.verdict,p.origin,p.id AS original,p.revision AS rev,t.id,t.revision
+      FROM proof_queue p JOIN ownership w ON w.s=p.s LEFT JOIN team t ON t.hash=p.hash
+      WHERE w.library=? AND (t.id IS NOT NULL OR p.id IS NOT NULL) LIMIT 32`,
+      l.library,
+    )) {
+      if (l.privateMode(r.s)) continue
+      if (r.id && (!r.original || (r.id === r.original && r.revision === r.rev))) {
+        const proof = outcome.parse({
+          id: r.id,
+          revision: r.revision,
+          installation: l.origin,
+          hash: r.hash,
+          protocol: 'synap.paired/1',
+          origin: r.origin,
+          verdict: r.verdict,
+        })
+        const reply = await this.request('outcomes', proof)
+        if (!['recorded', 'duplicate', 'stale'].includes(reply?.state)) continue
+      }
+      l.run('DELETE FROM proof_queue WHERE s=? AND hash=? AND verdict=?', r.s, r.hash, r.verdict)
+    }
   }
   async push() {
     const l = this.local
@@ -231,6 +304,7 @@ export class Sync {
         try {
           await this.pull()
           await this.push()
+          await this.proofs()
           this.local.set('lastSync', String(Date.now()))
           this.online = true
           this.warned = undefined
@@ -282,21 +356,17 @@ export class Sync {
     this.injected.delete(s)
     this.resumes.delete(s)
   }
-  async recall(s: string, input: string, timeout = 300, external?: AbortSignal): Promise<string> {
-    if (this.local.legacy(s) && privateText(input)) this.local.protect(s)
-    input = language(input)
-    if (
-      !this.local.belongs(s) ||
-      this.local.privateMode(s) ||
-      /本机.{0,20}(多少|版本|路径|目录|地址|端口号|配置是)/.test(input)
-    )
-      return ''
-    if (secret(input) || /#synap-[a-f0-9]{8}-[AB]\b/.test(input)) return ''
-    const request = intents(input)
-    const bookmark = this.resumes.get(s),
-      actual = continuedObservation(input)
+  async recall(s: string, frame: Frame, timeout = 300, external?: AbortSignal): Promise<string> {
+    if (!this.local.belongs(s) || this.local.privateMode(s)) return ''
+    const checked = semanticFrame.safeParse(frame)
+    if (!checked.success) return ''
+    frame = checked.data
+    if (frame.reset) this.forget(s)
+    const request = intents(frame)
+    const bookmark = this.resumes.get(s)
+    const actual = frame.continuation?.kind === 'observed' ? frame.continuation.when : undefined
     if (bookmark && bookmark.until > Date.now() && actual) {
-      const missing = [...new Set([...bookmark.goal.missing, ...missingConditions(input)])]
+      const missing = [...new Set([...bookmark.goal.missing, ...(frame.missing ?? [])])]
       const continued = requestGoal.safeParse({
         ...bookmark.goal,
         missing,
@@ -304,29 +374,22 @@ export class Sync {
           ...new Set([
             ...bookmark.goal.exclude,
             ...request.flatMap((r) => r.exclude),
-            ...(/(?:已禁用|未参与|排除|不考虑|不经过|绕过|关闭|未使用).{0,4}缓存|缓存.{0,3}(?:已禁用|未参与|关闭|未使用)/.test(
-              input,
-            )
-              ? ['cache']
-              : []),
+            ...(frame.exclude ?? []),
           ]),
         ],
         follow: { ...bookmark.ref, when: actual },
       })
       if (!continued.success) return ''
       request.splice(0, request.length, continued.data)
-    } else if (
-      bookmark &&
-      (bookmark.until <= Date.now() || /换个问题|结束排查|无法控制|重新开始/.test(input))
-    )
-      this.resumes.delete(s)
+    } else if (bookmark && bookmark.until <= Date.now()) this.resumes.delete(s)
     // Keep explicit user goals first. Only the controlled port leaves the client.
     const when = this.local.pendingPort(s)
     if (
       when &&
       request.length < 3 &&
       !request.some((g) => g.problem === 'toolStatus') &&
-      !/(不问|不查|不看|无需|跳过|忽略).{0,6}(工具|宿主)/.test(input)
+      !frame.exclude?.includes('toolStatus') &&
+      !frame.goals.some((g) => g.problem === 'toolStatus' && ['denied', 'retracted'].includes(g.kind))
     )
       request.push(requestGoal.parse({ problem: 'toolStatus', when, single: true }))
     if (!request.length || this.mismatch) return ''
@@ -376,6 +439,8 @@ export class Sync {
           const concrete = selected.filter((step) => !step.conditional)
           if (concrete.length === 1) this.local.anchor(s, concrete[0].item.method.problem, [concrete[0].item])
           this.local.count('hits')
+          this.local.register(s)
+          this.local.run('INSERT OR IGNORE INTO semantic_use VALUES(?)', s)
           this.local.count('recalls')
         })
         if (performance.now() - start >= Math.min(ms, plan.validFor)) return ''

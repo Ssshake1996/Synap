@@ -21,7 +21,9 @@ const failed = (o: Observation) => o.trace?.target === 'failed'
 const applied = (o: Observation) => o.result.includes('applied') && !!o.binding?.repair
 export const caseKey = (o: Observation) => '@repair:' + o.binding?.domain + ':' + o.binding?.subject
 export const realTopic = (key: string) =>
-  (key.startsWith('@diagnosis:') || key.startsWith('@repair:') ? key.split(':')[1] : key) as Problem
+  (key.startsWith('@comparison:') || key.startsWith('@diagnosis:') || key.startsWith('@repair:')
+    ? key.split(':')[1]
+    : key) as Problem
 
 // Local only. A new failure cancels a pending recipe. A repeated failure on the same
 // acceptance test can quarantine it, but cannot delete a team method.

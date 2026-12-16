@@ -1,3 +1,4 @@
+import { terms as facetTerms } from '../shared/learning.js'
 import type { Store } from './storage.js'
 import type { Semantics } from './embedding.js'
 import { published, sha, type Published } from '../shared/method.js'
@@ -53,7 +54,8 @@ export class Planner {
     grouped = false,
     mode: 'hybrid' | 'keyword' | 'structure' | 'semantic' | 'field' | 'shadow' = 'hybrid',
   ) {
-    const terms = [g.problem, ...g.actions, ...(g.when ? [g.when] : [])]
+    const facets = facetTerms(g.facets ?? {})
+    const terms = [g.problem, ...facets, ...g.actions, ...(g.when ? [g.when] : [])]
     const vec = ['semantic', 'hybrid', 'shadow'].includes(mode) ? await this.embeddings.query(g) : null
     if (vec) this.totals.semanticQueries++
     // Rank inside each applicable action / precondition group. Do not take the
@@ -65,7 +67,11 @@ export class Planner {
       (m.features <=> $4::vector) AS structural,
       CASE WHEN s.space=$5 AND s.rev=m.rev AND $6::vector IS NOT NULL AND vector_dims(s.embedding)=vector_dims($6::vector) THEN (s.embedding <=> $6::vector) END AS distance
     FROM methods m LEFT JOIN semantic s ON s.id=m.id
-    WHERE m.state='active' AND m.topic=$1 AND ($2::text IS NULL OR (m.card->'branches') @> jsonb_build_array(jsonb_build_object('when',$2::text)))
+    WHERE m.state='active'
+      AND (CASE WHEN cardinality($11::text[])>0 THEN m.terms @> $11::text[]
+        WHEN $1='open' THEN m.terms && $12::text[]
+        ELSE m.topic=$1 END)
+      AND NOT m.topic=ANY($13::text[]) AND ($2::text IS NULL OR (m.card->'branches') @> jsonb_build_array(jsonb_build_object('when',$2::text)))
       AND NOT ((m.card->'preconditions') ?| $7::text[])),
   scored AS (SELECT *,CASE $10::text
     WHEN 'keyword' THEN exact::float8 WHEN 'structure' THEN COALESCE(1-structural,0)
@@ -88,11 +94,18 @@ export class Planner {
       grouped,
       limit,
       mode,
+      facets,
+      g.actions,
+      g.exclude,
     ])
   }
   private async root(g: Goal, window: Window): Promise<Path> {
     if (g.exclude.includes(g.problem)) return hold('unsupported')
-    const rows = await this.ranked(g, g.when ? 33 : 1, !!g.when)
+    if (g.facets && (!g.facets.scope || !g.facets.factor || !g.facets.measure)) return hold('missing')
+    const broad = !!g.facets || g.problem === 'open'
+    const rows = await this.ranked(g, broad || g.when ? 33 : 1, !!g.when && !broad)
+    if (broad && rows.length > 1) return hold('unresolved')
+    if (broad && rows.length && rows[0].card.pattern && !g.facets?.scope) return hold('missing')
     if (!rows.length) return hold('missing')
     if (rows.length > 32) return hold('incomplete')
     const picks = new Map<string, Step>()

@@ -17,3 +17,9 @@
 `run.ts` 导出 `evaluate(extract)`。适配器接收 `Input`、模型路由和 AbortSignal 并返回结构化答复，参见 `src/client/observe.ts`。在修正流程中，可用 `repairAnswer(input, raw)` 把模型输出转为内部结构，随后仍由产品验证引用、动作和判据。对相同窗口不可根据答案反复重试或更换预期。接入真实模型前先核实路由与数据权限。默认 GitHub 工作流不会加载凭证或调用真实模型。
 
 建议把新增项目和问题族留作独立评测。在固定模型、工具和预算下比较无提示、仅规则、单方法、完整关系及撤去关系。还应报告独立业务验收、错误引导、正确停止、时延和用量。
+
+## 混合语义与跨项目对照
+
+- `node --import tsx --test tests/matrix.test.ts tests/open.test.ts` 运行结构化边界和真实回环 HTTP、MCP 测试。`fixtures/recorded-frames.json` 固定 RC6 在公开语料上的请求，离线回放只验证检索。`expected.json` 中 `open-` 开头的三个正例由 `tests/open.test.ts` 单独核对，修正类指标只统计业务回放集。
+- `mixed.json` 每行包含公开问题、必要键和禁止键。`open-model.mjs` 每题发起一次 DSH 模型请求，记录工具调用、参数是否合法和各键命中。`live-paired.mjs` 使用真实 SQLite 读回、三组独立合成问题、临时内网回环服务和插件挂钩，测量发布后另一个使用者是否拿到正确方法 ID。只向模型提供本机语义工具。不执行模型提出的操作。
+- 两个模型脚本均为显式启用。为获准的测试环境提供仓库外的本地 ES 模块，导出异步 `open()`，返回 `{llm,route,close}`。`llm` 实现 DSH 的 `prepareCall` 接口，`route` 是已获准的 provider 和 model，`close` 释放宿主。设置 `SYNAP_SYNTHETIC_ONLY=1` 后执行 `npm run eval:open -- <适配器文件>` 与 `node --import tsx/esm evals/live-paired.mjs <适配器文件>`。合成验收仍会消耗模型资源。禁止把真实会话或凭证写入这些文件。

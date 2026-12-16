@@ -12,20 +12,14 @@ import {
   type Published,
   actions,
 } from '../shared/method.js'
-import { goals, verification, trial } from '../shared/plan.js'
+import { symbols } from '../shared/learning.js'
+import { goals, verification, trial, searchRequest, outcome } from '../shared/plan.js'
 import { Catalog, Refused } from './catalog.js'
 const id = z.uuid(),
   rev = z.int().positive(),
-  qtopic = z.strictObject({
-    problem,
-    actions: z
-      .array(z.enum(Object.keys(actions) as [string, ...string[]]))
-      .max(8)
-      .default([]),
-    limit: z.int().min(1).max(25).default(5),
-  })
+  qtopic = searchRequest
 function tools(db: Catalog) {
-  const m = new McpServer({ name: 'synap', version: '1.1.0-rc.6' })
+  const m = new McpServer({ name: 'synap', version: '1.2.0-rc.1' })
   const result = (structuredContent: Record<string, unknown>, text?: string) => ({
     structuredContent,
     content: [{ type: 'text' as const, text: text || JSON.stringify(structuredContent) }],
@@ -35,14 +29,21 @@ function tools(db: Catalog) {
     'knowledge_search',
     {
       description:
-        '先将中文问题归为 problem 键，如合跑失败用 order，查时延用 slow，快取未刷新用 cache。actions 可选，例如重新加载配置用 reloadConfig，独立读回用 checkValue。禁止传入原文、实例、日志。' +
+        '内网方法检索。目录给出的已复验证据族可用 family 的 id 与 rev 精确定位。可直接按 facets 的 factor、measure、scope、operation 或 actions 查找，不必先选问题族。pgPending 是只读，pgReload 仅发信号。禁止上传原文、SQL、命令、日志和实例。种子提示 ' +
         JSON.stringify(problems),
       inputSchema: qtopic,
     },
     async (a) => {
-      const list = await db.search(a.problem, a.limit, a.actions)
+      const definition = a.family ? await db.concepts.lookup(a.family) : undefined
+      if (a.family && (!definition || a.facets)) return result({ methods: [], reason: 'stale_or_ambiguous' })
+      const list = await db.search(a.problem, a.limit, a.actions, definition ?? a.facets)
+      if (a.family && !(await db.concepts.lookup(a.family))) return result({ methods: [], reason: 'stale' })
       return result(
-        { methods: list.map((r) => ({ ...r, ...describe(r.method) })) },
+        {
+          ...(a.facets?.operation ? { operation: symbols[a.facets.operation] } : {}),
+          ...(a.problem === 'open' ? { concepts: await db.concepts.find(a.facets, a.limit) } : {}),
+          methods: list.map((r) => ({ ...r, ...describe(r.method) })),
+        },
         list.map(pretty).join('\n\n') || '没有适用的已发布方法',
       )
     },
@@ -138,7 +139,9 @@ export function httpServer(db: Catalog, hosts = ['localhost', '127.0.0.1', '[::1
       const u = new URL(req.url || '/', 'http://localhost')
       if (
         req.method === 'POST' &&
-        !/^\/(?:mcp|v1\/(?:check|proposals|plan|verify|hypotheses|trials|status|search))$/.test(u.pathname)
+        !/^\/(?:mcp|v2\/(?:check|proposals|plan|verify|hypotheses|trials|status|search|outcomes))$/.test(
+          u.pathname,
+        )
       )
         throw new Refused(404, 'not_found')
       const payload = req.method === 'POST' ? await body(req) : undefined
@@ -152,15 +155,29 @@ export function httpServer(db: Catalog, hosts = ['localhost', '127.0.0.1', '[::1
       const path = req.method + ' ' + u.pathname
       switch (path) {
         case 'GET /health':
-          result = { ok: true, version: '1.1.0-rc.6' }
+          result = { ok: true, version: '1.2.0-rc.1' }
           break
-        case 'GET /v1/bootstrap':
+        case 'GET /v2/bootstrap':
           result = await db.bootstrap()
           break
-        case 'GET /v1/snapshot':
+        case 'GET /v2/catalog':
+          result = await db.concepts.page(
+            z.coerce
+              .number()
+              .int()
+              .nonnegative()
+              .parse(u.searchParams.get('after') ?? 0),
+          )
+          break
+        case 'POST /v2/outcomes': {
+          grant('outcome:' + ip, 60)
+          result = await db.concepts.accept(outcome.parse(payload))
+          break
+        }
+        case 'GET /v2/snapshot':
           result = await db.feed(undefined, undefined, 128, true, req.headers['x-synap-cooldown'] === '1')
           break
-        case 'GET /v1/changes':
+        case 'GET /v2/changes':
           result = await db.feed(
             id.parse(u.searchParams.get('epoch')),
             z.coerce
@@ -173,12 +190,12 @@ export function httpServer(db: Catalog, hosts = ['localhost', '127.0.0.1', '[::1
             req.headers['x-synap-cooldown'] === '1',
           )
           break
-        case 'POST /v1/check':
+        case 'POST /v2/check':
           result = await db.check(
             z.strictObject({ hashes: z.array(fingerprint).min(1).max(64) }).parse(payload).hashes,
           )
           break
-        case 'POST /v1/proposals': {
+        case 'POST /v2/proposals': {
           grant('write', 1000)
           grant('write:' + ip, 400)
           const a = z
@@ -191,30 +208,30 @@ export function httpServer(db: Catalog, hosts = ['localhost', '127.0.0.1', '[::1
           result = states
           break
         }
-        case 'POST /v1/plan':
+        case 'POST /v2/plan':
           result = await db.planner.resolve(payload)
           break
-        case 'POST /v1/verify':
+        case 'POST /v2/verify':
           result = { current: await db.planner.current(verification.parse(payload)) }
           break
-        case 'POST /v1/hypotheses': {
+        case 'POST /v2/hypotheses': {
           const a = z.strictObject({ problem: problem.optional() }).parse(payload)
           result = await db.relations.list(false, a.problem)
           break
         }
-        case 'POST /v1/trials': {
+        case 'POST /v2/trials': {
           grant('trial:' + ip, 60)
           result = await db.relations.vote(trial.parse(payload))
           break
         }
-        case 'POST /v1/status': {
+        case 'POST /v2/status': {
           const a = z.strictObject({ ids: z.array(id).max(64), requests: z.array(id).max(64) }).parse(payload)
           result = await db.status(a.ids, a.requests)
           break
         }
-        case 'POST /v1/search': {
+        case 'POST /v2/search': {
           const a = qtopic.parse(payload)
-          result = await db.search(a.problem, a.limit, a.actions)
+          result = await db.search(a.problem, a.limit, a.actions, a.facets)
           break
         }
         default:

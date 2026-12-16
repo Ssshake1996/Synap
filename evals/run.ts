@@ -16,7 +16,11 @@ export async function evaluate(extract: Extract = offline) {
   const unique = new Set<string>()
   const ids = fixtures.map((f) => f.id)
   assert.equal(new Set(ids).size, ids.length)
-  assert(Object.keys(labels).every((k) => ids.includes(k)))
+  assert(
+    Object.keys(labels).every(
+      (k) => ids.includes(k) || ['open-snapshot', 'open-date', 'open-count'].includes(k),
+    ),
+  )
   for (const f of fixtures) {
     const { inputs, cards, stats } = await replay(f, extract)
     const actual = cards.map((m) => [

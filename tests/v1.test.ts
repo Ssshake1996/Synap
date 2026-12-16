@@ -12,7 +12,7 @@ import { httpServer } from '../src/server/http.js'
 import { Personal } from '../src/client/local.js'
 import { Sync } from '../src/client/sync.js'
 import { observation } from '../src/client/observe.js'
-import { intents } from '../src/client/intent.js'
+import { intents, frame } from './frames.js'
 import { authorize, consent, trialState } from '../src/client/trial.js'
 import { methodTerms, type Method } from '../src/shared/method.js'
 import { goals, trial } from '../src/shared/plan.js'
@@ -128,7 +128,7 @@ test('HTTP production path preserves the required branch, conditional cache and 
   const logged: string[] = []
   server.prependListener('request', (req) => req.on('data', (b) => logged.push(String(b))))
   const check = async (input = query) => {
-    const r = await s.recall(randomUUID(), input + ' local-input-marker')
+    const r = await s.recall(randomUUID(), frame(input))
     assert.match(r, /等时等待也能复现.*超时/)
     assert.match(r, /分段计时/)
     assert.match(r, /若缓存参与/)
@@ -142,8 +142,8 @@ test('HTTP production path preserves the required branch, conditional cache and 
   assert(!logged.join().includes('local-input-marker'))
   assert.doesNotMatch(logged.join(), /单条跑|整套跑|快取|同样长的时间/)
   const initial = logged.length
-  assert.equal(await s.recall(randomUUID(), '本機版本是多少？'), '')
-  assert.equal(await s.recall(randomUUID(), '密碼為測試值，請排查緩存'), '')
+  assert.equal(await s.recall(randomUUID(), { goals: [] }), '')
+  assert.equal(await s.recall(randomUUID(), { goals: [], raw: '密碼為測試值，請排查緩存' } as any), '')
   assert.equal(logged.length, initial)
   const [candidate] = await db.relations.list()
   await assert.rejects(() => db.relations.decide({ id: candidate.id, revision: 1, action: 'approve' }))
@@ -185,15 +185,15 @@ test('HTTP production path preserves the required branch, conditional cache and 
     }
     return call(path, ...params)
   }
-  const changed = await s.recall('latest', query)
+  const changed = await s.recall('latest', frame(query))
   assert(revoked)
   assert(!changed.includes(to.id))
   assert(changed.includes(c.id))
   assert((await db.planner.resolve(args)).paths[0].reason === 'revoked')
   s.local.protect('private')
-  assert.equal(await s.recall('private', '仅本地 ' + query), '')
+  assert.equal(await s.recall('private', frame(query)), '')
   assert.equal((await db.relations.vote({ ...v, revision: 2 })).state, 'stale')
-  const bad = await fetch(url + '/v1/plan', {
+  const bad = await fetch(url + '/v2/plan', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ goals: [{ problem: 'cache', text: 'raw' }] }),
@@ -325,7 +325,7 @@ test('Embedding reindex, controlled vocabulary, model nomination and network fai
   const from = await publish(db, A)
   await publish(db, B)
   assert.equal(await db.semantics.index(), 2)
-  const req = { goals: intents(query + ' secret-host-example') }
+  const req = { goals: intents(query) }
   assert.equal((await db.planner.resolve(req)).paths[0].steps[0].item.id, from.id)
   assert(!logs.join('\n').includes('secret-host-example'))
   assert((await db.semantics.stats()).indexed === 2)

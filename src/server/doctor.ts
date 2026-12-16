@@ -10,7 +10,7 @@ const hints = {
   arguments: '用 node dist/server/doctor.js --help 查看参数。内网须使用 HTTPS，只有本机回环可以使用 HTTP。',
   network: '核对内网 DNS、代理和地址范围。若返回代理虚拟地址，请让内网域名直连并解析到真实内网 IP。',
   health: '检查服务进程、端口、证书链、反向代理及 SYNAP_HOSTS，确认 /health 返回匹配的服务版本。',
-  bootstrap: '检查 /v1/bootstrap 的路由、服务版本、词典和直接发布能力。',
+  bootstrap: '检查 /v2/bootstrap 的路由、服务版本、词典和直接发布能力。',
   library: '库编号不一致。暂停切换，核对数据库、数据目录和域名。',
   mcp: '检查 /mcp 的 POST 转发、Host 和请求头，核对五个只读工具及组合规划是否可用。',
   manifest: '检查 /updates/plugin.json、签发公钥、到期时间和服务器时钟。',
@@ -50,7 +50,7 @@ async function check() {
   if (health?.ok !== true || health.version !== pluginVersion) throw Error()
   report.version = health.version
   stage = 'bootstrap'
-  const meta = serviceMeta.parse(await read(base + '/v1/bootstrap'))
+  const meta = serviceMeta.parse(await read(base + '/v2/bootstrap'))
   if (!meta.directPublication || !meta.timedBans) throw Error()
   report.directPublication = true
   report.team = meta.teamId.slice(0, 8)

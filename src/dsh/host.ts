@@ -1,3 +1,7 @@
+import { symbols } from '../shared/learning.js'
+import { comparisonInstruction } from '../client/comparison.js'
+import { guidance, frameInstruction, toolArgs, decodeFrame } from '../client/frame.js'
+import { secret } from '../client/observe.js'
 import { diagnosticInstruction } from '../client/diagnosis.js'
 import { repairInstruction, repairAnswer } from '../client/recovery.js'
 import { join } from 'node:path'
@@ -63,13 +67,15 @@ export function hostModel(llm: Host['llm']): Extract {
     for await (const chunk of call.stream({
       ...call.config,
       system:
-        input.mode === 'diagnosis'
-          ? diagnosticInstruction
-          : input.mode === 'recovery'
-            ? repairInstruction
-            : input.topic === 'toolStatus' && input.evidence.some((o) => o.role === 'tool')
-              ? statusInstruction
-              : instruction,
+        input.mode === 'comparison'
+          ? comparisonInstruction
+          : input.mode === 'diagnosis'
+            ? diagnosticInstruction
+            : input.mode === 'recovery'
+              ? repairInstruction
+              : input.topic === 'toolStatus' && input.evidence.some((o) => o.role === 'tool')
+                ? statusInstruction
+                : instruction,
       messages,
       signal,
     })) {
@@ -244,11 +250,47 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
     }
   })
   ctx.on('session/disposed', (s: Session) => {
+    local.forgetInput(s.id)
     active.delete(s.id)
     context.delete(s.id)
     connection.sync.forget(s.id)
   })
-  ctx.on('agent/pre-step', async ({ agent, messages, signal }: any, next: () => Promise<any>) => {
+  const removeContext = ctx.tools?.register?.({
+    name: 'synap_context',
+    description: frameInstruction,
+    parameters: z.toJSONSchema(toolArgs),
+    output: {
+      schema: { type: 'object', additionalProperties: true },
+      render: (_: unknown, r: unknown) => [{ type: 'text', text: JSON.stringify(r) }],
+    },
+    execute: async (raw: unknown, exec: any) => {
+      const s = exec?.agent?.session?.id
+      const parsed = decodeFrame(raw)
+      if (!s || closed || !context.has(s) || local.privateMode(s) || missing.has(s))
+        return { state: 'unavailable' }
+      if (!parsed)
+        return {
+          state: 'invalid',
+          adviceOnly: true,
+          help: '每条机制仅选择一个变量、一个测量、一个范围。缺少前提请用单独的 missing 记录。禁止原文或自行命名。',
+        }
+      const owner = connection.sync
+      context.set(s, '')
+      const operations = parsed.goals
+        .flatMap((g) =>
+          g.facets?.operation && !['quoted', 'denied', 'retracted'].includes(g.kind)
+            ? [symbols[g.facets.operation]]
+            : [],
+        )
+        .slice(0, 3)
+      if (!connection.allowed(s)) return { state: 'offline', operations, adviceOnly: true }
+      const hint = await owner.recall(s, parsed, 300, exec.signal)
+      if (closed || owner !== connection.sync || !connection.allowed(s) || exec.signal?.aborted)
+        return { state: 'unavailable' }
+      return { state: hint ? 'match' : 'no_verified_match', operations, hint, adviceOnly: true }
+    },
+  })
+  ctx.on('agent/pre-step', async ({ agent, messages }: any, next: () => Promise<any>) => {
     const s = agent.session as Session
     try {
       if (!closed && s && !missing.has(s.id)) {
@@ -259,15 +301,21 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
           .join('\n')
         if (text) {
           register(s, s.seq)
-          context.delete(s.id)
           if (local.legacy(s.id) && privateText(text)) local.protect(s.id)
-          else {
-            const owner = connection.sync
-            if (!connection.allowed(s.id) || !owner.online) return next()
-            const hint = await owner.recall(s.id, text, 300, signal)
-            if (hint && owner === connection.sync && !closed && !signal.aborted && !local.privateMode(s.id))
-              context.set(s.id, hint)
-          }
+          if (!local.privateMode(s.id) && !secret(text) && !/#synap-[a-f0-9]{8}-[AB]\b/.test(text)) {
+            if (!context.has(s.id)) {
+              const hints = connection.allowed(s.id) ? local.directoryHints() : []
+              const instruction =
+                guidance +
+                (hints.length ? ' 可选机制键组合，仅供消歧，不能充当证据 ' + hints.join(' / ') : '')
+              context.set(
+                s.id,
+                local.autoExtract
+                  ? instruction
+                  : '只在需要检索内网方法时调用 synap_context。当前暂停知识提取，不记录事实。',
+              )
+            }
+          } else context.delete(s.id)
         }
       }
     } catch {
@@ -383,6 +431,7 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
     clearTimeout(timer)
     local.cancelExtraction()
     clearInterval(network)
+    if (typeof removeContext === 'function') await removeContext()
     await connection.close()
     await pumping
     await remove()

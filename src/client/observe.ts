@@ -1,10 +1,12 @@
-import { foldChinese, language, resultWords, speculative } from '../shared/language.js'
+import { comparisonAnswer } from './comparison.js'
+import type { Pattern } from '../shared/learning.js'
+import { foldChinese } from '../shared/language.js'
 import { checkDiagnosis } from './diagnosis.js'
 import { verifyRecovery } from './recovery.js'
 import type { Binding, Trace } from './tools.js'
 import { comparable, contrasts, project } from './window.js'
 import { layer, type Evidence } from './results.js'
-import { classify, dictionary, methodSchema, type Method, type Problem } from '../shared/method.js'
+import { dictionary, methodSchema, type Method, type Problem } from '../shared/method.js'
 import { z } from 'zod'
 export interface Event {
   seq: number
@@ -15,6 +17,7 @@ export interface Event {
   surfaceOp?: { op: string }
 }
 export type Observation = {
+  comparison?: Pattern & { arm: 'A' | 'B' }
   role: 'goal' | 'tool' | 'summary'
   action: string[]
   result: string[]
@@ -26,7 +29,7 @@ export type Observation = {
 }
 export type Route = { provider: string; model: string }
 export type Input = {
-  mode?: 'recovery' | 'diagnosis'
+  mode?: 'recovery' | 'diagnosis' | 'comparison'
   topic: Problem
   previous: Method | null
   evidence: Omit<Observation, 'source' | 'binding'>[]
@@ -84,53 +87,6 @@ export function messageText(m: any): string {
         .slice(0, m.role === 'user' || m.source?.kind === 'user' ? undefined : 32000)
     : ''
 }
-const actionRules: Record<string, RegExp> = {
-  reloadConfig: /重载配置|重新加载配置|配置热更新/,
-  invalidateEntry: /清(?:空|除|理)?(?:目标)?缓存|缓存失效|失效缓存/,
-  renewBinding: /重新绑定|重新关联设备/,
-  checkValue: /回读|读回|读取实际值/,
-  recheck: /复验两次|两次复验|连续两次/,
-  inspectSuite: /套件|npm test|node --test|汇总|# tests|ℹ tests|0 passed/i,
-  locateCase: /失败目标|具体用例|用例标识|test-name-pattern/i,
-  parseDiagnostic: /诊断|TS\d{4,5}|tsc|语法检查/i,
-  single: /单跑|单独运行|单独执行|独立运行|single|--filter|--test-name-pattern|isolat/i,
-  group: /组合|整组|一起跑|前序|suite|combined|group/i,
-  reverse: /换序|交换顺序|倒序|reverse/i,
-  wait: /等时|等待|sleep|wait/i,
-  parallel: /并行|并发|parallel|workers/i,
-  serial: /串行|serial|runInBand/i,
-  assert: /test|测试|校验|assert|verify|check|复测|验证/i,
-  reset: /重启|重置|reset|restart/i,
-  baseline: /基线|baseline/i,
-  fixinput: /seed|固定输入|种子/i,
-  inspect: /读取|查看|查询|配置|config|show|get-|inspect|read/i,
-  logs: /日志|log\b|trace/i,
-  lookup: /环境变量|环境配置|effective|override/i,
-  dependency: /依赖|依存|lockfile|npm ls/i,
-  cache: /缓存|cache/i,
-  refresh: /刷新|重选|refresh/i,
-  binding: /绑定|探头|编号|binding/i,
-  owner: /pid|占用|listen|owner/i,
-  change: /修改|更改|修复|edit|write|replace|patch|diff/i,
-  rerun: /复测|重跑|再次测试|rerun|retest/i,
-  compare: /比较|对比|对照|比对|compare|diff/i,
-  consistency: /核对|回读|读回|校对|readback/i,
-  stages: /耗时|计时|时延|分段测量|timing|benchmark/i,
-  request: /请求|request|curl|响应/i,
-  rollback: /rollback|回滚|还原/i,
-  clean: /build|编译|构建|clean/i,
-  sample: /重复|多次|反复|repeat/i,
-  input: /输入|参数|input|参数范围/i,
-  syntax: /parse|格式|解码|decode/i,
-  duplicate: /幂等|重放|重复写/i,
-  resources: /占用|资源|memory|内存/i,
-  checkrisk: /成本|风险|代价|可逆/i,
-  minimal: /最小复现|minimal/i,
-}
-const hits = (s: string, rules: Record<string, RegExp>) => Object.keys(rules).filter((k) => rules[k].test(s))
-export function actionsFor(s: string) {
-  return hits(language(s), actionRules)
-}
 export function observation(
   text: string,
   role: Observation['role'],
@@ -140,15 +96,7 @@ export function observation(
   exit?: unknown,
 ): Observation {
   const outcome = role === 'tool' ? layer(text, error, exit) : undefined
-  if (
-    outcome &&
-    !(
-      outcome.state === 'unknown' &&
-      /^# pass [1-9]\d*\r?\n# fail 0\s*$/.test(text) &&
-      !error &&
-      exit === undefined
-    )
-  ) {
+  if (outcome) {
     const action = Array.from(
       new Set([
         ...(op ?? []),
@@ -173,54 +121,7 @@ export function observation(
       outcome,
     }
   }
-  text = language(text)
-  // Never treat a hypothetical, a quotation or a different case as a fresh trial.
-  if (role === 'goal' && (speculative.test(text) || /另一个(?:项目|对象|用例)|另外一个项目|[?？]/.test(text)))
-    return { role, source, topic: classify(text), action: [], result: ['unconfirmed'] }
-  const normalized = text.replace(
-    /\b0 (?:tests? )?(?:failed|failures?|errors?)\b|\b(?:fail(?:ed|ures?)?|errors?)\s*[:=]?\s*0\b|(?:失败|异常)\s*[:：]?\s*0\b|\b0\s*(?:个)?(?:失败|异常)/gi,
-    ' ',
-  )
-  const { clean, negative, positive } = resultWords(normalized)
-  const result = hits(clean, {
-    skipped:
-      /no tests|\b0 tests? (run|found)|\b0 (?:tests? )?passed\b|\bpass(?:ed)?\s*[:=]?\s*0\b|没有匹配|未执行|没有执行|未运行|跳过|未命中/i,
-    positive: /解决了|读回一致|\bsuccess\b|# pass [1-9]\d*/i,
-    negative: /# fail [1-9]\d*|\berror\b/i,
-    correction: /反例|不对|撤回|推翻|纠正|错了|仍旧失败|没有解决|依然失败|无效|incorrect|regression/i,
-    compared: /对照|换序|控制变量|对比|等时|compare|control group/i,
-    verified: /复测|验证|已复现|retest|verified/i,
-    changed: /变化|不同|已刷新|changed|differs/i,
-    unchanged: /相同|仍然|依旧|未变化|unchanged/i,
-  })
-  if (positive && !result.includes('positive')) result.push('positive')
-  if (negative && !result.includes('negative')) result.push('negative')
-  if (role === 'goal' && /(怎么|如何|是否|能否|[?？])/.test(text) && result.includes('verified'))
-    result.splice(result.indexOf('verified'), 1)
-  if (error === 'unknown' || result.includes('skipped') || /\b0 (?:tests? )?passed\b/i.test(text))
-    result.splice(0, result.length, error || 'skipped')
-  else if (error === 'failure' || /不通过|未通过|无法通过|没有通过/i.test(text)) {
-    if (result.includes('positive')) result.splice(result.indexOf('positive'), 1)
-    if (!result.includes('negative')) result.push('negative')
-  }
-  if (role === 'tool' && result.includes('positive') && result.includes('negative'))
-    result.splice(0, result.length, 'unknown')
-  return { role, source, topic: classify(text), action: op ?? actionsFor(text), result }
-}
-export function localFacts(text: string) {
-  return text
-    .split(/[\r\n]/)
-    .filter(
-      (line) =>
-        line.length > 3 &&
-        line.length <= 360 &&
-        !secret(line) &&
-        !/[?？]|怎么|为何|如何|多少|请问/.test(foldChinese(line)) &&
-        /(?:本机|当前|这台|环境|配置|版本|目录|路径|端口|设备|操作系统|平台|host|version|port|path|config).{0,30}(?:为|是|位于|使用|等于|默认|[=:：]|\d+\.)/i.test(
-          foldChinese(line),
-        ),
-    )
-    .slice(0, 6)
+  return { role, source, action: op ?? [], topic: [], result: [role === 'tool' ? 'unknown' : 'unconfirmed'] }
 }
 const realPair = (rows: readonly { role: string; result: string[] }[]) =>
   ['positive', 'negative'].every((result) => rows.some((r) => r.role === 'tool' && r.result.includes(result)))
@@ -249,7 +150,10 @@ export function eligible(events: Observation[], delta: number, previous: Method 
   return score >= 3
 }
 export function validated(input: Input, raw: unknown) {
-  const out = extraction.parse(typeof raw === 'string' ? JSON.parse(raw) : raw)
+  const reply = typeof raw === 'string' ? JSON.parse(raw) : raw
+  const out = extraction.parse(input.mode === 'comparison' ? comparisonAnswer(input, reply) : reply)
+  if (input.mode === 'comparison') return out
+  if (out.method?.pattern) throw Error('unwitnessed comparison')
   if (out.op === 'none') {
     if (out.method || out.evidence.length) throw Error('unexpected method')
     return out

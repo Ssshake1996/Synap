@@ -34,6 +34,8 @@ function events(l: Personal, s: string, goal = '用例单跑通过但整组失�
   let seq = (l.seq(s) ?? -1) + 1
   const send = (type: string, data: any) => l.ingest(s, { seq: seq++, type, data }, route)
   send('user/message', { source: { kind: 'user' }, content: text(goal) })
+  if (goal.startsWith('本机版本'))
+    send('tool/call', { name: 'synap_context', arguments: { items: [{ role: 'fact', keys: ['1'] }] } })
   const calls = wait ? ['等时等待后测试'] : ['单跑测试', '整组测试']
   calls.forEach((cmd, i) =>
     send('tool/call', {
@@ -342,12 +344,15 @@ test('Two PCs, actual HTTP + PostgreSQL + MCP, revisions, no duplicate bodies, d
   assert.equal(a.panel().stats.sending, 0)
   assert.equal(a.browse().stats.queued, 0)
   assert.equal((await db.search('order')).length, 1)
-  assert.match(await B.recall('before', '单跑正常一起跑失败', 2000), /共享状态/)
+  assert.match(
+    await B.recall('before', { goals: [{ kind: 'question', problem: 'order' }] }, 2000),
+    /共享状态/,
+  )
   const first = (await db.search('order'))[0]
   assert(first)
   b.setAutoExtract(false)
-  assert.match(await B.recall('after', '单跑正常一起跑失败', 2000), /共享状态/)
-  assert.equal(await B.recall('after', '单跑正常一起跑失败', 2000), '')
+  assert.match(await B.recall('after', { goals: [{ kind: 'question', problem: 'order' }] }, 2000), /共享状态/)
+  assert.equal(await B.recall('after', { goals: [{ kind: 'question', problem: 'order' }] }, 2000), '')
   b.setAutoExtract(true)
   b.ingest(
     'after',
@@ -369,7 +374,14 @@ test('Two PCs, actual HTTP + PostgreSQL + MCP, revisions, no duplicate bodies, d
   assert(!('team' in b.panel()) && !('team' in b.panel().stats))
   assert.equal((await db.queue()).reports.length, 0)
   assert.equal((await db.get(first.id)).revision, 1)
-  assert.equal(await B.recall('different', '无法控制顺序，单跑正常', 2000), '')
+  assert.equal(
+    await B.recall(
+      'different',
+      { goals: [{ kind: 'question', problem: 'order', missing: ['serial'] }] },
+      2000,
+    ),
+    '',
+  )
   const client = new Client({ name: 'fixture', version: '1.0.0' })
   await client.connect(new StreamableHTTPClientTransport(new URL(url + '/mcp')))
   t.after(() => client.close())
@@ -387,13 +399,13 @@ test('Two PCs, actual HTTP + PostgreSQL + MCP, revisions, no duplicate bodies, d
   }
   assert.equal((await tool('knowledge_search', { problem: 'order' })).methods[0].id, first.id)
   assert((await tool('knowledge_related', { id: first.id })).graph.length >= 6)
-  assert.equal((await fetch(url + '/v1/report', { method: 'POST' })).status, 404)
+  assert.equal((await fetch(url + '/v2/report', { method: 'POST' })).status, 404)
   await A.run()
   await B.run()
   events(b, 'two')
   await b.drain(model)
   await B.run()
-  assert.equal(requests.filter((x) => x === '/v1/proposals').length, 1)
+  assert.equal(requests.filter((x) => x === '/v2/proposals').length, 1)
   // An unauthenticated member cannot overwrite a published method.
   const correction = { requestId: randomUUID(), method: revision, base: { id: first.id, revision: 1 } }
   assert.equal((await db.submit(correction, randomUUID())).state, 'stale')
@@ -411,7 +423,7 @@ test('Two PCs, actual HTTP + PostgreSQL + MCP, revisions, no duplicate bodies, d
   await a.drain(() => {
     throw Error('private extraction')
   })
-  assert.equal(await A.recall('private', '单跑测试', 2000), '')
+  assert.equal(await A.recall('private', { goals: [{ kind: 'question', problem: 'order' }] }, 2000), '')
   assert.equal(requests.length, n)
   events(offline, 'late')
   await offline.drain(model)
@@ -444,7 +456,7 @@ test('Two PCs, actual HTTP + PostgreSQL + MCP, revisions, no duplicate bodies, d
   assert.equal((await tool('knowledge_get', { id: first.id })).state, 'unavailable')
   assert.equal((await db.submit({ requestId: randomUUID(), method: card }, randomUUID())).state, 'banned')
   assert.equal((await db.submit({ requestId: randomUUID(), method: revision }, randomUUID())).state, 'banned')
-  const resp = await fetch(url + '/v1/proposals', {
+  const resp = await fetch(url + '/v2/proposals', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
@@ -454,7 +466,7 @@ test('Two PCs, actual HTTP + PostgreSQL + MCP, revisions, no duplicate bodies, d
   })
   assert.equal(resp.status, 400)
   assert.equal((await fetch(url + '/health', { headers: { Origin: 'https://invalid.example' } })).status, 403)
-  assert.equal((await fetch(url + '/v1/admin', { method: 'POST' })).status, 404)
+  assert.equal((await fetch(url + '/v2/admin', { method: 'POST' })).status, 404)
 })
 test('Crash replay, branch privacy, no false success, late result cancelled', async () => {
   const f = join(root(), 'x.sqlite')
@@ -581,7 +593,7 @@ test('20 offline sessions, deterministic crash/reopen, one team submission, no m
     http = httpServer(db)
   let submitted = 0
   http.on('request', (r) => {
-    if (r.url === '/v1/proposals') submitted++
+    if (r.url === '/v2/proposals') submitted++
   })
   await new Promise<void>((r) => http.listen(0, '127.0.0.1', r))
   t.after(async () => {

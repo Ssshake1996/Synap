@@ -36,7 +36,7 @@ def manifest(path):
 
 # Check actual Unicode after JSON parsing, including valid UTF-8 that encodes the wrong Chinese text.
 descriptions = {
-    "package.json": "Synap 内网团队知识库，从中文会话和工具轨迹中提炼、检索与组合可复用的方法。",
+    "package.json": "Synap 内网团队知识库，从中英文混合会话和工具轨迹中提炼、检索与组合可复用的方法。",
     "plugin/package.json": "Synap · 个人保留事实，团队共享方法",
     "plugin/.codex-plugin/plugin.json": "从会话和工具轨迹提炼团队方法",
 }
@@ -85,7 +85,7 @@ with zipfile.ZipFile(root / pilot) as z:
     for line in z.read("SHA256SUMS.txt").decode("utf8").splitlines():
         digest,name = line.split()
         require(hashlib.sha256(z.read(name)).hexdigest() == digest,name)
-required = {"src/server/doctor.ts","tests/chinese.test.ts","src/shared/language.ts","fixtures/chinese.json","AGENTS.md","tests/publication.test.ts","src/server/agent.ts","src/shared/intranet.ts","scripts/sign-bundle.mjs","scripts/update-key.pub","evals/transfer.ts","tests/rc2.test.ts","tests/dashboard.test.ts","src/client/dashboard.ts","fixtures/continuations.json", ".github/workflows/ci.yml", ".github/workflows/release.yml",
+required = {"src/client/frame.ts", "src/client/comparison.ts","src/server/concepts.ts","src/shared/learning.ts","fixtures/recorded-frames.json","tests/open.test.ts","evals/mixed.json","evals/open-model.mjs","examples/open.ts","src/server/doctor.ts","tests/chinese.test.ts","src/shared/language.ts","fixtures/chinese.json","AGENTS.md","tests/publication.test.ts","src/server/agent.ts","src/shared/intranet.ts","scripts/sign-bundle.mjs","scripts/update-key.pub","evals/transfer.ts","tests/rc2.test.ts","tests/dashboard.test.ts","src/client/dashboard.ts","fixtures/continuations.json", ".github/workflows/ci.yml", ".github/workflows/release.yml",
             "fixtures/business.json", "fixtures/diagnosis.json", "examples/replay.ts",
             "examples/compose.ts", "examples/probe.mjs", "evals/expected.json", "evals/run.ts",
             "tsconfig.dev.json", "scripts/verify_packages.py", "scripts/smoke-server.mjs",

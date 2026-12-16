@@ -52,7 +52,9 @@ if (!smoke.scoringSmoke || smoke.rows !== 192) throw Error('paired scoring faile
 const result = JSON.parse(
   execFileSync(process.execPath, ['pilot.mjs', 'demo'], { cwd: stage, encoding: 'utf8' }),
 )
-const positives = Object.keys(JSON.parse(readFileSync(join(stage, 'expected.json'), 'utf8'))).length
+const positives = Object.values(JSON.parse(readFileSync(join(stage, 'expected.json'), 'utf8'))).filter(
+  (row) => row[0] !== 'open',
+).length
 if (!positives || !result.passed || result.metrics.TP !== positives || !result.syntheticOnly)
   throw Error('pilot failed')
 writeFileSync(

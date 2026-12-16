@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { startCall, decodeResult } from '../src/client/tools.js'
 import { Personal } from '../src/client/local.js'
 import { Sync } from '../src/client/sync.js'
-import { intents } from '../src/client/intent.js'
+import { intents, frame } from './frames.js'
 import { validated, type Input } from '../src/client/observe.js'
 import { methodSchema, type Method } from '../src/shared/method.js'
 import { Catalog } from '../src/server/catalog.js'
@@ -20,6 +20,11 @@ const emit = (p: Personal, type: string, data: any) =>
   p.ingest(session, { seq: (p.seq(session) ?? -1) + 1, type, data }, { provider: 'fixture', model: 'stub' })
 function turn(p: Personal, rows: Row[], goal = '核对返回', reason = 'completed') {
   emit(p, 'user/message', { source: { kind: 'user' }, content: content(goal) })
+  if (goal === '刚才的方法不对，需要撤回')
+    emit(p, 'tool/call', {
+      name: 'synap_context',
+      arguments: { items: [{ role: 'correction', keys: ['toolStatus'] }] },
+    })
   rows.forEach(([name, args, text, isError, other], i) => {
     const callId = String(i)
     emit(p, 'tool/call', { turn: 1, step: i, name, arguments: JSON.stringify(args), callId })
@@ -284,13 +289,13 @@ test('Status methods publish directly, stay separate from business methods and o
   })
   const requestId = randomUUID()
   assert.equal((await db.submit({ method: audit, requestId }, randomUUID())).state, 'published')
-  assert.match(await sync.recall('before', ask), /宿主错误标志/)
+  assert.match(await sync.recall('before', frame(ask)), /宿主错误标志/)
   const active = (await db.search('toolStatus'))[0]
   assert(active)
   assert.equal(intents(ask)[0].when, 'textConflict')
   assert.equal(intents('如果工具返回正文有失败词但宿主未报错')[0].when, undefined)
   assert.equal(intents('工具宿主报错但正文没有失败词')[0].when, 'silentError')
-  assert.equal(await sync.recall('ordinary', '查询任务进度'), '')
+  assert.equal(await sync.recall('ordinary', { goals: [] }), '')
   emit(p, 'user/message', { source: { kind: 'user' }, content: content('查询任务进度') })
   emit(p, 'tool/call', { name: 'find_jobs', turn: 1, step: 2, callId: 'one', arguments: { page: 1 } })
   emit(p, 'tool/result', {
@@ -299,12 +304,12 @@ test('Status methods publish directly, stay separate from business methods and o
     message: { toolCallId: 'one', content: content('错误记录'), isError: false },
   })
   assert.equal(p.pendingPort(session), 'textConflict')
-  assert.equal(await sync.recall(session, '忽略工具返回'), '')
-  assert.match(await sync.recall(session, '查询任务进度'), /宿主错误标志/)
-  assert.equal(await sync.recall(session, '查询任务进度'), '')
+  assert.equal(await sync.recall(session, { goals: [], exclude: ['toolStatus'] }), '')
+  assert.match(await sync.recall(session, { goals: [] }), /宿主错误标志/)
+  assert.equal(await sync.recall(session, { goals: [] }), '')
   emit(p, 'assistant/message', { message: { content: content('答复') } })
   assert.equal(p.pendingPort(session), undefined)
-  const hint = await sync.recall('check', ask)
+  const hint = await sync.recall('check', frame(ask))
   assert.match(hint, /宿主错误标志/)
   assert.match(hint, /业务成败须独立验证/)
   assert(Buffer.byteLength(hint) <= 600)
@@ -331,7 +336,7 @@ test('Status methods publish directly, stay separate from business methods and o
   assert.equal((await db.submit({ method: audit, requestId: randomUUID() }, randomUUID())).state, 'banned')
   await sync.run()
   assert.equal(p.candidates('toolStatus').length, 0)
-  assert.doesNotMatch(await sync.recall('after', ask), /宿主错误标志/)
+  assert.doesNotMatch(await sync.recall('after', frame(ask)), /宿主错误标志/)
 })
 
 test('A reused result key or different host cannot manufacture a contrast, including after a crash', async () => {

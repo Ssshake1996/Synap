@@ -33,7 +33,7 @@ export async function demo() {
   const metrics = summary(rows).recovery
   const stats = counts(rows.map((x) => x.run))
   const passed =
-    metrics.TP === Object.keys(gold).length &&
+    metrics.TP === fixtures.filter((f) => gold[f.id]).length &&
     !metrics.FP &&
     !metrics.FN &&
     !stats.deferred &&

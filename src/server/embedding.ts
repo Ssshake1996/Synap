@@ -1,3 +1,4 @@
+import { terms } from '../shared/learning.js'
 import { checkUrl, sha, render, methodSchema, actions, problems, observations } from '../shared/method.js'
 import type { Store } from './storage.js'
 import type { Goal } from '../shared/plan.js'
@@ -60,6 +61,7 @@ export class Semantics {
     // Build from dictionary entries only. Text, logs and local observations never enter here.
     const words = [
       problems[g.problem],
+      ...terms(g.facets ?? {}),
       g.when ? observations[g.when] : '',
       ...g.actions.map((x) => actions[x]),
     ].join(' ')

@@ -1,9 +1,10 @@
-import { language } from './language.js'
+import { patternSchema, patternTitle, procedure, terms, type Pattern } from './learning.js'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 
 // Only these concepts can cross the personal / team data boundary. Never interpolate user strings.
 export const problems = {
+  open: '跨领域对照',
   order: '单跑通过，组合执行失败',
   tests: '测试执行结果与失败目标核对',
   toolStatus: '核对工具调用的执行状态与返回正文',
@@ -178,12 +179,41 @@ export function recoveryMethod(topic: z.infer<typeof problem>, r: Recovery) {
     recovery: r,
   }
 }
+export function comparisonMethod(pattern: Pattern) {
+  return {
+    problem: 'open',
+    pattern,
+    preconditions: [
+      'identity',
+      'isolate',
+      'fixture',
+      'observe',
+      'compare',
+      'safe',
+      ...(pattern.factor === 'arrival'
+        ? ['serial']
+        : ['age', 'boundary'].includes(pattern.factor)
+          ? ['clock']
+          : []),
+      ...(pattern.measure === 'count' ? ['counter'] : []),
+    ],
+    steps: ['baseline', 'inspect', 'reset', 'change', 'inspect', 'compare'],
+    branches: [
+      { when: 'different', then: 'limit' },
+      { when: 'same', then: 'pause' },
+      { when: 'unstable', then: 'pause' },
+    ],
+    verify: 'compare',
+    stop: 'incomparable',
+  }
+}
 export const methodSchema = z
   .strictObject({
     problem,
+    pattern: patternSchema.optional(),
     recovery: recovery.optional(),
-    preconditions: z.array(choice(conditions)).min(1).max(6).refine(unique),
-    steps: z.array(choice(actions)).min(2).max(10).refine(unique),
+    preconditions: z.array(choice(conditions)).min(1).max(8).refine(unique),
+    steps: z.array(choice(actions)).min(2).max(10),
     branches: z
       .array(z.strictObject({ when: choice(observations), then: choice(actions) }))
       .min(1)
@@ -193,6 +223,22 @@ export const methodSchema = z
     stop: choice(stops),
   })
   .superRefine((m, c) => {
+    if (m.pattern || m.problem === 'open') {
+      const expected = m.pattern && comparisonMethod(m.pattern)
+      if (
+        !expected ||
+        m.problem !== 'open' ||
+        m.recovery ||
+        m.verify !== expected.verify ||
+        m.stop !== expected.stop ||
+        m.steps.join() !== expected.steps.join() ||
+        [...m.preconditions].sort().join() !== expected.preconditions.sort().join() ||
+        m.branches.length !== expected.branches.length ||
+        expected.branches.some((b) => !m.branches.some((x) => x.when === b.when && x.then === b.then))
+      )
+        c.addIssue({ code: 'custom', message: '对照必须保留固定初态、两组读回和停止条件' })
+    } else if (m.preconditions.length > 6) c.addIssue({ code: 'custom', message: '前提过多' })
+    else if (!unique(m.steps)) c.addIssue({ code: 'custom', message: '缺少重复操作的对照契约' })
     if (m.recovery) {
       const expected = recoveryMethod(m.problem, m.recovery)
       const { ineffective, correction } = m.recovery
@@ -274,7 +320,7 @@ export function fp(m: Method) {
 }
 export function describe(m: Method) {
   return {
-    title: problems[m.problem],
+    title: m.pattern ? patternTitle(m.pattern) : problems[m.problem],
     ...(m.recovery
       ? {
           counterexample: m.recovery.ineffective
@@ -283,7 +329,7 @@ export function describe(m: Method) {
         }
       : {}),
     requires: m.preconditions.map((k) => conditions[k]),
-    steps: m.steps.map((k) => actions[k]),
+    steps: m.pattern ? procedure(m.pattern) : m.steps.map((k) => actions[k]),
     branches: m.branches.map((b) => observations[b.when] + ' → ' + actions[b.then]),
     verify: verifications[m.verify],
     stop: stops[m.stop],
@@ -301,40 +347,10 @@ export function render(m: Method) {
     '边界 ' + d.stop,
   ].join('\n')
 }
-export const labels: Record<Problem, RegExp> = {
-  toolStatus:
-    /(?:宿主|工具(?:调用|返回|结果|执行|输出)|isError|tool[ /_-]?result).{0,38}(?:正文|状态|错误|失败|报错|成败|成功|isError|退出码)|(?:正文|错误词|失败词).{0,32}(?:宿主|工具调用|isError)/i,
-  order:
-    /单跑|单测通过|单独.{0,10}(过|正常)|顺序|前序|用例.{0,8}(一起|组合)|整组|一起跑|等时等待|test order|in isolation/i,
-  tests: /套件|测试汇总|测试执行|测试结果|断言|失败目标|用例.{0,5}(?:跳过|计数|失败项)|\bTAP\b|0 passed/i,
-  flaky: /偶发|间歇|随机失败|不稳定|flaky|intermittent/i,
-  slow: /超时|缓慢|延迟|卡顿|性能|timeout|slow|latency|耗时/i,
-  cache: /缓存|cache|旧数据|陈旧|过期|读到旧值|脏读|热读|冷读/i,
-  config: /配置|环境变量|参数不生效|config|settings|\.env/i,
-  build: /TS\d{4,5}|\btsc\b|类型检查|依赖|打包|构建|编译|build|compile|dependency|cannot find module/i,
-  regression: /回退|回归|升级后|变更后|regression/i,
-  connection:
-    /连接|请求|网络|响应|接口|connect|http|fetch failed|API\b|\b(?:DNS|ECONNREFUSED|ENOTFOUND|ECONNRESET|502|504)\b/i,
-  data: /数据.{0,5}(丢失|重复|不一致)|重复写|幂等|不一致|去重|多次写|duplicate|idempoten/i,
-  startup: /起不来|启动|端口|监听|端口被占|start up|port\b|listen|EADDRINUSE/i,
-  resource: /占用|资源|内存|泄漏|句柄|memory|resource|leak/i,
-  state: /探头|旧编号|设备|刷新|绑定|切换|状态|refresh|binding|stale/i,
-  encoding:
-    /字符集|显示成问号|UTF[- ]?8|GB(?:K|18030)|解码|解析|编码|乱码|序列化|格式|encoding|decode|parse error/i,
-  concurrency: /并发|并行|竞争|竞态|concurrency|race condition|parallel/i,
-  deploy: /部署|回滚|发布失败|deploy|rollback/i,
-  design: /方案|选型|评估|权衡|成本|比较|对比|trade.?off|alternative/i,
-}
-export function classify(s: string): Problem[] {
-  s = language(s)
-  const a = (Object.keys(labels) as Problem[]).filter(
-    (k) => labels[k].test(s) || s.includes(problems[k]) || s === k,
-  )
-  return a
-}
 export function methodTerms(m: Method) {
   return [
     m.problem,
+    ...terms(m.pattern ?? {}),
     ...m.preconditions,
     ...m.steps,
     ...m.branches.flatMap((b) => [b.when, b.then]),

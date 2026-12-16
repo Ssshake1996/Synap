@@ -1,15 +1,17 @@
-# Synap 1.1.0-rc.6 · 中文提取、召回与部署自检
+# Synap 1.2.0-rc.1 · 开放方法与混合语言检索
 
-**[面向运维与 Agent 的中文部署指南](https://github.com/Ssshake1996/Synap/blob/v1.1.0-rc.6/DEPLOY.zh-CN.md)** 也随服务包和源码包提供。长期团队使用可选外置 PostgreSQL + pgvector，隔离试验可选内置 PGlite。
+供内网小范围试用。DSH 主模型可用本机工具 `synap_context` 解释多问、已观察分支、假设和排除条件。新机制可由变量、测量、范围与验证步骤组成，不需要预设问题族。模板区分 PostgreSQL 状态查询、重载信号、NGINX 检查与重载等操作。插件不会根据建议自动执行命令。
 
-- 支持更多中文口语、常见繁体技术字、全角字符和中英混排。“等时等待没超时”不会触发“等待也失败”分支。
-- 支持指定中文工具回执和测试摘要。复验必须是同一目标、同一判据。中英字段冲突时停止提取。
-- 本机事实搜索保留原文。根项目补充中文描述，打包时用 UTF-8 校验源码与包内元数据。
+**升级前请阅读[部署指南](https://github.com/Ssshake1996/Synap/blob/v1.2.0-rc.1/DEPLOY.zh-CN.md)。** 团队端只提供 `/v2` 同步协议，独立 MCP 保持 `/mcp` 和五个只读工具。备份个人库、团队库、配置、独立删除档案。准备离线 tgz 后成套切换。原有 DSH 模型、可选服务端模型和更新服务应由运维配置在获准内网。
 
-## 升级顺序
+## 验收结果
 
-1. 用 `SHA256SUMS.txt` 校验服务、插件、源码和试用工具四个文件。暂停写入，保留原配置与团队库、最新独立删除档案和个人库备份。先解压 `synap-server-1.1.0-rc.6.zip`，按指南连接原库。从 RC4 或更早版本升级时，符合条件的历史待审项会直接发布。
-2. 服务启动后运行 `node dist/server/doctor.js`。核对原库编号和 5 个只读 MCP 工具。再从成员网络检查统一入口。自动更新另用 `synap-updates-1.1.0-rc.6.zip`，部署后加 `--updates` 检查签名清单和包摘要。
-3. 安装 `dsh-synap-1.1.0-rc.6.tgz` 并重启 DSH。首次升级会重建本机事实索引。旧版已保护会话继续隔离，新会话中的“仅本地”字样不能阻止共享。需要暂停时提前关闭自动提取，已有的合格队列仍会同步。
+- 163 项自动化测试通过，含 48 项边界对照。隔离 PostgreSQL 18.1 与 pgvector 0.8.1 完成冷备、删除后恢复、再启动验证。
+- 使用真实模型与合成业务，快照反序、跨日归属、重复投递三条方法均成功发布并从独立会话召回。验证器需要提供 `synap.paired/1` 受控读回契约。
+- 24 个中英文、SQL 与命令问题的两轮结构化工具实测分别满足 17 和 14 题。末轮有 8 次参数不合规、1 次没有工具调用、1 次漏掉变量。模型理解仍不稳定。未使用真实个人会话，未验证生产环境解题收益。详见[验收记录](https://github.com/Ssshake1996/Synap/blob/v1.2.0-rc.1/ACCEPTANCE.md)。
 
-[验收记录](https://github.com/Ssshake1996/Synap/blob/v1.1.0-rc.6/ACCEPTANCE.md) · [开发与流水线](https://github.com/Ssshake1996/Synap/blob/v1.1.0-rc.6/AGENTS.md)。中文回归与离线合成用例仅用于检查行为边界，真实团队收益待另行验证。
+## 获取与复测
+
+成员下载 `dsh-synap-1.2.0-rc.1.tgz`。服务端、源码和试用工具分别对应 server、source、pilot 压缩包，对照 `SHA256SUMS.txt`。可选的 `synap-updates-1.2.0-rc.1.zip` 独立签名，解压后部署到内网 `/updates/`，执行 `doctor.js --updates` 检查。
+
+源码包包含示例、公开语料、测试和 GitHub Actions。运行 `npm ci`、`npm run example:open`、`npm run example:compose`、`npm run accept`。真实模型验收另需[显式选择本地适配器](https://github.com/Ssshake1996/Synap/tree/v1.2.0-rc.1/evals)。

@@ -1,3 +1,4 @@
+import { facet, terms, conceptRef } from './learning.js'
 import { z } from 'zod'
 import {
   actions,
@@ -14,16 +15,40 @@ export const branch = pick(observations)
 const end = z.strictObject({ id: z.uuid(), revision: z.int().positive() })
 // Pin the prior prefix. A branch observed at B must never be applied to a replacement B.
 export const continuation = z.strictObject({ root: end, via: end, at: end, when: branch })
-export const requestGoal = z.strictObject({
-  follow: continuation.optional(),
-  problem,
-  when: branch.optional(),
+export const requestGoal = z
+  .strictObject({
+    follow: continuation.optional(),
+    problem: problem.default('open'),
+    facets: facet.optional(),
+    when: branch.optional(),
+    actions: z.array(pick(actions)).max(8).default([]),
+    conditional: z.boolean().default(false),
+    single: z.boolean().default(false),
+    mixed: z.boolean().default(false),
+    exclude: z.array(problem).max(4).default([]),
+    missing: z.array(pick(conditions)).max(6).default([]),
+  })
+  .refine(
+    (g) =>
+      !g.exclude.includes(g.problem) &&
+      (g.problem !== 'open' || terms(g.facets ?? {}).length > 0 || g.actions.length > 0),
+    '缺少可共享目标或目标已排除',
+  )
+export const searchRequest = z.strictObject({
+  family: conceptRef.optional(),
+  problem: problem.default('open'),
+  facets: facet.optional(),
   actions: z.array(pick(actions)).max(8).default([]),
-  conditional: z.boolean().default(false),
-  single: z.boolean().default(false),
-  mixed: z.boolean().default(false),
-  exclude: z.array(problem).max(4).default([]),
-  missing: z.array(pick(conditions)).max(6).default([]),
+  limit: z.int().min(1).max(25).default(5),
+})
+export const outcome = z.strictObject({
+  installation: z.uuid(),
+  id: z.uuid(),
+  revision: z.int().positive(),
+  hash: z.string().regex(/^[0-9a-f]{64}$/),
+  verdict: z.enum(['supports', 'refutes']),
+  protocol: z.literal('synap.paired/1'),
+  origin: z.enum(['independent', 'assisted']),
 })
 export const goals = z.strictObject({ goals: z.array(requestGoal).min(1).max(3) })
 export type Goal = z.infer<typeof requestGoal>

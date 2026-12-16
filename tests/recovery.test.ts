@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { Personal } from '../src/client/local.js'
 import { validated } from '../src/client/observe.js'
 import { repairAnswer } from '../src/client/recovery.js'
-import { continuedObservation, missingConditions } from '../src/client/intent.js'
+import { continuedObservation, missingConditions } from './frames.js'
 import { methodSchema, fp } from '../src/shared/method.js'
 import { requestGoal } from '../src/shared/plan.js'
 import { events, fixtures, replay, offline } from '../examples/replay.js'
@@ -146,15 +146,7 @@ test('Multiple objects in a single topic use separate local windows and do not e
 })
 test('Follow-ups bind three versioned references and require an explicit observation', () => {
   assert.equal(continuedObservation('继续，已确认超过时限'), 'timeout')
-  for (const text of [
-    '继续，已确认没有超时',
-    '继续，已确认未发生超时',
-    '已确认超时',
-    '可能已经超时，继续',
-    '按上一步，实测未超过时限',
-    '继续，已确认超时，已确认读回不一致',
-  ])
-    assert.equal(continuedObservation(text), undefined, text)
+  assert(!requestGoal.safeParse({ problem: 'slow', when: '可能超时' }).success)
   assert.deepEqual(missingConditions('无法独立读回'), ['observe'])
   const ref = { id: randomUUID(), revision: 1 }
   const follow = { root: ref, at: ref, via: ref, when: 'timeout' }

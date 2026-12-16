@@ -15,7 +15,7 @@ import { internal, serviceRoot } from '../src/dsh/service.js'
 import { Connection } from '../src/dsh/connection.js'
 import { httpServer } from '../src/server/http.js'
 import { Catalog } from '../src/server/catalog.js'
-import { intents } from '../src/client/intent.js'
+import { intents, frame } from './frames.js'
 import { type Method, methodSchema } from '../src/shared/method.js'
 import { type Event } from '../src/client/observe.js'
 
@@ -51,7 +51,7 @@ async function backend() {
   }
 }
 test('Only one normalized intranet endpoint, including proxy prefixes', () => {
-  for (const suffix of ['', '/', '/v1', '/mcp/', '/updates/'])
+  for (const suffix of ['', '/', '/v2', '/mcp/', '/updates/'])
     assert.equal(serviceRoot('https://TEAM.intra/team' + suffix), 'https://team.intra/team')
   for (const bad of [
     'http://team',
@@ -450,7 +450,7 @@ test('37 prompts through real HTTP, reviewed routes, 2-hop continuation and coun
   }
   assert.equal(Object.values(q).flat().length, 37)
   for (const [i, query] of q.start.entries()) {
-    const r = await sync.recall(randomUUID(), query, 1200)
+    const r = await sync.recall(randomUUID(), frame(query), 1200)
     const real = i < 5 || i === 14
     assert.equal(r.includes('等时等待也能复现'), real, query)
     if (real) assert(r.includes('分段计时'), query)
@@ -460,15 +460,15 @@ test('37 prompts through real HTTP, reviewed routes, 2-hop continuation and coun
   for (const group of ['ok', 'neg', 'exclude'])
     for (const query of q[group]) {
       const id = randomUUID()
-      const hint = await sync.recall(id, q.start[0], 1200)
+      const hint = await sync.recall(id, frame(q.start[0]), 1200)
       assert(hint.includes('分段计时'), query)
-      assert.equal(await sync.recall(id, q.start[0], 1200), '')
-      const r = await sync.recall(id, query, 1200)
+      assert.equal(await sync.recall(id, frame(q.start[0]), 1200), '')
+      const r = await sync.recall(id, frame(query), 1200)
       assert.equal(r.includes('独立读回'), group === 'ok', query)
       if (group === 'ok') assert(r.includes('若缓存'))
     }
   const last = randomUUID()
-  await sync.recall(last, graph.first, 1200)
+  await sync.recall(last, frame(graph.first), 1200)
   await db.relations.vote({
     id: age.id,
     revision: age.rev + 1,
@@ -476,9 +476,9 @@ test('37 prompts through real HTTP, reviewed routes, 2-hop continuation and coun
     verdict: 'refutes',
     protocol: 'paired-repeat-v1',
   })
-  assert(!(await sync.recall(last, graph.next, 1200)).includes('独立读回'))
+  assert(!(await sync.recall(last, frame(graph.next), 1200)).includes('独立读回'))
   await db.govern(b.id, 'delete', 1)
-  assert(!(await sync.recall(randomUUID(), graph.first, 1200)).includes('分段计时'))
+  assert(!(await sync.recall(randomUUID(), frame(graph.first), 1200)).includes('分段计时'))
 })
 
 import { demo, score, freeze } from '../evals/transfer.js'

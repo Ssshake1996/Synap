@@ -1,8 +1,8 @@
-# Synap 1.1.0-rc.6 · 我的知识
+# Synap 1.2.0-rc.1 · 我的知识
 
 适用于 DeepSeek Harness 的内网插件。团队运维部署服务并分发插件，成员无需另填 Synap 账号或令牌。默认连接 `https://synap.internal`。首次提取使用宿主已配置的 Agent 模型，可能增加用量，只应启用获准的内网模型路由。
 
-RC6 能识别“单独跑没问题、合跑挂了”等表达，支持常用繁体技术词、全角数字、中英混排和部分中文工具字段。引用、猜测和被否定的观察不能证明故障。首次升级会重建本机事实索引，保留原文。运维参阅[中文部署指南](https://github.com/Ssshake1996/Synap/blob/v1.1.0-rc.6/DEPLOY.zh-CN.md)。
+请与 1.2 版团队端成套升级。主 Agent 用本机 `synap_context` 解释中英混合提问、已观测分支和待核对条件。内网 MCP 仍有五个只读工具。未调用本机工具、参数不完整或无法核对修订时，可能没有提示。业务目标必须有独立工具证据。`SHOW`、`pg_reload_conf()`、`nginx -t` 和重载信号具有不同含义，均不自动执行。参阅[部署指南](https://github.com/Ssshake1996/Synap/blob/v1.2.0-rc.1/DEPLOY.zh-CN.md)。
 
 | 我的进度 | 本机统计口径 |
 | --- | --- |

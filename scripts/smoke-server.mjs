@@ -46,7 +46,7 @@ const fire = async () => {
       }
     }
     assert.deepEqual(ready, { ok: true, version: process.env.EXPECTED_VERSION })
-    const meta = await (await fetch(host + '/v1/bootstrap')).json()
+    const meta = await (await fetch(host + '/v2/bootstrap')).json()
     assert.equal(meta.cursor, 0)
     const diagnostic = ['dist/server/doctor.js', '--url', host]
     const report = JSON.parse(cli(diagnostic))
@@ -68,16 +68,16 @@ const fire = async () => {
       assert.equal(JSON.parse(probe.stdout).stage, stage)
       assert(!probe.stdout.includes(host))
     }
-    assert.equal((await (await fetch(host + '/v1/bootstrap')).json()).cursor, 0)
+    assert.equal((await (await fetch(host + '/v2/bootstrap')).json()).cursor, 0)
     const plan = await (
-      await fetch(host + '/v1/plan', {
+      await fetch(host + '/v2/plan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ goals: [{ problem: 'order', when: 'waitFails' }] }),
       })
     ).json()
     assert.equal(plan.paths[0].reason, 'missing')
-    assert.equal((await fetch(host + '/v1/admin', { method: 'POST' })).status, 404)
+    assert.equal((await fetch(host + '/v2/admin', { method: 'POST' })).status, 404)
     JSON.parse(cli(['dist/server/admin.js', 'stats']))
     assert.equal(JSON.parse(cli(['dist/server/admin.js', 'agent'])).publication, 'direct')
     assert.equal(JSON.parse(cli(['dist/server/admin.js', 'list'])).pending.length, 0)

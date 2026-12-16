@@ -1,4 +1,6 @@
-import { foldChinese, language } from '../shared/language.js'
+import { decodeFrame, intents } from './frame.js'
+import { windows } from './comparison.js'
+import { foldChinese } from '../shared/language.js'
 import { record, recent, groupFact } from './dashboard.js'
 import { diagnosis } from './diagnosis.js'
 import { recoveries, realTopic } from './recovery.js'
@@ -8,7 +10,6 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import {
-  classify,
   describe,
   problems,
   fp,
@@ -22,7 +23,7 @@ import {
 } from '../shared/method.js'
 import {
   eligible,
-  localFacts,
+  secret,
   messageText,
   observation,
   privateText,
@@ -76,18 +77,29 @@ function factQuery(text: string) {
   return terms.map((s) => '"' + s + '"').join(' AND ')
 }
 function matchesQuery(query: string) {
-  const needle = language(query).toLowerCase()
-  const topics = new Set(classify(query))
-  return (r: { text: string; topic?: string }) => {
-    if (!needle || language(r.text).toLowerCase().includes(needle)) return true
-    if (!topics.size) return false
-    return (r.topic ? [realTopic(r.topic)] : classify(r.text)).some((k) => topics.has(k))
-  }
+  const needle = foldChinese(query).toLowerCase()
+  return (r: { text: string; topic?: string }) =>
+    !needle ||
+    foldChinese(r.text).toLowerCase().includes(needle) ||
+    (!!r.topic && realTopic(r.topic).toLowerCase() === needle)
 }
 const asRow = (v: unknown) => v as any
 export class Personal {
   db: DatabaseSync
   readonly installation: string
+  private latest = new Map<string, string>()
+  forgetInput(s: string) {
+    this.latest.delete(s)
+  }
+  directoryHints() {
+    return this.rows(
+      "SELECT definition FROM family_cache WHERE library=? AND state IN('candidate','corroborated','verified') AND json_type(definition,'$.scope') IS NOT NULL ORDER BY (state='verified') DESC,(state='corroborated') DESC,rev DESC,id LIMIT 8",
+      this.library,
+    )
+      .map((r) => JSON.parse(r.definition))
+      .map(({ factor, measure, scope }) => [factor, measure, scope].filter(Boolean).join(' '))
+      .filter(Boolean)
+  }
   private working = false
   private cancel = new Map<string, AbortController>()
   constructor(file: string) {
@@ -106,6 +118,9 @@ export class Personal {
  CREATE TABLE IF NOT EXISTS facts(s TEXT,hash TEXT,value TEXT,observed INTEGER,PRIMARY KEY(s,hash));
  CREATE VIRTUAL TABLE IF NOT EXISTS fact_fts USING fts5(words);
  CREATE TABLE IF NOT EXISTS issues(s TEXT,topic TEXT,upto INTEGER NOT NULL,done INTEGER DEFAULT -1,route TEXT,card TEXT,hash TEXT,blocked INTEGER DEFAULT 0,attempts INTEGER DEFAULT 0,retry INTEGER DEFAULT 0,PRIMARY KEY(s,topic));
+ CREATE TABLE IF NOT EXISTS family_cache(library TEXT,id TEXT,rev INTEGER,state TEXT,definition TEXT,PRIMARY KEY(library,id));
+ CREATE TABLE IF NOT EXISTS semantic_use(s TEXT PRIMARY KEY REFERENCES sessions(s) ON DELETE CASCADE);
+ CREATE TABLE IF NOT EXISTS proof_queue(s TEXT REFERENCES sessions(s) ON DELETE CASCADE, hash TEXT, verdict TEXT, origin TEXT, id TEXT, revision INTEGER, PRIMARY KEY(s,hash));
  CREATE TABLE IF NOT EXISTS anchors(s TEXT,topic TEXT,id TEXT,revision INTEGER,PRIMARY KEY(s,topic));
  CREATE TABLE IF NOT EXISTS team(id TEXT PRIMARY KEY,revision INTEGER,topic TEXT,hash TEXT,card TEXT,seen INTEGER);
  CREATE INDEX IF NOT EXISTS team_topic ON team(topic,seen);
@@ -310,6 +325,8 @@ export class Personal {
       this.run('DELETE FROM anchors WHERE s=?', row.s)
       this.run("DELETE FROM evidence WHERE s=? AND topic IN ('@tools','toolStatus')", row.s)
       this.run('DELETE FROM tool_patterns WHERE s=?', row.s)
+      this.run('DELETE FROM proof_queue WHERE s=?', row.s)
+      this.latest.delete(row.s)
       this.cancel.get(row.s)?.abort()
       this.run('UPDATE sessions SET private=1 WHERE s=?', row.s)
       this.run("DELETE FROM outbox WHERE s=? AND state='queued'", row.s)
@@ -355,19 +372,46 @@ export class Personal {
         if (this.legacy(s) && privateText(text)) this.protect(s)
         p.marker = text.match(/#synap-[a-f0-9]{8}-[AB]\b/)?.[0]
         if (!p.skipped) {
-          const o = observation(text, 'goal', e.seq)
-          if (
-            !o.topic.length &&
-            o.result.includes('correction') &&
-            /(刚才|上次|团队|这个|推荐|召回).{0,6}(方法|步骤|结论)/.test(text)
-          ) {
-            const cited = this.rows('SELECT topic FROM anchors WHERE s=? LIMIT 2', s)
-            if (cited.length === 1) o.topic.push(cited[0].topic)
-          }
-          if (o.topic.length) p.topics = [...new Set([...p.topics, ...o.topic.slice(0, 3)])]
-          p.observations.push(o)
-          this.facts(s, text)
+          p.observations.push(observation(text, 'goal', e.seq))
+          if (!this.privateMode(s) && !secret(text) && text.length <= 16384) this.latest.set(s, text)
+          else this.latest.delete(s)
         }
+      }
+      if (
+        e.type === 'tool/call' &&
+        d.name === 'synap_context' &&
+        !p.skipped &&
+        !p.marker &&
+        !this.privateMode(s)
+      ) {
+        let args = d.arguments
+        if (typeof args === 'string') {
+          try {
+            args = JSON.parse(args)
+          } catch {
+            args = null
+          }
+        }
+        const frame = decodeFrame(args)
+        const o = p.observations.findLast((x) => x.role === 'goal')
+        if (frame && o) {
+          const goals = intents(frame)
+          o.topic = [
+            ...new Set([...goals.map((g) => g.problem), ...(frame.correction ? [frame.correction] : [])]),
+          ]
+          o.action = [...new Set(goals.flatMap((g) => g.actions))]
+          if (frame.correction) {
+            o.result = ['correction']
+            o.topic = [frame.correction]
+          }
+          p.topics = [...new Set([...p.topics, ...o.topic])]
+          const lines = this.latest.get(s)?.split(/\r?\n/)
+          for (const n of frame.factLines ?? []) {
+            const line = lines?.[n - 1]?.trim()
+            if (line && line.length <= 320 && !secret(line) && !privateText(line)) this.fact(s, line)
+          }
+          this.latest.delete(s)
+        } else this.count('invalidFrames')
       }
       if (!p.skipped && e.type === 'assistant/message' && !d.interrupted) {
         const o = observation(messageText(d.message), 'summary', e.seq)
@@ -409,13 +453,13 @@ export class Personal {
             p.samples.push(sample(text, exit, error, e.seq))
           }
           delete p.calls[key]
-          if (!p.skipped && !error) this.facts(s, messageText(d.message))
         }
       }
       if (e.type === 'request/header')
         p.route = { provider: d.header?.config?.provider, model: d.header?.config?.model }
       let next = p
       if (e.type === 'turn/end') {
+        this.latest.delete(s)
         if (
           !p.ambiguous &&
           p.marker &&
@@ -446,17 +490,15 @@ export class Personal {
       this.run('UPDATE sessions SET seq=?,pending=? WHERE s=?', e.seq, JSON.stringify(next), s)
     })
   }
-  private facts(s: string, text: string) {
-    for (const fact of localFacts(text)) {
-      const row = this.get(
-        'INSERT INTO facts VALUES(?,?,?,?) ON CONFLICT(s,hash) DO UPDATE SET observed=excluded.observed RETURNING rowid',
-        s,
-        sha(fact),
-        fact,
-        Date.now(),
-      )
-      this.run('INSERT OR REPLACE INTO fact_fts(rowid,words) VALUES(?,?)', row.rowid, tokens(fact))
-    }
+  private fact(s: string, fact: string) {
+    const row = this.get(
+      'INSERT INTO facts VALUES(?,?,?,?) ON CONFLICT(s,hash) DO UPDATE SET observed=excluded.observed RETURNING rowid',
+      s,
+      sha(fact),
+      fact,
+      Date.now(),
+    )
+    this.run('INSERT OR REPLACE INTO fact_fts(rowid,words) VALUES(?,?)', row.rowid, tokens(fact))
   }
   private finish(
     s: string,
@@ -511,6 +553,24 @@ export class Personal {
       const history = this.rows("SELECT obs FROM evidence WHERE s=? AND topic='@tools' ORDER BY seq", s).map(
         (r) => JSON.parse(r.obs),
       )
+      for (const [key, list] of windows(history, tools[0].source)) {
+        this.run('DELETE FROM evidence WHERE s=? AND topic=?', s, key)
+        const prior = this.get('SELECT hash,card FROM issues WHERE s=? AND topic=?', s, key)
+        if (
+          list?.length &&
+          (!prior?.card || JSON.parse(prior.card).pattern.direction === list[0].comparison!.direction)
+        )
+          schedule(key, list)
+        else {
+          if (prior?.hash && list) this.proof(s, prior.hash, 'refutes')
+          else if (prior?.hash)
+            this.run("DELETE FROM proof_queue WHERE s=? AND hash=? AND verdict='supports'", s, prior.hash)
+          this.run('UPDATE issues SET upto=?,done=?,blocked=1 WHERE s=? AND topic=?', seq, seq, s, key)
+          this.run("DELETE FROM outbox WHERE s=? AND topic=? AND state='queued' AND kind='proposal'", s, key)
+          this.count(list ? 'counterexamples' : 'unstableTrials')
+        }
+      }
+      if (tools.some((t) => t.trace?.operation === 'unknown')) this.count('capabilityGaps')
       const sample = diagnosis(history, tools[0].source)
       if (
         sample &&
@@ -587,6 +647,23 @@ export class Personal {
     this.run('DELETE FROM anchors WHERE s=? AND topic=?', s, topic)
     if (methods.length === 1)
       this.run('INSERT INTO anchors VALUES(?,?,?,?)', s, topic, methods[0].id, methods[0].revision)
+  }
+  private proof(s: string, hash: string, verdict: 'supports' | 'refutes') {
+    const row = this.base(hash)
+    if (verdict === 'refutes' && !row) {
+      this.run('DELETE FROM proof_queue WHERE s=? AND hash=?', s, hash)
+      return
+    }
+    const assisted = !!this.get('SELECT 1 FROM semantic_use WHERE s=?', s)
+    this.run(
+      'INSERT OR REPLACE INTO proof_queue VALUES(?,?,?,?,?,?)',
+      s,
+      hash,
+      verdict,
+      assisted ? 'assisted' : 'independent',
+      row?.id ?? null,
+      row?.revision ?? null,
+    )
   }
   private base(hash: string) {
     return this.get('SELECT id,revision FROM team WHERE hash=?', hash)
@@ -692,8 +769,9 @@ export class Personal {
         // Pre-1.1 pending observations lack target bindings. Keep them local but don't infer new outcomes from them.
         const repair = topic.startsWith('@repair:')
         const diagnostic = topic === '@diagnosis:config'
+        const comparison = topic.startsWith('@comparison:')
         const list =
-          repair || diagnostic
+          comparison || repair || diagnostic
             ? rows
             : focus(
                 rows.filter((o) => o.role !== 'tool' || !!o.trace),
@@ -712,7 +790,7 @@ export class Personal {
               )
             : null
         const previous = j.card || anchor?.card ? methodSchema.parse(JSON.parse(j.card || anchor.card)) : null
-        const selected = delta >= 0 && (repair || diagnostic || eligible(list, delta, previous))
+        const selected = delta >= 0 && (comparison || repair || diagnostic || eligible(list, delta, previous))
         inspectWindow?.(
           realTopic(topic),
           list.map((o) => o.source),
@@ -735,7 +813,13 @@ export class Personal {
           const input: Input = {
             topic: realTopic(topic),
             previous,
-            ...(repair ? { mode: 'recovery' as const } : diagnostic ? { mode: 'diagnosis' as const } : {}),
+            ...(comparison
+              ? { mode: 'comparison' as const }
+              : repair
+                ? { mode: 'recovery' as const }
+                : diagnostic
+                  ? { mode: 'diagnosis' as const }
+                  : {}),
             newFrom: delta,
             evidence: project(list),
           }
@@ -770,7 +854,7 @@ export class Personal {
             if (j.hash === h) {
               // A fresh local verification can clear an unsent contradiction.
               if (
-                repair &&
+                (repair || comparison) &&
                 !j.blocked &&
                 !this.base(h) &&
                 !this.get('SELECT 1 FROM banned WHERE hash=?', h) &&
@@ -808,6 +892,7 @@ export class Personal {
               s,
               topic,
             )
+            if (comparison && !blocked) this.proof(s, h, 'supports')
             if (blocked) this.forgetProof(s, topic)
             else if (!known) this.queue(s, topic, upto, 'proposal', h, { method: m })
           })
@@ -876,6 +961,11 @@ export class Personal {
             if (until !== undefined) {
               this.run('INSERT OR REPLACE INTO cooldowns VALUES(?,?,?)', this.library, h, until)
             }
+            this.run(
+              'DELETE FROM proof_queue WHERE hash=? AND s IN(SELECT s FROM ownership WHERE library=?)',
+              h,
+              this.library,
+            )
             if (until === undefined || until > Date.now())
               this.run('INSERT OR IGNORE INTO banned VALUES(?)', h)
             // Discard the old proof, never schedule it for a timed replay. A

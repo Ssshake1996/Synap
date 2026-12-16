@@ -3,11 +3,11 @@ export { internal, intranet } from '../shared/intranet.js'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { actions, checkUrl, problem } from '../shared/method.js'
-import { goals } from '../shared/plan.js'
+import { goals, searchRequest } from '../shared/plan.js'
 import { serviceMeta, Sync } from '../client/sync.js'
 import type { Personal } from '../client/local.js'
 
-export const pluginVersion = '1.1.0-rc.6'
+export const pluginVersion = '1.2.0-rc.1'
 export function serviceRoot(input: string) {
   const raw = input.trim()
   if (
@@ -20,21 +20,14 @@ export function serviceRoot(input: string) {
     throw Error('invalid address')
   const root = checkUrl(raw)
     .replace(/\/+$/, '')
-    .replace(/\/(mcp|v1|updates)$/i, '')
+    .replace(/\/(mcp|v2|updates)$/i, '')
     .replace(/\/+$/, '')
   return checkUrl(root)
 }
 const id = z.uuid(),
   revision = z.int().positive()
 const schema: Record<string, z.ZodType> = {
-  knowledge_search: z.strictObject({
-    problem,
-    actions: z
-      .array(z.enum(Object.keys(actions) as [string, ...string[]]))
-      .max(8)
-      .optional(),
-    limit: z.int().min(1).max(25).optional(),
-  }),
+  knowledge_search: searchRequest,
   knowledge_get: z.strictObject({ id, revision: revision.optional() }),
   knowledge_related: z.strictObject({ id }),
   knowledge_plan: goals,
