@@ -8,7 +8,7 @@ import { goals, searchRequest } from '../shared/plan.js'
 import { serviceMeta, Sync } from '../client/sync.js'
 import type { Personal } from '../client/local.js'
 
-export const pluginVersion = '1.2.0-rc.2'
+export const pluginVersion = '1.2.0-rc.3'
 export function serviceRoot(input: string) {
   const raw = input.trim()
   if (

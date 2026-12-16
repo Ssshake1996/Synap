@@ -1,3 +1,5 @@
+import { ClaimPatrol } from './claim-patrol.js'
+import { transferable } from './transfer.js'
 import { Exploration, exploreDDL, retireDependencies } from './explore.js'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -42,7 +44,12 @@ CREATE INDEX IF NOT EXISTS knowledge_sources ON knowledge_receipts(node,digest) 
 CREATE INDEX IF NOT EXISTS knowledge_procedures ON knowledge(subject,project) WHERE state='active' AND body->>'kind'='procedure';
 CREATE TABLE IF NOT EXISTS knowledge_history(id uuid,rev int,body jsonb,event text,at timestamptz DEFAULT now(),PRIMARY KEY(id,rev));
 CREATE TABLE IF NOT EXISTS knowledge_retired(digest text PRIMARY KEY,strikes int NOT NULL,until_ms bigint NOT NULL);
-CREATE TABLE IF NOT EXISTS knowledge_deletions(event uuid PRIMARY KEY);
+CREATE INDEX IF NOT EXISTS knowledge_rule_pairs ON knowledge(project,edition,subject,id)
+ WHERE state='active' AND body->>'kind' IN ('rule','decision');
+ CREATE TABLE IF NOT EXISTS knowledge_reviews(a uuid,ar int,b uuid,br int,result text NOT NULL,checked timestamptz DEFAULT now(),PRIMARY KEY(a,ar,b,br));
+ CREATE INDEX IF NOT EXISTS review_second ON knowledge_reviews(b,br) WHERE result IN ('conflict','uncertain');
+ CREATE INDEX IF NOT EXISTS claim_review_time ON knowledge_reviews(checked);
+ CREATE TABLE IF NOT EXISTS knowledge_deletions(event uuid PRIMARY KEY);
 ${exploreDDL}
 `
 export const moderation = z.strictObject({
@@ -85,14 +92,43 @@ async function connect(q: Sql, id: string, fresh: boolean) {
 }
 // Propagate a new contradiction even if no previous item was edited. Removing
 // the contradiction later must not restore cached endorsements or dependencies.
-async function invalidateDisputed(q: Sql, c: Claim, id: string) {
-  const conflicts = await q(
-    `SELECT id FROM knowledge WHERE state='active' AND id<>$1
- AND project=$2 AND edition=$3 AND subject=$4 AND body->>'kind'<>'counterexample' AND
- (($5='counterexample' AND ($6='' OR lower(body->>'condition')=$6))
- OR (slot=$7 AND $5<>'procedure'))`,
-    [id, fold(c.project), fold(c.version), fold(c.subject), c.kind, fold(c.condition), slotOf(c)],
+// Same-scope disagreements must suppress both direct use and incoming links.
+// Name containment is only a reason to stop. It never merges or rewrites facts.
+async function disputes(q: Sql, c: Claim, id: string) {
+  const others = await q(
+    `SELECT b.id,b.body,b.slot,b.digest,
+   (SELECT r.result FROM knowledge_reviews r JOIN knowledge a ON a.id=$1
+     WHERE r.result IN ('conflict','uncertain') AND
+       ((r.a=a.id AND r.ar=a.rev AND r.b=b.id AND r.br=b.rev)
+        OR (r.b=a.id AND r.br=a.rev AND r.a=b.id AND r.ar=b.rev))) AS blocked
+    FROM knowledge b WHERE b.id<>$1 AND b.project=$2 AND b.edition=$3 AND b.subject=$4 AND b.state='active'`,
+    [id, fold(c.project), fold(c.version), fold(c.subject)],
   )
+  const slot = slotOf(c),
+    key = claimKey(c)
+  return others.filter((row) => {
+    const b: Claim = row.body
+    if (row.blocked) return true
+    const left = fold(c.condition),
+      right = fold(b.condition)
+    if (c.kind === 'counterexample' || b.kind === 'counterexample')
+      return c.kind === 'counterexample' ? !left || left === right : !right || right === left
+    if (c.kind === 'procedure' || b.kind === 'procedure') return false
+    if (row.slot === slot && row.digest !== key) return true
+    if (
+      c.kind !== b.kind ||
+      c.kind === 'definition' ||
+      (left && right && left !== right) ||
+      fold(c.value) === fold(b.value)
+    )
+      return false
+    const a = fold(c.predicate),
+      p = fold(b.predicate)
+    return a.includes(p) || p.includes(a)
+  })
+}
+async function invalidateDisputed(q: Sql, c: Claim, id: string) {
+  const conflicts = await disputes(q, c, id)
   for (const row of conflicts) await retireDependencies(q, row.id)
 }
 async function erase(q: Sql, row: Archived) {
@@ -124,12 +160,14 @@ async function erase(q: Sql, row: Archived) {
 }
 export class Knowledge {
   readonly explore: Exploration
+  readonly patrol: ClaimPatrol
   constructor(
     private db: Store,
     private archive: string,
     private vectors?: Embedding,
   ) {
     this.explore = new Exploration(db)
+    this.patrol = new ClaimPatrol(db)
   }
   async recover(restoring: boolean) {
     if (!existsSync(this.archive)) {
@@ -267,24 +305,6 @@ export class Knowledge {
       return { id, rev: rev + 1 }
     })
   }
-  // Recompute on read. No derived knowledge is copied into the active graph.
-  private async common(project: string, keys: string[]) {
-    return this.db.read(
-      `SELECT 'hypothesis' AS status,a.body->>'subject' AS subject,
-    a.body->>'predicate' AS predicate,a.body->>'value' AS value,a.body->>'condition' AS condition,
-    count(DISTINCT a.project)::int AS support
-    FROM knowledge a JOIN knowledge_receipts r ON a.id=r.node AND a.digest=r.digest AND r.status='published'
-    WHERE a.project<>$1 AND a.subject=ANY($2::text[]) AND a.state='active'
-      AND a.body->>'kind'='procedure' AND cardinality(a.refs)=0
-      AND NOT EXISTS (SELECT 1 FROM knowledge b WHERE b.state='active' AND b.subject=a.subject
-        AND b.project=a.project AND b.edition=a.edition
-        AND (b.body->>'kind'='counterexample' OR (b.slot=a.slot AND b.digest<>a.digest)))
-    GROUP BY a.body->>'subject',a.body->>'predicate',a.body->>'value',a.body->>'condition'
-    HAVING count(DISTINCT a.project)>=2 AND count(DISTINCT r.origin)>=2
-    ORDER BY support DESC,subject,predicate,value,condition LIMIT 3`,
-      [project, keys],
-    )
-  }
   async lookup(input: unknown, mode: 'flat' | 'graph' = 'graph'): Promise<KnowledgeResult> {
     const a = querySchema.parse(input),
       stamp = await this.stamp()
@@ -300,6 +320,21 @@ export class Knowledge {
       version = fold(a.version),
       keys = a.terms.map(fold),
       words = lexemes(keys)
+    const suggest = async (
+      candidates: string[] = [],
+      subjects = keys,
+      definition?: KnowledgeResult['definition'],
+    ) => {
+      const suggestions = mode === 'graph' ? await transferable(this.db, project, subjects, given) : []
+      const current = await this.stamp()
+      if (current.epoch !== stamp.epoch || current.sequence !== stamp.sequence) return result('stale')
+      const response = result(candidates.length ? 'insufficient' : 'unknown', [], candidates, suggestions)
+      if (definition) response.definition = definition
+      while (Buffer.byteLength(JSON.stringify(response)) > 2800 && response.hypotheses.length)
+        response.hypotheses.pop()
+      return response
+    }
+    if (a.transferOnly) return suggest()
     let vec: string | null = null
     if (this.vectors) {
       try {
@@ -331,11 +366,7 @@ export class Knowledge {
         ).length
       )
         return result('stale')
-      const suggestions = mode === 'graph' ? await this.common(project, keys) : []
-      const candidates = [...new Set<string>(roots.map((x) => x.body.subject))].slice(0, 3)
-      const current = await this.stamp()
-      if (current.epoch !== stamp.epoch || current.sequence !== stamp.sequence) return result('stale')
-      return result(candidates.length ? 'insufficient' : 'unknown', [], candidates, suggestions)
+      return suggest([...new Set<string>(roots.map((x) => x.body.subject))].slice(0, 3))
     }
     let frontier = roots.filter((x) => x.exact === roots[0].exact)
     if (keys.some((k) => !frontier.some((x) => x.subject === k || (x.exact === 3 && x.words.includes(k)))))
@@ -354,13 +385,10 @@ export class Knowledge {
       for (const node of frontier) {
         if (visited.has(node.id)) continue
         if (out.length >= 8) return result('insufficient')
-        const [conflict] = await this.db.read(
-          `SELECT 1 FROM knowledge WHERE state='active' AND project=$1 AND edition=$2 AND subject=$3
-       AND ((body->>'kind'='counterexample' AND (body->>'condition'='' OR lower(body->>'condition')=lower($6)))
-        OR (slot=$4 AND digest<>$5 AND body->>'kind'<>'procedure')) LIMIT 1`,
-          [project, version, node.subject, node.slot, node.digest, node.body.condition],
-        )
-        if (conflict) return result('conflict')
+        if (node.body.kind === 'counterexample') return result('conflict')
+        const conflicts = await disputes(this.db.read, node.body, node.id)
+        if (conflicts.length)
+          return result(conflicts.every((r) => r.blocked === 'uncertain') ? 'insufficient' : 'conflict')
         visited.add(node.id)
         out.push({ id: node.id, rev: node.rev, source: node.source, depth, claim: node.body })
         if (mode === 'flat' || !node.refs.length) continue
@@ -371,8 +399,33 @@ export class Knowledge {
         )
         if (links.length > 8 || links.some((x) => x.state !== 'active' || x.rev !== x.dst_rev))
           return result('stale')
-        if (node.refs.some((target: string) => !links.some((x) => x.subject === target)))
+        if (node.refs.some((target: string) => !links.some((x) => x.subject === target))) {
+          // A newly taught alias may name a method this project has never seen.
+          // Return only a hypothesis, never fill an incomplete proof with another scope.
+          const target = node.refs[0]
+          if (
+            depth === 0 &&
+            frontier.length === 1 &&
+            node.body.kind === 'definition' &&
+            node.refs.length === 1 &&
+            fold(node.body.value) === target &&
+            !node.body.condition &&
+            !(
+              await this.db.read(
+                'SELECT 1 FROM knowledge WHERE project=$1 AND edition=$2 AND subject=$3 LIMIT 1',
+                [project, version, target],
+              )
+            ).length
+          )
+            return suggest(
+              [node.body.value],
+              [target],
+              project && keys.length === 1 && node.subject === keys[0]
+                ? { id: node.id, rev: node.rev, subject: node.body.subject, value: node.body.related[0] }
+                : undefined,
+            )
           return result('insufficient')
+        }
         paths.set(
           node.id,
           links.map((x) => x.id),

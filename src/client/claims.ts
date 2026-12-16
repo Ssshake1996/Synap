@@ -5,7 +5,9 @@ import {
   claimKey,
   claimSchema,
   extractClaims,
+  reviewClaims,
   fold,
+  lexemes,
   safeSource,
   type KnowledgeQuery,
   type Claim,
@@ -25,6 +27,16 @@ function mentions(text: string, label: string) {
   }
   return false
 }
+export type ConditionSignal = { role: string; condition: string }
+export type Selection = { query: KnowledgeQuery; mentioned: string[] }
+export function bindObservations(selection: Selection, observations: ConditionSignal[] = []): KnowledgeQuery {
+  const { query, mentioned } = selection
+  const given = mentioned.filter((c) => {
+    const signals = observations.filter((o) => fold(o.condition) === fold(c))
+    return signals.length > 0 && signals.every((o) => o.role === 'observed')
+  })
+  return given.length && given.length <= 6 ? { ...query, given } : query
+}
 export class LocalClaims {
   constructor(private l: Personal) {
     l.db.exec(`CREATE TABLE IF NOT EXISTS scope_queue(
@@ -34,11 +46,17 @@ export class LocalClaims {
     CREATE TABLE IF NOT EXISTS scope_cache(library TEXT,id TEXT,rev INTEGER,body TEXT NOT NULL,
       project TEXT,edition TEXT,subject TEXT,digest TEXT,PRIMARY KEY(library,id));
     CREATE INDEX IF NOT EXISTS scope_entity ON scope_cache(library,project,edition,subject);
-    CREATE INDEX IF NOT EXISTS scope_known ON scope_cache(library,digest);`)
+    CREATE INDEX IF NOT EXISTS scope_known ON scope_cache(library,digest);
+    CREATE INDEX IF NOT EXISTS scope_transfer ON scope_cache(library,substr(subject,1,2),subject,project)
+    WHERE project<>'' AND json_extract(body,'$.kind')='procedure';
+    CREATE INDEX IF NOT EXISTS scope_parents ON scope_cache(library,subject,json_extract(body,'$.related'),project)
+    WHERE project<>'' AND json_extract(body,'$.kind')='procedure' AND json_array_length(body,'$.related') BETWEEN 1 AND 2;`)
   }
-  stage(s: string, text: string, args: unknown, time?: number, previous?: string) {
+  stage(s: string, text: string, args: unknown, time?: number, previous?: string, assessment?: unknown) {
     if (!this.l.autoExtract || this.l.privateMode(s) || !this.l.belongs(s)) return
-    for (const c of extractClaims(text, args, previous)) {
+    for (const c of assessment === undefined
+      ? extractClaims(text, args, previous)
+      : reviewClaims(text, args, assessment, previous)) {
       const hash = claimKey(c),
         lib = this.l.library
       if (
@@ -187,7 +205,147 @@ export class LocalClaims {
           q.terms.map(fold).includes(fold(c.subject)),
       )
   }
-  match(raw: string): KnowledgeQuery | undefined {
+  match(raw: string, evidence?: ConditionSignal[]) {
+    const selected = this.select(raw)
+    return selected && bindObservations(selected, evidence)
+  }
+  // A model may nominate a reusable procedure but may not introduce a new
+  // term on the wire. Even a perfect match here can only request hypotheses.
+  nominate(concepts: string[] = []): KnowledgeQuery | undefined {
+    if (
+      !concepts.length ||
+      concepts.length > 4 ||
+      concepts.some((x) => !x.trim() || x.length > 32 || !safeSource(x))
+    )
+      return
+    const names = concepts.map(fold)
+    const terms = this.l
+      .rows(
+        `SELECT subject FROM scope_cache WHERE library=?
+      AND project<>'' AND json_extract(body,'$.kind')='procedure'
+      AND substr(subject,1,2) IN (SELECT substr(value,1,2) FROM json_each(?))
+      AND subject IN (SELECT value FROM json_each(?))
+      GROUP BY subject HAVING count(DISTINCT project)>=2`,
+        this.l.library,
+        JSON.stringify(names),
+        JSON.stringify(names),
+      )
+      .map((r): string => r.subject)
+    terms.sort((a, b) => names.indexOf(a) - names.indexOf(b))
+    if (terms.length) return { project: '', version: '', terms, transferOnly: true }
+  }
+  // Shortlist names locally. Only the server can validate their current
+  // eligibility. Do not render a cached title or a project-specific rule.
+  shortlist(concepts: string[] = []): KnowledgeQuery | undefined {
+    if (
+      !concepts.length ||
+      concepts.length > 4 ||
+      concepts.some((x) => !x.trim() || x.length > 32 || !safeSource(x))
+    )
+      return
+    const keys = new Set(lexemes(concepts))
+    const prefix = JSON.stringify([...keys].map((x) => Array.from(x).slice(0, 2).join('')))
+    const sql = `SELECT subject, max(json_array_length(body,'$.related')) AS linked FROM scope_cache WHERE library=?
+      AND project<>'' AND json_extract(body,'$.kind')='procedure' `
+    const group = ` GROUP BY subject HAVING count(DISTINCT project)>=2 ORDER BY subject `
+    let subjects = this.l.rows(
+      sql + `AND substr(subject,1,2) IN (SELECT value FROM json_each(?))` + group + 'LIMIT 65',
+      this.l.library,
+      prefix,
+    )
+    if (subjects.length > 64) return
+    if (!subjects.length) {
+      subjects = this.l.rows(sql + group + 'LIMIT 5', this.l.library)
+      if (subjects.length > 4) return
+    }
+    // A user may describe the checks without knowing the name of the method
+    // that links them. Surface possible parents for disambiguation only.
+    const matched = new Set(subjects.map((r) => r.subject))
+    const overlap = new Map<string, number>()
+    if (matched.size) {
+      const parents = this.l.rows(
+        `SELECT subject,json_extract(body,'$.related') AS refs FROM scope_cache
+        WHERE library=? AND project<>'' AND json_extract(body,'$.kind')='procedure'
+        AND json_array_length(body,'$.related') BETWEEN 1 AND 2
+        GROUP BY subject,json_extract(body,'$.related') HAVING count(DISTINCT project)>=2
+        ORDER BY subject LIMIT 65`,
+        this.l.library,
+      )
+      if (parents.length <= 64)
+        for (const { subject, refs } of parents) {
+          const labels = JSON.parse(refs) as string[]
+          const n = labels.filter((key) => matched.has(fold(key))).length
+          if (!n || overlap.has(subject)) continue
+          overlap.set(subject, n)
+          if (!matched.has(subject)) subjects.push({ subject, linked: labels.length })
+        }
+    }
+    const options = subjects
+      .map(({ subject, linked }) => ({
+        subject: subject as string,
+        linked: Number(linked),
+        hits: lexemes([subject]).filter((k) => keys.has(k)).length + (overlap.get(subject) ?? 0),
+      }))
+      .sort((a, b) => b.hits - a.hits || b.linked - a.linked)
+      .slice(0, 4)
+    if (options.length) return this.nominate(options.map((x) => x.subject))
+  }
+  select(raw: string): Selection | undefined {
+    if (!safeSource(raw)) return
+    const text = fold(raw),
+      lib = this.l.library
+    const query = this.exact(raw)
+    if (query) {
+      return { query, mentioned: this.conditions(query, text) }
+    }
+    // Missing scope must never select another project's rules, even with a perfect name hit.
+    // Use indexed prefixes to bound work in large team dictionaries.
+    const chars = Array.from(text)
+    if (!chars.length || chars.length > 2048) return
+    const prefixes = new Set(chars.flatMap((ch, i) => [ch, ch + (chars[i + 1] || '')]))
+    const terms = this.l
+      .rows(
+        `SELECT subject FROM scope_cache WHERE library=?
+        AND project<>'' AND json_extract(body,'$.kind')='procedure'
+        AND substr(subject,1,2) IN (SELECT value FROM json_each(?))
+        AND instr(?,subject)>0 GROUP BY subject HAVING count(DISTINCT project)>=2 LIMIT 9`,
+        lib,
+        JSON.stringify([...prefixes]),
+        text,
+      )
+      .map((r): string => r.subject)
+      .filter((s) => mentions(text, s))
+    if (!terms.length || terms.length > 4) return
+    return { query: { project: '', version: '', terms, transferOnly: true }, mentioned: [] }
+  }
+  // Assist disambiguation only along the same paths a server can verify.
+  // A cache miss or a too-wide branch leaves the precondition unconfirmed.
+  private conditions(query: KnowledgeQuery, text: string) {
+    const seen = new Set<string>(),
+      found = new Set<string>()
+    let terms = query.terms
+    for (let depth = 0; depth <= 2 && terms.length; depth++) {
+      const rows = this.l.rows(
+        `SELECT body FROM scope_cache WHERE library=? AND project=? AND edition=?
+         AND subject IN (SELECT value FROM json_each(?)) LIMIT 33`,
+        this.l.library,
+        query.project,
+        query.version,
+        JSON.stringify(terms),
+      )
+      if (rows.length > 32) return []
+      for (const term of terms) seen.add(term)
+      const next = new Set<string>()
+      for (const row of rows) {
+        const claim: Claim = JSON.parse(row.body)
+        if (claim.condition && mentions(text, fold(claim.condition))) found.add(claim.condition)
+        for (const name of claim.related.map(fold)) if (!seen.has(name)) next.add(name)
+      }
+      terms = [...next]
+    }
+    return [...found]
+  }
+  private exact(raw: string): KnowledgeQuery | undefined {
     if (!safeSource(raw)) return
     const text = fold(raw),
       lib = this.l.library

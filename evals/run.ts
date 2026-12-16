@@ -20,6 +20,10 @@ export async function evaluate(extract: Extract = offline) {
     Object.keys(labels).every(
       (k) =>
         ids.includes(k) ||
+        ['casual', 'reordered', 'mixed', 'ellipsis', 'english', 'method', 'alias', 'correction'].some(
+          (x) => k === 'talk-' + x,
+        ) ||
+        ['receipt', 'rollback', 'split', 'alias', 'mixed', 'inspect'].some((name) => k === 'learn-' + name) ||
         [
           'open-snapshot',
           'open-date',

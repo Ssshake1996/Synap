@@ -20,7 +20,7 @@ const id = z.uuid(),
   rev = z.int().positive(),
   qtopic = searchRequest
 function tools(db: Catalog) {
-  const m = new McpServer({ name: 'synap', version: '1.2.0-rc.2' })
+  const m = new McpServer({ name: 'synap', version: '1.2.0-rc.3' })
   const result = (structuredContent: Record<string, unknown>, text?: string) => ({
     structuredContent,
     content: [{ type: 'text' as const, text: text || JSON.stringify(structuredContent) }],
@@ -165,7 +165,7 @@ export function httpServer(db: Catalog, hosts = ['localhost', '127.0.0.1', '[::1
       const path = req.method + ' ' + u.pathname
       switch (path) {
         case 'GET /health':
-          result = { ok: true, version: '1.2.0-rc.2' }
+          result = { ok: true, version: '1.2.0-rc.3' }
           break
         case 'GET /v2/bootstrap':
           result = await db.bootstrap()

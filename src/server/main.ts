@@ -3,6 +3,7 @@ import { discoverWithModel, nominationModel } from './discovery.js'
 import { embeddingProvider } from './embedding.js'
 import { Catalog } from './catalog.js'
 import { httpServer } from './http.js'
+import { compareDeclarations } from './claim-patrol.js'
 import { blindProposal } from './explore.js'
 import { maintain } from './evolve.js'
 import { auditWithModel } from './reviewer.js'
@@ -65,6 +66,8 @@ if (agent) {
 }
 const audit = agent && auditWithModel(agent.url, agent.model, agent.key)
 const blind = agent ? blindProposal(agent.url, agent.model, agent.key) : undefined
+const compare = agent && compareDeclarations(agent.url, agent.model, agent.key)
+const reviews = Number(env.SYNAP_CLAIM_REVIEWS_DAILY ?? 16)
 const daily = Number(env.SYNAP_EXPLORE_DAILY ?? 4)
 const batch = Math.min(100, Math.max(1, Math.floor(Number(env.SYNAP_REVIEW_BATCH) || 8)))
 let nextPatrol = 0
@@ -73,6 +76,7 @@ repeat(async () => {
   if (Date.now() >= nextPatrol) {
     nextPatrol = Date.now() + 60000
     reserved = await db.claims.explore.run(daily, blind)
+    if (compare && batch > reserved) reserved += await db.claims.patrol.run(reviews, compare)
   }
   if (audit && batch > reserved) await maintain(db, audit, batch - reserved)
 }, interval)

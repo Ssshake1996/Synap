@@ -280,8 +280,46 @@ test('DSH registers local learning and the team MCP, and rejects a deleted rule 
   const next = await start('雾桥 v3 折页回切检查')
   const response = await tools.get('synap_context').execute(contextArgs(), next)
   assert.equal(response.knowledge?.items[0]?.claim.value, '七格')
+  const nextObs = await start('雾桥 v3 已确认回切，折页的栅距？')
+  const scoped = tools.get('synap_context')
+  const confirmed = await scoped.execute(
+    contextArgs({ observations: [{ role: 'observed', condition: '回切' }] }),
+    nextObs,
+  )
+  assert.equal(confirmed.knowledge?.state, 'match')
+  assert.equal(confirmed.knowledge?.unconfirmed, undefined)
+  const guessed = await scoped.execute(
+    contextArgs({ observations: [{ role: 'hypothesis', condition: '回切' }] }),
+    nextObs,
+  )
+  assert.equal(guessed.knowledge?.unconfirmed?.length, 1)
   const mcp = await tools.get('mcp__synap__knowledge_scoped').execute(query, next)
   assert.equal(mcp?.items?.[0]?.claim?.value, '七格')
+  const action: Claim = {
+    ...base,
+    kind: 'procedure',
+    subject: '追溯核对',
+    value: '独立读取原始计数',
+    predicate: '验证',
+  }
+  for (const project of ['树叶', '海岛'])
+    await db.claims.submit({
+      origin: randomUUID(),
+      request: randomUUID(),
+      at: Date.now(),
+      claim: { ...action, project },
+    })
+  await sync()
+  const unknown = await start('换了新系统，怎样确认上一笔没重复？')
+  const menu = await scoped.execute(contextArgs({ concepts: ['对照计数'] }), unknown)
+  assert.equal(menu.knowledge, undefined)
+  assert.deepEqual(menu.methodOptions, ['追溯核对'])
+  const proposed = await scoped.execute(contextArgs({ concepts: menu.methodOptions }), unknown)
+  assert.equal(proposed.knowledge.hypotheses[0].value, action.value)
+  assert.equal(proposed.knowledge.items.length, 0)
+  const protectedUser = await start('仅本地，怎么核查记录？')
+  const blocked = await scoped.execute(contextArgs({ concepts: menu.methodOptions }), protectedUser)
+  assert.equal(blocked.knowledge, undefined)
   const { id, rev } = response.knowledge.items[0]
   await db.claims.govern({ id, rev, action: 'delete' })
   const revoked = await tools.get('synap_context').execute(contextArgs(), next)

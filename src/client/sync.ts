@@ -376,6 +376,25 @@ export class Sync {
       )
         return empty
       if (result.state !== 'match' && result.items.length) return empty
+      if (
+        result.definition &&
+        (q.transferOnly ||
+          !q.project ||
+          q.terms.length !== 1 ||
+          fold(result.definition.subject) !== fold(q.terms[0]) ||
+          result.state !== 'insufficient' ||
+          !result.candidates.some((x) => fold(x) === fold(result.definition!.value)))
+      )
+        return empty
+      if (
+        q.transferOnly &&
+        (result.state === 'match' ||
+          result.items.length ||
+          result.preferred ||
+          result.comparison ||
+          result.experiment)
+      )
+        return empty
       const stamp = { epoch: result.epoch, sequence: result.sequence }
       if ((await this.request('validate', stamp, 800, signal))?.current !== true || !safe())
         return { ...empty, state: 'stale' }

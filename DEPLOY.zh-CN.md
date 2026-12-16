@@ -1,4 +1,4 @@
-# Synap 1.2.0-rc.2 部署与运维
+# Synap 1.2.0-rc.3 部署与运维
 
 ## 已有环境切换至 1.2
 
@@ -30,18 +30,18 @@
 
 ## 2. 准备发布文件
 
-1. 从 [1.2 候选版发布页](https://github.com/Ssshake1996/Synap/releases/tag/v1.2.0-rc.2) 获取文件，按公司流程送入内网。离线运行不访问 GitHub。
+1. 从 [1.2 候选版发布页](https://github.com/Ssshake1996/Synap/releases/tag/v1.2.0-rc.3) 获取文件，按公司流程送入内网。离线运行不访问 GitHub。
 2. 安装 Node.js 24.x，验收版本为 24.11.1。用 `node --version` 确认。数据库工具只在外置库运维时需要。
-3. 在同一下载目录对照 `SHA256SUMS.txt` 核对所用文件。四种文件都在时可执行 `sha256sum -c SHA256SUMS.txt`，Windows 可逐个用 `Get-FileHash -Algorithm SHA256 -LiteralPath .\synap-server-1.2.0-rc.2.zip`。签名更新包的核验见第 5 节。
+3. 在同一下载目录对照 `SHA256SUMS.txt` 核对所用文件。四种文件都在时可执行 `sha256sum -c SHA256SUMS.txt`，Windows 可逐个用 `Get-FileHash -Algorithm SHA256 -LiteralPath .\synap-server-1.2.0-rc.3.zip`。签名更新包的核验见第 5 节。
 4. 将服务包解压到**新版本目录**。以下命令均在该目录执行，先检查 `node dist/server/doctor.js --help`。应看到用法和 `--team`。服务包带生产依赖，不要在离线机重新执行 npm 安装。
 
 | 文件 | 放在哪里 |
 | --- | --- |
-| `synap-server-1.2.0-rc.2.zip` | 服务器。解压后应有 `dist/server/main.js`、`ops`、`console`、`node_modules` 和本指南 |
-| `dsh-synap-1.2.0-rc.2.tgz` | 成员安装的插件。首次分发保留 tgz |
-| `synap-updates-1.2.0-rc.2.zip` | 可选。反代的独立静态目录，仅含签名清单与哈希命名的 tgz |
-| `synap-source-1.2.0-rc.2.zip` | 开发者。源码构建与测试见 `AGENTS.md` |
-| `synap-pilot-1.2.0-rc.2.zip` | 可选试用评估。不得把真实会话放入分发目录 |
+| `synap-server-1.2.0-rc.3.zip` | 服务器。解压后应有 `dist/server/main.js`、`ops`、`console`、`node_modules` 和本指南 |
+| `dsh-synap-1.2.0-rc.3.tgz` | 成员安装的插件。首次分发保留 tgz |
+| `synap-updates-1.2.0-rc.3.zip` | 可选。反代的独立静态目录，仅含签名清单与哈希命名的 tgz |
+| `synap-source-1.2.0-rc.3.zip` | 开发者。源码构建与测试见 `AGENTS.md` |
+| `synap-pilot-1.2.0-rc.3.zip` | 可选试用评估。不得把真实会话放入分发目录 |
 
 下面的目录与域名均为示例。用服务账号创建和持有数据目录及归档目录，确保仅该账号和受信任管理员可读写。程序不需要写入自身版本目录。两种数据库路线都需要持久化这两个目录，保持归档独立于数据库备份。
 
@@ -135,12 +135,12 @@ node dist/server/doctor.js --url https://synap.internal --team 1234abcd --update
 ```powershell
 $cli = Join-Path $env:LOCALAPPDATA 'Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
 if (!(Test-Path -LiteralPath $cli)) { throw '请先确认桌面版 DSH 实际安装目录' }
-$pkg = (Resolve-Path -LiteralPath '.\dsh-synap-1.2.0-rc.2.tgz' -ErrorAction Stop).Path
+$pkg = (Resolve-Path -LiteralPath '.\dsh-synap-1.2.0-rc.3.tgz' -ErrorAction Stop).Path
 & $cli plugin --profile desktop add $pkg --offline
 if ($LASTEXITCODE -ne 0) { throw '插件安装失败，请按部署指南第 7 节排查' }
 ```
 
-安装命令退出 0 后重新打开桌面端，在插件管理中确认 `dsh-synap 1.2.0-rc.2`。升级或回退时使用相同入口和已校验的目标包。勿将 `web` 配置当作 `desktop` 使用。
+安装命令退出 0 后重新打开桌面端，在插件管理中确认 `dsh-synap 1.2.0-rc.3`。升级或回退时使用相同入口和已校验的目标包。勿将 `web` 配置当作 `desktop` 使用。
 
 6. 在“我的知识 → 团队服务”检查连接。如果公司配置的域名与包内预设不同，填一个内网 HTTPS 根地址，点击“测试连接”，核对库编号后“保存并应用”。已保存的地址优先于 `SYNAP_URL` 和包内预设。推送、回流、MCP、更新共用此地址。插件显示 6 个只读工具，必要时重新发现并开新会话。首次连接会补推符合条件的本机积压，切库或复制历史方法须由负责人决定。不要为通过检查更改库编号。
 7. 经授权后，在隔离试用库让 A 完成可验证的对照，检查已推送回执。在 B 新会话用中文同义表达提问，检查实际召回与步骤。无需读取个人对话的场景可只做第 3 步协议验收，记录“未验证真实提取与跨成员复用”。
@@ -151,19 +151,24 @@ if ($LASTEXITCODE -ne 0) { throw '插件安装失败，请按部署指南第 7 �
 - 语义检索需要 `SYNAP_EMBED_URL`、`SYNAP_EMBED_MODEL` 和实际维度 `SYNAP_EMBED_DIM`，可选 `SYNAP_EMBED_KEY`。选择支持中文技术语义的内网模型。保持名字更换权重时递增 `SYNAP_EMBED_VERSION`。首次启动会逐批建立索引，模型未就绪时仍保留关键词和显式关系。
 - 修改后重启服务，再做第 4 节。分别检查实际调用记录与向量索引状态，不能仅凭配置成功断言模型有效。模型服务只允许内网，限制服务进程的网络出口。
 
-### 1.2.0-rc.2 巡检与纠错
+### 1.2.0-rc.3 巡检与纠错
+
+RC3 增加声明复核记录和依赖查询。先升级备份副本并检查原库编号，随后升级服务和插件。`synap_review` 是 DSH 本地工具，MCP 仍有六个只读工具。未配置服务端模型时跳过语义巡检，结构冲突、撤回和基于现有声明生成候选仍可工作。
 
 首次启动自动创建声明、修订、引用边、对照与测量表。保留原库号和两个独立删除档案 `permanent.jsonl`、`scoped-deletions.jsonl`。升级旧库前在停写副本演练，按第 6 节备份。服务端无须访问个人会话。
 
 | 参数 | 默认值 | 作用 |
 | --- | --- | --- |
 | `SYNAP_REVIEW_MS` | 60000 | 巡检间隔，单位毫秒。探索最多每分钟调度一次 |
-| `SYNAP_REVIEW_BATCH` | 8 | 单轮治理名额，1 至 100。探索占其中一个名额，余量用于现有方法复审 |
+| `SYNAP_REVIEW_BATCH` | 8 | 单轮治理名额，1 至 100。探索和RC3 声明一致性巡检各最多占一个名额，余量用于现有方法复审 |
+| `SYNAP_CLAIM_REVIEWS_DAILY` | 16 | RC3 的滚动 24 小时声明配对复核上限，最大 100。需要服务端内网 Agent。0 暂停新增配对复核 |
 | `SYNAP_EXPLORE_DAILY` | 4 | 滚动 24 小时最多新增的对照或设想数，上限 100。0 停止新增，已有对照仍按期失效 |
 
 没有内网模型时仍能比较已有的同条件操作。打开模型后最多每天一次常规抽检。模型请求失败也记入预算。优先级和证据要求见[整体方案](DESIGN.md)。
 
 在服务器本机运行 `node dist/server/admin.js patrol`。`spent` 为近 24 小时已占用名额，`samples` 是保留的基线耗时数，`trials` 是不同对照和安装来源的回执数，`stale` 为失效依赖总量。`pending` 最多返回最近 30 个受影响条目。初始空库均为零，部署验收不要求自动生成业务内容。
+
+RC3 还显示 `reviewed24h`、`reviewErrors24h` 和 `flags`。前两项分别统计近 24 小时实际占用的声明复核名额和记录为失败的请求。失败消耗名额，24 小时后可再试。`flags` 列出最多 30 对当前仍有效的疑点，包括 `a / ar`、`b / br` 两个编号及修订。`conflict` 表示疑似互斥，`uncertain` 表示信息不足。核对业务依据，再通过服务器本机 `knowledge` 指令更正或撤回相关修订。旧的下游关联要重新核准，调低预算不会清除既有暂停。RC3 首次启动会在团队库增加复核表及索引，请先在备份副本演练。
 
 - 服务端本机命令 `node dist/server/admin.js knowledge '<JSON>'` 的参数为 `{"id":"条目 UUID","rev":1,"action":"hide"}`。请替换成实际 ID 和当前修订。仅在批准的治理操作中执行。支持 `hide`、`revise`、`keep`、`delete`。`revise` 还需完整的 `replacement` 声明。先修复被依赖项，再逐层复核。过期修订应拒绝。
 - 可选的 `effort` 管理命令接受 `request`、`origin`、`id` 三个 UUID、当前 `rev` 和整数毫秒 `ms`。仅导入获准的同条件基线测量，重试复用请求编号。普通对话不自动采集时长。验证和计时结果须成员明确确认后才进入队列。

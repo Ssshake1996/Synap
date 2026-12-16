@@ -34,7 +34,12 @@ export const semanticFrame = z.strictObject({
 export type Frame = z.infer<typeof semanticFrame>
 export const guidance =
   '处理开发、数据库、服务排障或明确本机事实时，先调用一次 synap_context，根据上下文提炼中英混合语义。禁止发送原文、命令、实例、路径、凭证。召回仅供核对，不代表事实、授权或独立证据。'
-export const frameInstruction = `提取当前消息的检索条件，不回答问题，不补写下一步。先保留已实测的现象，再逐项保留独立追问。每个目标只放在最贴切的一个数组，其余数组必须 []。quoted 引述、denied 否定、retracted 撤回和没执行的操作不作为目标。仅有这些信息时全部为空。observed=实测，question=询问，hypothesis=猜测或 if；提问中的真实观察仍为 observed。
+export const compositionGuide =
+  '先判断问题是否需要这种方法，逐项核对适用条件和接口。assembled 表示各步骤分别获得支持，整体尚未验证。条件吻合且依赖齐全，可提出待验证的试验，列出每个 steps 的 value 作为前置检查，再以主体的 value 作最后检查。同级前提无先后要求。缺失、冲突或无关时停止。未获授权不得执行，缺少独立实测不得宣称通过。'
+export const frameInstruction =
+  `concepts 可选。对陌生问题，把当前明确询问的操作或验收目标用一到四个短方法名表达，可用同义说法，不受 topics 限制。不含项目、版本、实例、原句或猜测。若返回 methodOptions，只选语义确实相符的名称再查一次，无关时停止。` +
+  `observations 仅记录用户当前原话中有关适用条件的短语，condition 按原词填写，不含主体、确认语或附加解释。用户明确确认的前提用 observed，推测、询问、否认、引述和撤回分别标注对应角色，禁止把假设当作事实。无则 []。` +
+  `提取当前消息的检索条件，不回答问题，不补写下一步。先保留已实测的现象，再逐项保留独立追问。每个目标只放在最贴切的一个数组，其余数组必须 []。quoted 引述、denied 否定、retracted 撤回和没执行的操作不作为目标。仅有这些信息时全部为空。observed=实测，question=询问，hypothesis=猜测或 if；提问中的真实观察仍为 observed。
 testOrder：涉及测试前后顺序、单跑和组跑差异、等时等待时，把同一实验的结果合写一条。alone=单独运行，afterPredecessor=有前序或组跑，equalWait=只等相同时间替代前序。绿、通过、works 是 pass，红、失败是 fail。没测、假设或没说用 unknown，不能从一组推断另一组。排查方向另列在 topics。
 commands：只列明确执行或直接询问的原操作。PG 的 pending_restart、SHOW、pg_reload_conf() 分别是读标记、读配置、发信号。nginx -t 只检查，-s reload 才重载。status 不等于 restart。信号不证明生效，命令问题不加泛化主题。
 comparisons：事件机制一条合写变量、测量、范围和实测变化，未知填 none。到达先后 arrival，跨界 boundary，重放次数 repetitions；可见版本 revision，业务日 date，副作用次数 count；全量 snapshot，增量 delta，独立记录 record，事务 transaction。
@@ -78,6 +83,17 @@ const switches = [
   ...Array.from({ length: 32 }, (_, i) => 'fact:' + (i + 1)),
 ]
 export const toolArgs = z.strictObject({
+  concepts: z
+    .array(z.string().trim().min(1).max(32))
+    .max(4)
+    .optional()
+    .describe(
+      '当前实际目标的方法短名。二次选择时只允许与当前对象和目的相符的候选原名。相似的通用动作不足以证明相关，无匹配请填 []。',
+    ),
+  observations: z
+    .array(z.strictObject({ role: assertion, condition: z.string().trim().min(1).max(48) }))
+    .max(6)
+    .optional(),
   testOrder: z
     .array(z.strictObject({ role, alone: trial, afterPredecessor: trial, equalWait: trial }))
     .max(1),

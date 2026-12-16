@@ -1,8 +1,8 @@
-# Synap 1.2.0-rc.2 · 我的知识
+# Synap 1.2.0-rc.3 · 我的知识
 
 适用于 DeepSeek Harness 的内网插件。团队运维部署服务并分发插件，成员无需另填 Synap 账号或令牌。默认连接 `https://synap.internal`。首次提取使用宿主已配置的 Agent 模型，可能增加用量，只应启用获准的内网模型路由。
 
-请与 1.2 版团队端成套升级。主 Agent 用本机 `synap_context` 解释中英混合提问、已观测分支和待核对条件。内网 MCP 有六个只读工具。`knowledge_scoped` 可按术语读取声明和依赖，有明确的项目短名或版本时再限定范围。`synap_learn` 是本机提取入口，跟随自动提取开关。未调用本机工具、参数不完整或无法核对修订时，可能没有提示。业务目标必须有独立工具证据。`SHOW`、`pg_reload_conf()`、`nginx -t` 和重载信号具有不同含义，均不自动执行。参阅[部署指南](https://github.com/Ssshake1996/Synap/blob/v1.2.0-rc.2/DEPLOY.zh-CN.md)。
+请与 1.2 版团队端成套升级。主 Agent 用本机 `synap_context` 解释中英混合提问、已观测分支和待核对条件。内网 MCP 有六个只读工具。`knowledge_scoped` 可按术语读取声明和依赖，有明确的项目短名或版本时再限定范围。`synap_learn` 是本机提取入口，跟随自动提取开关。口语或省略表达可能触发一次本机 `synap_review` 同轮复核。开放方法名仅用于寻找团队已共享的操作。不同来源组合的步骤仍需授权和独立检查。未调用本机工具、参数不完整或无法核对修订时，可能没有提示。业务目标必须有独立工具证据。`SHOW`、`pg_reload_conf()`、`nginx -t` 和重载信号具有不同含义，均不自动执行。参阅[部署指南](https://github.com/Ssshake1996/Synap/blob/v1.2.0-rc.3/DEPLOY.zh-CN.md)。
 
 | 我的进度 | 本机统计口径 |
 | --- | --- |

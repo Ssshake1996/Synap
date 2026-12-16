@@ -1,3 +1,4 @@
+import { extractClaims, learnArgs, reviewable } from '../shared/claims.js'
 import { LocalClaims } from './claims.js'
 import { decodeFrame, intents } from './frame.js'
 import { windows } from './comparison.js'
@@ -90,11 +91,23 @@ export class Personal {
   db: DatabaseSync
   readonly installation: string
   readonly claims: LocalClaims
+  private reading = new Map<string, unknown>()
   private latest = new Map<string, string>()
   // At most the immediately preceding completed user turn, for explicit
   // cross-turn references. Never serialized or restored from another session.
   private prior = new Map<string, string>()
+  // Preview only. The durable path always rechecks the real event and turn outcome.
+  checkDeclaration(s: string, raw: unknown) {
+    const text = this.latest.get(s)
+    if (!text || !this.autoExtract || this.privateMode(s) || !this.belongs(s)) return 'unavailable'
+    const proposal = learnArgs.safeParse(raw)
+    if (!proposal.success) return 'invalid'
+    if (proposal.data.entries.length && !extractClaims(text, proposal.data, this.prior.get(s)).length)
+      return reviewable(text, proposal.data, this.prior.get(s)) ? 'needs_review' : 'incomplete_source'
+    return 'pending_source_check'
+  }
   forgetInput(s: string) {
+    this.reading.delete(s)
     this.prior.delete(s)
     this.latest.delete(s)
   }
@@ -297,6 +310,7 @@ export class Personal {
       else this.run('INSERT INTO extraction_pauses(started) VALUES(?)', Date.now())
     })
     if (!enabled) {
+      this.reading.clear()
       this.prior.clear()
       this.latest.clear()
       this.cancelExtraction()
@@ -382,6 +396,7 @@ export class Personal {
       }
       if (e.type === 'assistant/message' || e.type === 'user/message') delete p.port
       if (e.type === 'user/message' && d.source?.kind === 'user') {
+        this.reading.delete(s)
         const text = messageText(d)
         if (this.legacy(s) && privateText(text)) this.protect(s)
         if (p.marker) p.ambiguous = true
@@ -395,7 +410,7 @@ export class Personal {
       }
       if (
         e.type === 'tool/call' &&
-        d.name === 'synap_learn' &&
+        (d.name === 'synap_learn' || d.name === 'synap_review') &&
         !p.skipped &&
         !p.marker &&
         !this.privateMode(s)
@@ -408,7 +423,15 @@ export class Personal {
             args = null
           }
         const text = this.latest.get(s)
-        if (text) this.claims.stage(s, text, args, e.time, this.prior.get(s))
+        const candidate = this.reading.get(s)
+        this.reading.delete(s)
+        if (text) {
+          const previous = this.prior.get(s)
+          if (d.name === 'synap_learn') {
+            if (reviewable(text, args, previous)) this.reading.set(s, learnArgs.parse(args))
+            else this.claims.stage(s, text, args, e.time, previous)
+          } else if (candidate) this.claims.stage(s, text, candidate, e.time, previous, args)
+        }
       }
       if (
         e.type === 'tool/call' &&
@@ -443,7 +466,7 @@ export class Personal {
             const line = lines?.[n - 1]?.trim()
             if (line && line.length <= 320 && !secret(line) && !privateText(line)) this.fact(s, line)
           }
-          this.latest.delete(s)
+          // The agent may retrieve before declaring. Retain this turn's source until turn/end.
         } else this.count('invalidFrames')
       }
       if (!p.skipped && e.type === 'assistant/message' && !d.interrupted) {
@@ -494,6 +517,7 @@ export class Personal {
       if (e.type === 'turn/end') {
         const completed = (d.reason?.kind ?? d.reason) === 'completed'
         const finished = !p.skipped && !p.marker && !p.ambiguous && completed && !Object.keys(p.calls).length
+        this.reading.delete(s)
         this.claims.finish(s, finished)
         const message = this.latest.get(s)
         this.prior.delete(s)

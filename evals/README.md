@@ -1,5 +1,9 @@
 # 可重复的评测
 
+[RC3 口语提取、两端回放、分散知识组合](CONVERSATIONS.md)给出公开合成题、评分口径和复跑命令。
+
+RC3 前期的声明提取、条件传递、跨项目组合与服务端巡检对照见[公开合成题与真实模型复测](GROUNDING.md)。
+
 [第一阶段本机采集和盲评](pilot/README.md) 支持 DSH 原生会话、分层评分、漏提排查与错误泛化复核。用 `npm run pilot -- demo` 执行纯合成演练，`npm run pack:pilot` 构建独立工具。真实成员数据不进入默认测试或发布包。
 
 中文召回用 `node --import tsx --test tests/chinese.test.ts` 单独验证。[短句集](../fixtures/chinese.json) 约束主题、观察、条件和排除项。中文工具轨迹在业务回放中另算，跨语言等价方法必须保留同一指纹。用例均是针对已知问题设计的回归检查。

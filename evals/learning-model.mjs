@@ -68,7 +68,16 @@ export async function learn(model, i) {
     { name: 'synap_learn', description: learnInstruction, parameters: z.toJSONSchema(learnArgs) },
   )
   const claims = extractClaims(source, answer)
-  return { i, ...meta, proposed: learnArgs.safeParse(answer).success ? answer.entries.length : -1, claims }
+  const parsed = learnArgs.safeParse(answer)
+  return {
+    i,
+    ...meta,
+    proposed: parsed.success ? parsed.data.entries.length : -1,
+    claims,
+    ...(parsed.success && parsed.data.entries.length > claims.length
+      ? { proposal: parsed.data.entries }
+      : {}),
+  }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const output = process.argv[3]

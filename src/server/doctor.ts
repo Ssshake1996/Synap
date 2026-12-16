@@ -12,7 +12,7 @@ const hints = {
   health: '检查服务进程、端口、证书链、反向代理及 SYNAP_HOSTS，确认 /health 返回匹配的服务版本。',
   bootstrap: '检查 /v2/bootstrap 的路由、服务版本、词典和直接发布能力。',
   library: '库编号不一致。暂停切换，核对数据库、数据目录和域名。',
-  mcp: '检查 /mcp 的 POST 转发、Host 和请求头，核对五个只读工具及组合规划是否可用。',
+  mcp: '检查 /mcp 的 POST 转发、Host 和请求头，核对六个只读工具及组合规划是否可用。',
   manifest: '检查 /updates/plugin.json、签发公钥、到期时间和服务器时钟。',
   bundle: '检查更新包文件名、包大小及摘要，确保先上传包再切换清单。',
 }
