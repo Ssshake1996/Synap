@@ -1,3 +1,4 @@
+import { language } from './language.js'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 
@@ -304,25 +305,28 @@ export const labels: Record<Problem, RegExp> = {
   toolStatus:
     /(?:宿主|工具(?:调用|返回|结果|执行|输出)|isError|tool[ /_-]?result).{0,38}(?:正文|状态|错误|失败|报错|成败|成功|isError|退出码)|(?:正文|错误词|失败词).{0,32}(?:宿主|工具调用|isError)/i,
   order:
-    /单跑|单测通过|单独.{0,10}(过|正常)|顺序|前序|用例.{0,8}(一起|组合)|整组|一起跑|test order|in isolation/i,
+    /单跑|单测通过|单独.{0,10}(过|正常)|顺序|前序|用例.{0,8}(一起|组合)|整组|一起跑|等时等待|test order|in isolation/i,
   tests: /套件|测试汇总|测试执行|测试结果|断言|失败目标|用例.{0,5}(?:跳过|计数|失败项)|\bTAP\b|0 passed/i,
   flaky: /偶发|间歇|随机失败|不稳定|flaky|intermittent/i,
   slow: /超时|缓慢|延迟|卡顿|性能|timeout|slow|latency|耗时/i,
-  cache: /缓存|cache|旧数据|陈旧|过期/i,
+  cache: /缓存|cache|旧数据|陈旧|过期|读到旧值|脏读|热读|冷读/i,
   config: /配置|环境变量|参数不生效|config|settings|\.env/i,
   build: /TS\d{4,5}|\btsc\b|类型检查|依赖|打包|构建|编译|build|compile|dependency|cannot find module/i,
   regression: /回退|回归|升级后|变更后|regression/i,
-  connection: /连接|请求|网络|响应|接口|connect|http|fetch failed|API\b/i,
+  connection:
+    /连接|请求|网络|响应|接口|connect|http|fetch failed|API\b|\b(?:DNS|ECONNREFUSED|ENOTFOUND|ECONNRESET|502|504)\b/i,
   data: /数据.{0,5}(丢失|重复|不一致)|重复写|幂等|不一致|去重|多次写|duplicate|idempoten/i,
-  startup: /启动|端口|监听|端口被占|start up|port\b|listen|EADDRINUSE/i,
+  startup: /起不来|启动|端口|监听|端口被占|start up|port\b|listen|EADDRINUSE/i,
   resource: /占用|资源|内存|泄漏|句柄|memory|resource|leak/i,
   state: /探头|旧编号|设备|刷新|绑定|切换|状态|refresh|binding|stale/i,
-  encoding: /解析|编码|乱码|序列化|格式|encoding|decode|parse error/i,
+  encoding:
+    /字符集|显示成问号|UTF[- ]?8|GB(?:K|18030)|解码|解析|编码|乱码|序列化|格式|encoding|decode|parse error/i,
   concurrency: /并发|并行|竞争|竞态|concurrency|race condition|parallel/i,
   deploy: /部署|回滚|发布失败|deploy|rollback/i,
   design: /方案|选型|评估|权衡|成本|比较|对比|trade.?off|alternative/i,
 }
 export function classify(s: string): Problem[] {
+  s = language(s)
   const a = (Object.keys(labels) as Problem[]).filter(
     (k) => labels[k].test(s) || s.includes(problems[k]) || s === k,
   )

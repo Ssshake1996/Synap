@@ -1,6 +1,7 @@
 {
   "name": "synap-intranet",
-  "version": "1.1.0-rc.5",
+  "description": "Synap 内网团队知识库，从中文会话和工具轨迹中提炼、检索与组合可复用的方法。",
+  "version": "1.1.0-rc.6",
   "type": "module",
   "private": true,
   "engines": {

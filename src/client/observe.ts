@@ -1,3 +1,4 @@
+import { foldChinese, language, resultWords, speculative } from '../shared/language.js'
 import { checkDiagnosis } from './diagnosis.js'
 import { verifyRecovery } from './recovery.js'
 import type { Binding, Trace } from './tools.js'
@@ -39,8 +40,8 @@ export const extraction = z.strictObject({
 })
 export type Extraction = z.infer<typeof extraction>
 export const instruction =
-  `从已有软件问题的去标识轨迹提炼可迁移的诊断、验证或选择方法。每次只分析一个问题，不得把操作成功当最优或把相关性写成原因。evidence 为按时间记录的结构化信号。source 只在本地，引用从 0 开始的数组下标。newFrom 是本轮第一条证据的下标。trace.family 和 subject 是窗口内的临时编号，分别表示工具类别和相同目标与验收判据。host 是宿主报错标志，process 是进程退出状态，words 仅为正文用词。三者都不能代替目标验证。只允许同一判据、同一目标下确实执行的对照。readback 仅限状态核验，有 observe 前提且 steps 包含 checkValue，verify 用 readback，分支仅允许 match、mismatch 或 unstable，去向仅为 checkValue、consistency、pause、limit 或 rerun。工具观察优先，忽略复述，unknown、skipped 不算验证。考虑同时改变的变量、反例和停止条件。只有足够的工具证据或明确的用户复测对照才提出方法。优先保留最少的必要步骤，禁止凭空增加未验证的操作。有反证应 revise 或 withdraw。若证据不足、仅环境事实、单次成功或词表无法正确表达，返回 {"op":"none","evidence":[],"method":null}。
-只返回 JSON。op 只能为 none/propose/revise/withdraw/support。引用新证据必须包含有效下标。propose 和 revise 返回 {"op":"propose","evidence":[0,1],"method":{"problem":"一个 problems 键","preconditions":["conditions 键"],"steps":["actions 键","另一个 actions 键"],"branches":[{"when":"observations 键","then":"actions 键"}],"verify":"verifications 键","stop":"stops 键"}}。其他 op 的 method 必须为 null。group、reverse 须序列前提 serial；wait 需要 clock。只能用对应词典键，禁止实例值。` +
+  `从已有软件问题的去标识轨迹提炼可迁移的诊断、验证或选择方法。每次只分析一个问题，不得把操作成功当最优或把相关性写成原因。evidence 为按时间记录的结构化信号。source 只在本地，引用从 0 开始的数组下标。newFrom 是本轮第一条证据的下标。trace.family 和 subject 是窗口内的临时编号，分别表示工具类别和相同目标与验收判据。host 是宿主报错标志，process 是进程退出状态，words 仅为正文用词。三者都不能代替目标验证。只允许同一判据、同一目标下确实执行的对照。readback 仅限状态核验，有 observe 前提且 steps 包含 checkValue，verify 用 readback，分支仅允许 match、mismatch 或 unstable，去向仅为 checkValue、consistency、pause、limit 或 rerun。工具观察优先，忽略复述，unknown、skipped 不算验证。考虑同时改变的变量、反例和停止条件。只有同目标、同判据的独立工具对照才提出方法。中文口述、推测、提问、引文、复述和否定句都不能代替工具验收。“没有超时”只能排除本次超时，“不一定失败”表示结论未定。失败尝试只限定适用边界。优先保留最少的必要步骤，禁止凭空增加未验证的操作。有反证应 revise 或 withdraw。若证据不足、仅环境事实、单次成功或词表无法正确表达，返回 {"op":"none","evidence":[],"method":null}。
+只返回合法 JSON，保留词典英文键，禁止翻译字段或输出原文。op 只能为 none/propose/revise/withdraw/support。引用新证据必须包含有效下标。propose 和 revise 返回 {"op":"propose","evidence":[0,1],"method":{"problem":"一个 problems 键","preconditions":["conditions 键"],"steps":["actions 键","另一个 actions 键"],"branches":[{"when":"observations 键","then":"actions 键"}],"verify":"verifications 键","stop":"stops 键"}}。其他 op 的 method 必须为 null。group、reverse 须序列前提 serial；wait 需要 clock。只能用对应词典键，禁止实例值。` +
   JSON.stringify(dictionary)
 
 export const statusInstruction =
@@ -68,11 +69,11 @@ export function statusAnswer(input: Input, raw: unknown) {
 }
 export const privateText = (s: string) =>
   /仅本地|只在本地|仅限个人|私人|私密|不(?:要|能|可|许)?(?:向团队)?(?:上传|上行|分享|共享|外传|公开|同步)|保密|local[ -]?only|private\b|do not share/i.test(
-    s,
+    foldChinese(s),
   )
 export const secret = (s: string) =>
   /(password|passwd|secret|token|api[ _-]?key|authorization|bearer|密钥|口令|密码|凭证|私钥|私密|:\/\/[^/\s]+@|\bsk-[\w-]{8,})/i.test(
-    s,
+    foldChinese(s),
   )
 export function messageText(m: any): string {
   return Array.isArray(m?.content)
@@ -84,6 +85,11 @@ export function messageText(m: any): string {
     : ''
 }
 const actionRules: Record<string, RegExp> = {
+  reloadConfig: /重载配置|重新加载配置|配置热更新/,
+  invalidateEntry: /清(?:空|除|理)?(?:目标)?缓存|缓存失效|失效缓存/,
+  renewBinding: /重新绑定|重新关联设备/,
+  checkValue: /回读|读回|读取实际值/,
+  recheck: /复验两次|两次复验|连续两次/,
   inspectSuite: /套件|npm test|node --test|汇总|# tests|ℹ tests|0 passed/i,
   locateCase: /失败目标|具体用例|用例标识|test-name-pattern/i,
   parseDiagnostic: /诊断|TS\d{4,5}|tsc|语法检查/i,
@@ -109,7 +115,7 @@ const actionRules: Record<string, RegExp> = {
   rerun: /复测|重跑|再次测试|rerun|retest/i,
   compare: /比较|对比|对照|比对|compare|diff/i,
   consistency: /核对|回读|读回|校对|readback/i,
-  stages: /耗时|计时|timing|benchmark/i,
+  stages: /耗时|计时|时延|分段测量|timing|benchmark/i,
   request: /请求|request|curl|响应/i,
   rollback: /rollback|回滚|还原/i,
   clean: /build|编译|构建|clean/i,
@@ -123,7 +129,7 @@ const actionRules: Record<string, RegExp> = {
 }
 const hits = (s: string, rules: Record<string, RegExp>) => Object.keys(rules).filter((k) => rules[k].test(s))
 export function actionsFor(s: string) {
-  return hits(s, actionRules)
+  return hits(language(s), actionRules)
 }
 export function observation(
   text: string,
@@ -167,29 +173,28 @@ export function observation(
       outcome,
     }
   }
+  text = language(text)
   // Never treat a hypothetical, a quotation or a different case as a fresh trial.
-  if (
-    role === 'goal' &&
-    /假设|假如|如果|可能|文档|举例|例如|引用|示例|据说|猜测|怀疑|另一个(?:项目|对象|用例)|另外一个项目|据称|转述|未证实|误报|是否|[?？]|(?:example|suppose|hypothetical|quoted)\b/i.test(
-      text,
-    )
-  )
+  if (role === 'goal' && (speculative.test(text) || /另一个(?:项目|对象|用例)|另外一个项目|[?？]/.test(text)))
     return { role, source, topic: classify(text), action: [], result: ['unconfirmed'] }
   const normalized = text.replace(
     /\b0 (?:tests? )?(?:failed|failures?|errors?)\b|\b(?:fail(?:ed|ures?)?|errors?)\s*[:=]?\s*0\b|(?:失败|异常)\s*[:：]?\s*0\b|\b0\s*(?:个)?(?:失败|异常)/gi,
     ' ',
   )
-  const result = hits(normalized, {
+  const { clean, negative, positive } = resultWords(normalized)
+  const result = hits(clean, {
     skipped:
       /no tests|\b0 tests? (run|found)|\b0 (?:tests? )?passed\b|\bpass(?:ed)?\s*[:=]?\s*0\b|没有匹配|未执行|没有执行|未运行|跳过|未命中/i,
-    positive: /通过|复测成功|修复成功|验证成功|解决了|读回一致|\bpass(?:ed)?\b|\bsuccess\b|# pass [1-9]\d*/i,
-    negative: /失败|不通过|不一致|超时|仍然报错|异常|\bfailed\b|# fail [1-9]\d*|\berror\b/i,
+    positive: /解决了|读回一致|\bsuccess\b|# pass [1-9]\d*/i,
+    negative: /# fail [1-9]\d*|\berror\b/i,
     correction: /反例|不对|撤回|推翻|纠正|错了|仍旧失败|没有解决|依然失败|无效|incorrect|regression/i,
     compared: /对照|换序|控制变量|对比|等时|compare|control group/i,
     verified: /复测|验证|已复现|retest|verified/i,
     changed: /变化|不同|已刷新|changed|differs/i,
     unchanged: /相同|仍然|依旧|未变化|unchanged/i,
   })
+  if (positive && !result.includes('positive')) result.push('positive')
+  if (negative && !result.includes('negative')) result.push('negative')
   if (role === 'goal' && /(怎么|如何|是否|能否|[?？])/.test(text) && result.includes('verified'))
     result.splice(result.indexOf('verified'), 1)
   if (error === 'unknown' || result.includes('skipped') || /\b0 (?:tests? )?passed\b/i.test(text))
@@ -210,9 +215,9 @@ export function localFacts(text: string) {
         line.length > 3 &&
         line.length <= 360 &&
         !secret(line) &&
-        !/[?？]|怎么|为何|如何|多少|请问/.test(line) &&
+        !/[?？]|怎么|为何|如何|多少|请问/.test(foldChinese(line)) &&
         /(?:本机|当前|这台|环境|配置|版本|目录|路径|端口|设备|操作系统|平台|host|version|port|path|config).{0,30}(?:为|是|位于|使用|等于|默认|[=:：]|\d+\.)/i.test(
-          line,
+          foldChinese(line),
         ),
     )
     .slice(0, 6)

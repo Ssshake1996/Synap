@@ -1,3 +1,4 @@
+import { foldChinese } from '../shared/language.js'
 import type { Personal } from './local.js'
 import { realTopic } from './recovery.js'
 import { problems } from '../shared/method.js'
@@ -57,6 +58,7 @@ export function recent(l: Personal) {
 }
 export const factGroups = ['all', 'network', 'location', 'software', 'device', 'environment'] as const
 export function groupFact(value: string) {
+  value = foldChinese(value)
   if (/端口|网络|协议|代理|域名|网关|地址|\b(?:ip|port|proxy|url|dns|https?)\b/i.test(value)) return 'network'
   if (/路径|目录|文件夹|盘符|[a-z]:[\\/]|\b(?:dir|path|folder|directory)\b/i.test(value)) return 'location'
   if (/版本|操作系统|软件|运行时|系统|\b(?:version|windows|macos|linux|android|ubuntu)\b/i.test(value))
@@ -66,7 +68,8 @@ export function groupFact(value: string) {
 }
 export function factPage(l: Personal, q: string, group: (typeof factGroups)[number], page: number) {
   const size = 8
-  const where = " FROM facts WHERE instr(lower(value), lower(?))>0 AND (?='all' OR synap_group(value)=?)"
+  const where =
+    " FROM facts WHERE instr(synap_fold(value), synap_fold(?))>0 AND (?='all' OR synap_group(value)=?)"
   const params = [q.trim(), group, group]
   const total = l.get('SELECT count(*) n' + where, ...params).n
   const current = Math.max(0, Math.min(page, Math.ceil(total / size) - 1))

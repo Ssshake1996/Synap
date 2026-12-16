@@ -1,0 +1,180 @@
+# Synap 1.1.0-rc.6 部署与运维
+
+**给执行部署的 Agent**　先读第 1 节，按表选一条路线。完成一步就检查结果。失败时按第 7 节排障，保留原库、原配置和现场，不能通过改连空库让检查通过。完成后按第 8 节报告。
+
+## 1. 决定部署范围
+
+| 场景 | 操作顺序 | 通过条件 |
+| --- | --- | --- |
+| 公司已有 PostgreSQL 或长期团队使用 | 2 → 3A → 4 → 5 → 8 | 从服务机和成员网络检查，两个位置看到同一库 |
+| 隔离试验或选用内置 PGlite | 2 → 3B → 4 → 8 | 仅试验可只测本机。团队共享还要完成第 5 节 |
+| 升级、迁移、恢复 | 先读 6，再按原存储路线执行 4、5、8 | 同一团队保留原库编号，删除记录未丢失 |
+
+部署前确定以下输入。已有的值从服务管理器或交付清单读取，缺少影响目标的值再问负责人。
+
+- 程序目录、持久化数据目录、独立删除归档目录、服务账号、应用端口。
+- 团队入口域名、可信的内网证书、获准访问的成员网段、反向代理所在主机。
+- 数据库路线。外置库需要 DBA 准备空库或指定已有库、pgvector 和专用账号。保留已有库的编码和角色配置。
+- 可选项包括自动更新、服务端 Agent、语义向量。先验收核心服务，再逐项启用。DSH 使用成员现有的模型路由首次提取。
+
+**部署边界**　仅内网使用。可连接的成员可以读取共享方法和提交新方法，校验与去重通过后直接发布。客户端不填写团队数据库或模型凭证。安装标识只能关联来源。平台的密钥管理器负责向服务进程注入秘密，不要把秘密写入聊天、命令历史、日志或仓库。
+
+## 2. 准备发布文件
+
+1. 从 [RC6 发布页](https://github.com/Ssshake1996/Synap/releases/tag/v1.1.0-rc.6) 获取文件，按公司流程送入内网。离线运行不访问 GitHub。
+2. 安装 Node.js 24.x，验收版本为 24.11.1。用 `node --version` 确认。数据库工具只在外置库运维时需要。
+3. 在同一下载目录对照 `SHA256SUMS.txt` 核对所用文件。四种文件都在时可执行 `sha256sum -c SHA256SUMS.txt`，Windows 可逐个用 `Get-FileHash -Algorithm SHA256 -LiteralPath .\synap-server-1.1.0-rc.6.zip`。签名更新包的核验见第 5 节。
+4. 将服务包解压到**新版本目录**。以下命令均在该目录执行，先检查 `node dist/server/doctor.js --help`。应看到用法和 `--team`。服务包带生产依赖，不要在离线机重新执行 npm 安装。
+
+| 文件 | 放在哪里 |
+| --- | --- |
+| `synap-server-1.1.0-rc.6.zip` | 服务器。解压后应有 `dist/server/main.js`、`ops`、`console`、`node_modules` 和本指南 |
+| `dsh-synap-1.1.0-rc.6.tgz` | 成员安装的插件。首次分发保留 tgz |
+| `synap-updates-1.1.0-rc.6.zip` | 可选。反代的独立静态目录，仅含签名清单与哈希命名的 tgz |
+| `synap-source-1.1.0-rc.6.zip` | 开发者。源码构建与测试见 `AGENTS.md` |
+| `synap-pilot-1.1.0-rc.6.zip` | 可选试用评估。不得把真实会话放入分发目录 |
+
+下面的目录与域名均为示例。用服务账号创建和持有数据目录及归档目录，确保仅该账号和受信任管理员可读写。程序不需要写入自身版本目录。两种数据库路线都需要持久化这两个目录，保持归档独立于数据库备份。
+
+| 配置 | 本文示例 | 检查 |
+| --- | --- | --- |
+| `SYNAP_DATA` | `/srv/synap/data` | 保存管理队列。内置库还在这里保存 `postgres` |
+| `SYNAP_ARCHIVE` | `/srv/synap/governance` | 目录中有 `permanent.jsonl`。新库首次启动时创建。旧库缺档案时先找回原件 |
+| `SYNAP_HOSTS` | `synap.internal` | 仅小写域名，多个用英文逗号分隔，不含协议、端口、空格、路径 |
+| `PORT` | `7437` | 服务仅监听 `127.0.0.1`，代理与应用在同一主机 |
+| `DATABASE_URL` | 由服务管理器提供 | 外置库必填。缺失会进入内置库路线，启动前必须核对 |
+
+## 3A. 外置 PostgreSQL 与 pgvector
+
+以下示例适用于新库。本文用 PostgreSQL 18.1 和 pgvector 0.8.1 做过回环验证。若复用已有库，先做第 6 节的备份，跳过建库。
+
+1. DBA 在 PostgreSQL 主机安装与数据库主版本匹配的 pgvector。以 DBA 身份连接管理库，在 psql 执行下列示例。账号和数据库名可替换。`\password` 在交互终端中设置密码，自动化部署改由公司密钥系统提供。
+
+```sql
+CREATE ROLE synap_role LOGIN NOSUPERUSER NOCREATEDB;
+\password synap_role
+CREATE DATABASE synap OWNER synap_role ENCODING 'UTF8' TEMPLATE template0;
+\connect synap
+CREATE EXTENSION IF NOT EXISTS vector;
+SELECT current_database(), extversion FROM pg_extension WHERE extname = 'vector';
+```
+
+2. 最后一条应返回目标库与一个扩展版本。给服务角色目标库的连接权限和应用 schema 的建表、索引、迁移权限。新库可用上述专用库所有者运行。确认该角色在相同搜索路径可用 `vector`。应用启动时会创建或升级 Synap 表并使用数据库锁，**每个团队库只运行一个发布进程**。
+3. 在服务管理器注入 `DATABASE_URL`，格式为 `postgresql://账号:经URL编码的密码@内网库主机:5432/库名`，使用公司要求的连接加密和证书。不要打印值。检查变量已注入后进入第 4 节。
+
+```sh
+node -e "if (!process.env.DATABASE_URL) throw Error('缺少外置数据库连接配置')"
+```
+
+## 3B. 选用内置 PGlite
+
+确认这是期望的存储方式。运行 `node -e "if (process.env.DATABASE_URL) throw Error('当前已指定外置库')"`。使用新的空数据目录或之前的同一份 PGlite 数据。只启动一个实例，不要并发打开同一数据目录。设置或取消 `DATABASE_URL` 只会改用另一数据库，已有知识不会自动迁移。
+
+## 4. 启动并在本机检查
+
+在服务管理器中将工作目录设为解压目录，设置第 2 节的环境变量。启动命令为 `node ops/supervise.mjs`。它监护子进程，异常退出后退避重启。若进程管理器负责重启，可改用 `node dist/server/main.js`，同一实例只选一种。不要将控制台或数据库端口直接暴露给成员。
+
+临时验证可选用对应终端设置非敏感变量。外置库必须在**同一个服务环境**中先完成第 3A 节的配置检查。
+
+```sh
+export SYNAP_DATA=/srv/synap/data
+export SYNAP_ARCHIVE=/srv/synap/governance
+export SYNAP_HOSTS=synap.internal
+export PORT=7437
+node ops/supervise.mjs
+```
+
+```powershell
+$env:SYNAP_DATA = 'D:\Synap\data'
+$env:SYNAP_ARCHIVE = 'D:\Synap\governance'
+$env:SYNAP_HOSTS = 'synap.internal'
+$env:PORT = '7437'
+node ops/supervise.mjs
+```
+
+看到 `Synap ready on loopback` 后，在第二个终端进入同一程序目录，设置相同的 `PORT` 和 `SYNAP_DATA`。执行以下命令。
+
+```sh
+node dist/server/doctor.js
+node dist/server/admin.js stats
+node dist/server/admin.js agent
+```
+
+- 第一条应退出 0，返回的 JSON 包含 `"ok":true`、`"tools":5`、`"directPublication":true`。记录 `team` 的八位短编号，用于避免误连，不能用于身份认证。检查只读，空库也能通过。
+- 第二条应返回统计。管理命令通过本机 `SYNAP_DATA/operator` 队列与运行中的进程通信，目录不一致会超时。
+- 第三条的 `off` 表示未启用可选 Agent。`ready` 只表示配置可加载。`unavailable` 时检查配置文件及内网解析。
+- 若需可视化治理，在服务器本机运行 `node dist/server/console.js`，仅在同机浏览器打开本次链接，用完关闭。不要转发链接。
+
+## 5. 让成员连接同一个入口
+
+1. 准备内网 DNS 和可信 HTTPS 证书。成员机器需要将入口域名解析到 RFC 1918 私网 IPv4 或 IPv6 ULA，所有地址都须符合规则。`localhost` 和回环地址只供同机试验。不要将 `127.0.0.1` 分发给其他机器。
+2. 将 `ops/nginx.conf.example` 放入现有 Nginx 的 `http` 配置范围。先替换域名、证书路径、允许网段、静态目录和上游端口，确认与 `SYNAP_HOSTS` 一致。保持原始 Host，转发 `/health`、`/v1/` 和 `/mcp`，保留 `x-synap-team`、`x-synap-cooldown`、MCP 协议头和流式响应。限制来源和速率，关闭正文日志。若入口有子路径，在转发时去掉该前缀。执行 `nginx -t` 成功后再按站点流程重载。
+3. 从**成员所在网段**用相同版本的服务包运行检查，无需启动第二个服务。将下面的域名及 `1234abcd` 替换为真实入口与第 4 节得到的编号。
+
+```sh
+node dist/server/doctor.js --url https://synap.internal --team 1234abcd
+```
+
+4. 如需自动更新，将内网更新包解压到独立暂存目录。先复制 `<sha256>.tgz` 到反代映射的 `/updates/` 目录，再原子替换 `plugin.json`。勿改包名。运行以下命令，应返回 `"updates":"verified"`。检查读取签名清单并验证过期时间、包摘要，最多下载 16 MiB，**不会安装**。自签版本设置 `SYNAP_PACKAGE_KEY` 指向客户端固定的公钥文件。保留旧清单和旧包用于撤回分发。正式版客户端不自动升级到候选版。
+
+```sh
+node dist/server/doctor.js --url https://synap.internal --team 1234abcd --updates
+```
+
+5. 给成员分发对应的插件 tgz。已有插件先备份个人库和 DSH 配置。首次安装可在桌面 DSH 插件管理器中选本地文件，或执行以下命令后保存工作并重启 DSH。
+
+```sh
+dsh plugin --profile desktop add ./dsh-synap-1.1.0-rc.6.tgz --offline
+```
+
+6. 在“我的知识 → 团队服务”检查连接。如果公司配置的域名与包内预设不同，填一个内网 HTTPS 根地址，点击“测试连接”，核对库编号后“保存并应用”。已保存的地址优先于 `SYNAP_URL` 和包内预设。推送、回流、MCP、更新共用此地址。插件显示 5 个只读工具，必要时重新发现并开新会话。首次连接会补推符合条件的本机积压，切库或复制历史方法须由负责人决定。不要为通过检查更改库编号。
+7. 经授权后，在隔离试用库让 A 完成可验证的对照，检查已推送回执。在 B 新会话用中文同义表达提问，检查实际召回与步骤。无需读取个人对话的场景可只做第 3 步协议验收，记录“未验证真实提取与跨成员复用”。
+
+### 可选模型
+
+- 定期治理使用 `SYNAP_AGENT_CONFIG` 指向 UTF-8 JSON 文件，例如 `{"url":"https://models.internal/v1/chat/completions","model":"review-model"}`。也可改用 `SYNAP_MODEL_URL`、`SYNAP_MODEL`。密钥通过 `SYNAP_MODEL_KEY` 注入。
+- 语义检索需要 `SYNAP_EMBED_URL`、`SYNAP_EMBED_MODEL` 和实际维度 `SYNAP_EMBED_DIM`，可选 `SYNAP_EMBED_KEY`。选择支持中文技术语义的内网模型。保持名字更换权重时递增 `SYNAP_EMBED_VERSION`。首次启动会逐批建立索引，模型未就绪时仍保留关键词和显式关系。
+- 修改后重启服务，再做第 4 节。分别检查实际调用记录与向量索引状态，不能仅凭配置成功断言模型有效。模型服务只允许内网，限制服务进程的网络出口。
+
+## 6. 备份、升级和恢复
+
+**升级前**　核对短编号、版本与方法数量，暂停写入，停止监护进程及其子进程。保留旧程序、数据、配置、密钥引用、最新独立删除档案。先在隔离副本验证。首次从 RC4 或更早升级时，合格待审项会直接发布。受保护旧会话不补传，新会话的“仅本地”文字不会阻止共享。需要暂停提取的成员提前关闭自动提取。RC6 首次启动会重建本机事实搜索索引，保留事实原文。
+
+**外置 PostgreSQL**　使用 DBA 受控备份或按下例冷备。让 DBA 通过既有连接配置指定主机、端口和账号。`pg_dump`、`pg_restore` 不会自动读取 Synap 的 `DATABASE_URL`。另外保存角色、配置和最新的 `SYNAP_ARCHIVE/permanent.jsonl`。
+
+```sh
+pg_dump -Fc -d synap -f synap-before-upgrade.dump
+pg_restore --list synap-before-upgrade.dump
+```
+
+恢复时先准备独立、全新的空库，例如 `synap_restore`，确保服务器已安装兼容的 pgvector，原角色存在。由有相应权限的 DBA 执行 `pg_restore --exit-on-error -d synap_restore synap-before-upgrade.dump`。不要覆盖原库。用隔离的程序副本及新数据目录连接恢复库，`SYNAP_ARCHIVE` 指向**最新完整档案的独立副本**。仅首次恢复启动设置 `SYNAP_RESTORE=1`，用 `node dist/server/main.js` 启动并重放删除、变更同步代次。第 4 节通过后停止，清除该变量再正常启动。检查原团队编号保持不变、已删除条目仍不可见。
+
+**内置 PGlite**　保持服务停止，使用原 `SYNAP_DATA` 与 `SYNAP_ARCHIVE`，确保 `DATABASE_URL` 未设置。备份目标必须是数据目录外的全新目录。
+
+```sh
+node ops/backup.mjs save /backup/synap-before-upgrade
+node ops/backup.mjs verify /backup/synap-before-upgrade
+```
+
+恢复时先设置 `SYNAP_DATA` 为全新、尚不存在的路径，再执行 `node ops/backup.mjs restore /backup/synap-before-upgrade /backup/current-governance`。第二个目录需存放最新独立档案。恢复命令已重放删除并生成新同步代次。启动前将 `SYNAP_ARCHIVE` 指向恢复数据下的 `governance` 或其完整独立副本。不要复用旧快照中的过期归档。
+
+**升级后**　新版本启动时使用原配置和同一库，执行第 4、5 节检查。核对版本、短编号、变更、近期删除后再开放流量并升级成员端。若需回退，先隔离流量并保留新增数据。使用匹配的旧程序与备份，在隔离环境中用最新删除档案恢复。旧版无法读取新档案或已有新写入未对账时，保持隔离并向前修复。
+
+## 7. 按检查结果排障
+
+`doctor.js` 退出 1 表示检查失败，读取 JSON 的 `stage` 与 `hint`，修复后重跑同一命令。`updates=not_checked` 表示本次没有验证成功的签名包。
+
+| 失败阶段或现象 | 下一步 |
+| --- | --- |
+| `arguments` | 使用 HTTPS 根地址，不附账号、查询串或片段。`--team` 只填 8 位十六进制短编号 |
+| `network` | 在成员电脑核对所有 A 和 AAAA 解析。代理返回 `198.18.0.0/15` 时，要求内网域名直连并返回真实内网地址。不要放宽内网校验 |
+| `health` | 先检查本机监听和进程日志，再检查证书链、Host、网段白名单及服务版本。403 核对反代，404 核对子路径 |
+| `bootstrap` 或 `library` | 检查反代路由、数据库连接与库编号。已连错库时先停止切换和补传 |
+| `mcp` | 单独核对 `/mcp` 的 POST、协议头、缓冲和超时。HTTP 健康正常仍可能无法发现工具 |
+| `manifest` 或 `bundle` | 核对静态目录、公钥、签名有效期、时钟及 tgz 字节。用正确文件重发，保留最后一份可用清单 |
+| 服务启动失败 | 检查端口占用、数据库连接、DDL 权限、vector 扩展、目录写权限与归档。遇到 `another publisher is active` 时核对原实例 |
+| 本机提取为零 | 检查自动提取、DSH 模型路由、会话是否结束和工具证据是否完整。事实或寒暄不会生成方法。服务离线仍可本地积累 |
+
+## 8. 给负责人的回执
+
+按实际验证填写版本、数据库模式、备份及还原状态、服务机检查、成员网段检查、库号是否一致、MCP 工具数、更新签名、模型接入和未验证项。只报告必要的短编号。禁止附数据库连接串、访问密钥、原始会话或完整命令日志。

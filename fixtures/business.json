@@ -22,5 +22,10 @@
   { "id": "private", "domain": "cache", "private": true, "events": ["bad", "invalidate", "ok", "ok"] },
   { "id": "interrupted", "domain": "state", "interrupt": true, "events": ["bad", "rebind", "ok", "ok"] },
   { "id": "no-original-failure", "domain": "data", "events": ["ok", "set", "ok", "ok"] },
+  { "id": "zh-cache-control", "lang": "zh", "domain": "cache", "events": ["bad", "set", "bad", "invalidate", "ok", "ok"] },
+  { "id": "zh-reload", "lang": "zh", "domain": "config", "events": ["bad", "reload", "ok", "ok"] },
+  { "id": "zh-missing-read", "lang": "zh", "domain": "config", "events": ["bad", "reload", "ok"] },
+  { "id": "zh-different-subject", "lang": "zh", "domain": "cache", "events": ["bad", "invalidate", "ok", "other"] },
+  { "id": "zh-conflicting-result", "lang": "zh", "domain": "cache", "events": ["bad", "invalidate", "ok", "conflict"] },
   { "id": "same-action-failed", "domain": "config", "events": ["bad", "reload", "bad", "reload", "ok", "ok"] }
 ]

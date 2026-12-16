@@ -2,6 +2,10 @@
 
 Synap turns observed software troubleshooting into reviewable methods. The team service is independent of DSH. Keep personal data and concrete evidence local.
 
+## 团队部署
+
+请按 [中文部署与运维指南](DEPLOY.zh-CN.md) 选择外置 PostgreSQL 或内置 PGlite，核对原库编号。自检入口为 `node dist/server/doctor.js --url http://127.0.0.1:7437`。以下开发示例只操作临时库，不会部署团队服务。
+
 ## First run
 
 Use Node.js 24.11.1 or a compatible 24.x and Python 3.10+ with `python` on PATH for packaging. From the repository root run the following commands.

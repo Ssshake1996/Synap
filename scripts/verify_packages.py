@@ -34,6 +34,21 @@ def manifest(path):
     return json.loads(Path(path).read_text(encoding="utf8"))
 
 
+# Check actual Unicode after JSON parsing, including valid UTF-8 that encodes the wrong Chinese text.
+descriptions = {
+    "package.json": "Synap 内网团队知识库，从中文会话和工具轨迹中提炼、检索与组合可复用的方法。",
+    "plugin/package.json": "Synap · 个人保留事实，团队共享方法",
+    "plugin/.codex-plugin/plugin.json": "从会话和工具轨迹提炼团队方法",
+}
+
+def verify_description(name, data):
+    if name in descriptions:
+        metadata = json.loads(data.decode("utf8"))
+        require(metadata.get("description") == descriptions[name], "unexpected UTF-8 description in " + name)
+
+for path in descriptions:
+    verify_description(path, Path(path).read_bytes())
+
 version = manifest("package.json")["version"]
 require(re.fullmatch(r"\d+\.\d+\.\d+(?:-rc\.\d+)?", version), "version")
 for file in ("plugin/package.json", "plugin/.codex-plugin/plugin.json", "package-lock.json"):
@@ -56,6 +71,7 @@ with tarfile.open(root / plugin, "r:gz") as tg:
         check_name(member.name)
         require(member.isfile(), member.name)
         data = tg.extractfile(member).read()
+        verify_description("plugin/" + member.name[8:], data)
         if member.name.endswith("/deployment.json"):
             if not os.environ.get("SYNAP_PACKAGE_URL") and not os.environ.get("SYNAP_PACKAGE_KEY"):
                 require(json.loads(data) == {"url": "https://synap.internal","publicKey": Path("scripts/update-key.pub").read_text("utf8")}, "unexpected configuration")
@@ -69,7 +85,7 @@ with zipfile.ZipFile(root / pilot) as z:
     for line in z.read("SHA256SUMS.txt").decode("utf8").splitlines():
         digest,name = line.split()
         require(hashlib.sha256(z.read(name)).hexdigest() == digest,name)
-required = {"AGENTS.md","tests/publication.test.ts","src/server/agent.ts","src/shared/intranet.ts","scripts/sign-bundle.mjs","scripts/update-key.pub","evals/transfer.ts","tests/rc2.test.ts","tests/dashboard.test.ts","src/client/dashboard.ts","fixtures/continuations.json", ".github/workflows/ci.yml", ".github/workflows/release.yml",
+required = {"src/server/doctor.ts","tests/chinese.test.ts","src/shared/language.ts","fixtures/chinese.json","AGENTS.md","tests/publication.test.ts","src/server/agent.ts","src/shared/intranet.ts","scripts/sign-bundle.mjs","scripts/update-key.pub","evals/transfer.ts","tests/rc2.test.ts","tests/dashboard.test.ts","src/client/dashboard.ts","fixtures/continuations.json", ".github/workflows/ci.yml", ".github/workflows/release.yml",
             "fixtures/business.json", "fixtures/diagnosis.json", "examples/replay.ts",
             "examples/compose.ts", "examples/probe.mjs", "evals/expected.json", "evals/run.ts",
             "tsconfig.dev.json", "scripts/verify_packages.py", "scripts/smoke-server.mjs",
@@ -85,11 +101,14 @@ with tempfile.TemporaryDirectory(prefix="synap-check-") as tmp:
         with zipfile.ZipFile(root / name) as z:
             files = set(z.namelist())
             require(z.testzip() is None and len(files) == len(z.namelist()), name)
+            require("DEPLOY.zh-CN.md" in files, "missing deployment guide")
+            for rel in descriptions if key == "source" else ["package.json"]:
+                verify_description(rel, z.read(rel))
             if key == "source":
                 require(required <= files, required - files)
                 require(not any("node_modules" in f.split("/") for f in files), name)
             else:
-                require({"start.cmd", "dist/server/main.js", "node_modules/pg/package.json"} <= files, name)
+                require({"start.cmd", "dist/server/doctor.js", "scripts/update-key.pub", "dist/server/main.js", "node_modules/pg/package.json"} <= files, name)
             for entry in z.infolist():
                 path = entry.filename
                 check_name(path)

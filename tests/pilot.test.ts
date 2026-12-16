@@ -143,7 +143,7 @@ test('pilot: host status has its own denominator, probes, exact control cache, a
       i.topic === 'toolStatus' ? { op: 'propose', method: lexical, evidence: [0, 1, 2] } : offline(i, r, s),
     { calls: 0, totalTokens: 0, metered: 0 },
   )
-  assert.equal(controlsData.cases.length, 21)
+  assert.equal(controlsData.cases.length, fixtures.length + 1) // Each fixture and the tool-status control.
   assert(controlsData.cases.every((c) => c.ok))
   const raw = statusControl()
   const trace = await replay(raw, cached(controlsData))

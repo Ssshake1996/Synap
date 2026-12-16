@@ -10,65 +10,63 @@ import {
   type Method,
 } from '../shared/method.js'
 import { requestGoal, key, type Goal, type Plan, type Step, type Action } from '../shared/plan.js'
+import { language, speculative, testResult } from '../shared/language.js'
 import { actionsFor } from './observe.js'
 const tests = {
   single: /单跑|单独(?:跑|执行|运行)|独跑/,
   group: /整组|组合|一起跑|前序|成组/,
   wait: /等时|相同(?:的)?时长|等量等待|同样久|等待.{0,5}同样|只等|只等待/,
 }
-function outcome(clause: string) {
-  if (
-    /没(?:有)?(?:做|跑|测|执行)|未(?:做|测|执行|跑)|跳过|不确定|是否|不知道|会不会|可能|假设|结果未知|还没|未确认|尚未|如果/.test(
-      clause,
-    )
-  )
-    return 'unknown'
-  if (
-    /没(?:有)?失败|并未失败|未失败|不再失败|不失败|不复现|没(?:有)?复现|未复现|没(?:有)?报错|不再报错/.test(
-      clause,
-    )
-  )
-    return 'ok'
-  if (/不通过|未通过|没(?:有)?通过|失败|挂了|报错|超时|复现|出错|出问题|不正常/.test(clause)) return 'fail'
-  if (/通过|正常|没问题|成功/.test(clause)) return 'ok'
-  return 'unknown'
-}
-function analyze(text: string) {
-  const s = text.normalize('NFKC')
+function analyze(s: string) {
   const seen = { single: new Set<string>(), group: new Set<string>(), wait: new Set<string>() }
-  let exclusive = false,
+  let confirmedCache = false,
+    exclusive = false,
     conflict = false,
     previousRole: keyof typeof tests | null = null
-  const vocab = {
-    ...tests,
-    wait: /等时|相同(?:的)?时长|等量等待|同样久|等待.{0,5}同样|只等|(?:空等|静置|等待).{0,5}(?:一样长|等长|相同|同长)/,
-  }
   const invalid =
     /(?:未|没(?:有)?|并未)(?:真正|实际)?(?:执行|运行|跑|命中)(?:了)?(?:目标|用例)|(?:目标|用例).{0,4}(?:没跑|未执行|跳过|没执行)/.test(
       s,
     )
-  for (const c of s.split(/[。?!；;，,\n]|但是|然而/).filter(Boolean)) {
-    const marks = Object.entries(vocab)
-      .map(([role, re]): [keyof typeof tests, number] => [role as keyof typeof tests, c.search(re)])
-      .filter(([, p]) => p >= 0)
-      .sort((a, b) => a[1] - b[1])
-    const hypothetical =
-      /(?:^|[^\w])(?:假设|例如|举例|引用|文档)|误报|推翻|说法.{0,5}(?:错|不对)|吗$|假(?:设|如|若)|如果|倘若|猜测|怀疑|(?:会|有没)不会|是否|可能|要是/.test(
-        c,
+  // A hypothesis or quotation governs its sentence, including comma-separated subclauses.
+  for (const sentence of s.split(/[。!;\n]|(?<=\?)/)) {
+    previousRole = null
+    let unconfirmed = false
+    for (const c of sentence
+      .split(/[,]|但是|然而/)
+      .map((x) => x.trim())
+      .filter(Boolean)) {
+      if (/^(?:实测|已验证|实际结果|已确认)/.test(c)) unconfirmed = false
+      if (speculative.test(c) || /吗$|不见得|有待验证/.test(c)) unconfirmed = true
+      const marks = Object.entries(tests)
+        .map(([role, re]): [keyof typeof tests, number] => [role as keyof typeof tests, c.search(re)])
+        .filter(([, p]) => p >= 0)
+        .sort((a, b) => a[1] - b[1])
+      // Only inherit a subject when the adjacent clause explicitly numbers a repeat.
+      if (!marks.length && previousRole && /^(?:第?[一二三四五六七八九\d]+次|再一次|另一次|复测)/.test(c))
+        marks.push([previousRole, 0])
+      previousRole = marks.at(-1)?.[0] ?? null
+      if (unconfirmed || invalid || c.endsWith('?')) continue
+      if (
+        !/未|没|否认|并非|不曾|不是/.test(c) &&
+        /已(?:经)?(?:验证|确认|观察到).{0,10}(?:缓存命中|读到旧值)/.test(c)
       )
-    // Only inherit a subject when the adjacent clause explicitly numbers a repeat.
-    if (!marks.length && previousRole && /^(?:第?[一二三四五六七八九\d]+次|再一次|另一次|复测)/.test(c))
-      marks.push([previousRole, 0])
-    previousRole = marks.at(-1)?.[0] ?? null
-    if (hypothetical || invalid || (s.includes(c + '?') && !/如何|怎么|为何/.test(c))) continue
-    for (const [i, [role, start]] of marks.entries()) {
-      const part = c.slice(start, marks[i + 1]?.[1])
-      if (/(?:不是|并非|不一定)(?:每次|总是)|偶尔|时而|并不稳定/.test(part)) conflict = true
-      const value = outcome(part)
-      if (value !== 'unknown') seen[role].add(value)
-      if (/时好时坏|有时.{0,6}有时|一次.{0,7}一次|忽过忽败/.test(part)) conflict = true
-      if (role === 'group' && value === 'fail' && /(仅|只有|唯独).{0,5}(前序|整组|组合)/.test(c))
-        exclusive = true
+        confirmedCache = true
+      for (const [i, [role, start]] of marks.entries()) {
+        if (
+          /(?:并非|不是|(?:没(?:有)?|未|无法)(?:实际|真正)?(?:做|跑|执行|进行|尝试)(?:过)?)$/.test(
+            c.slice(0, start),
+          )
+        )
+          continue
+        const part = c.slice(start, marks[i + 1]?.[1])
+        if (/(?:不是|并非|不一定)(?:每次|总是)|偶尔|时而|并不稳定/.test(part)) conflict = true
+        const value = testResult(part)
+        if (value === 'conflict') conflict = true
+        else if (value !== 'unknown') seen[role].add(value)
+        if (/时好时坏|有时.{0,6}有时|一次.{0,7}一次|忽过忽败/.test(part)) conflict = true
+        if (role === 'group' && value === 'fail' && /(仅|只有|唯独).{0,5}(前序|整组|组合)/.test(c))
+          exclusive = true
+      }
     }
   }
   conflict ||= Object.values(seen).some((set) => set.size > 1) || (exclusive && seen.wait.has('fail'))
@@ -80,7 +78,7 @@ function analyze(text: string) {
       s,
     )
   const noCache =
-    /(?:不|没)用缓存|无缓存路径/.test(s) ||
+    /(?:不|没)用缓存|无缓存路径|(?:已)?绕开了?缓存|缓存未命中且未参与/.test(s) ||
     /(没(?:有)?|未|不|绕开|绕过|禁用|停用|关闭|不走|未走|排除|跳过|不经过)(?:使用|启用|经过|走|涉及|了)?(?:任何)?缓存|缓存.{0,4}(?:关闭|禁用|停用|未启用|没(?:有)?参与|不参与|未参与|未使用|已排除|被绕过)/.test(
       s,
     )
@@ -92,7 +90,7 @@ function analyze(text: string) {
       : exclusive || (seen.wait.has('ok') && seen.single.has('ok') && seen.group.has('fail'))
         ? 'onlyGroup'
         : undefined
-  return { when, noOrder, noCache, conflict, invalid }
+  return { when, noOrder, noCache, conflict, invalid, confirmedCache }
 }
 function testsAsked(text: string) {
   const parts = text.split(/只(?:想|问|需要|关心|希望|看|关注)|仅(?:需|问|看|关注)/).at(-1)!
@@ -111,6 +109,7 @@ function testsAsked(text: string) {
   return found
 }
 export function missingConditions(text: string) {
+  text = language(text)
   const unavailable = /(?:无法|不能|不可|没有条件|不支持)/
   const checks: [keyof typeof conditions, RegExp][] = [
     ['clock', /(?:分段)?计时|测时|读取时钟/],
@@ -125,7 +124,12 @@ export function missingConditions(text: string) {
 }
 // Only explicit follow-ups may apply a new observation to a previously delivered hop.
 export function continuedObservation(text: string) {
+  text = language(text)
   if (
+    speculative.test(text) ||
+    /未再|没再|是错的|超时(?:配置|阈值|时长|参数|设置|限制|策略)|未触发|无超时|没发生|没有触发|未出现|未见|不能说/.test(
+      text,
+    ) ||
     !/继续|按上一步|接上一步|按刚才|接下来|下一步/.test(text) ||
     /误报|推翻|不成立|引用|举例|错了|是否|确认一下|(?:超时|阈值|时限|限制|不一致)(?:了|了么|吗|了吗|么)?[?？]|没超过|没有超时|过期说法/.test(
       text,
@@ -147,15 +151,19 @@ export function continuedObservation(text: string) {
   return matches.length === 1 ? matches[0] : undefined
 }
 export function intents(input: string): Goal[] {
-  const text = input.normalize('NFKC').slice(-8192),
+  const text = language(input.slice(-8192)),
     a = analyze(text)
   const topics = classify(text),
     result: Goal[] = []
   const word = actionsFor(text).slice(0, 8)
   const mixed = /多(?:个|种)?时钟|混合时钟|跨时钟|不同.{0,5}时钟/.test(text)
   const single = /只看当前一步|仅问第一步|只问第一步/.test(text)
-  const skipSlow = /不(?:问|查|用|考虑|检查|看|涉及|是).{0,4}(?:超时|耗时)/.test(text)
-  const noCache = a.noCache || /不(?:问|查|考虑|检查|看).{0,4}缓存/.test(text)
+  const skipSlow =
+    /(?:先?别|不要|无需|不必|不用|不)(?:问|查|用|管|考虑|检查|看|涉及|分析|是|排查).{0,3}(?:超时|耗时)/.test(
+      text,
+    )
+  const noCache =
+    a.noCache || /(?:先?别|不要|无需|不必|不用|不)(?:问|查|管|考虑|检查|看|分析|排查).{0,3}缓存/.test(text)
   const exclude = [
     ...(a.noOrder ? ['order'] : []),
     ...(noCache ? ['cache'] : []),
@@ -178,7 +186,7 @@ export function intents(input: string): Goal[] {
         text,
       )
     const silent = !clear && /(?:宿主|工具)(?:已)?报错|isError\s*[:=]\s*true/i.test(text) && missing
-    const uncertain = /假设|如果|猜测|可能|未确认|是否报错/.test(text)
+    const uncertain = speculative.test(text) || /(?:报错|失败)了?吗?\?/.test(text)
     add(
       'toolStatus',
       uncertain ? undefined : reported && clear ? 'textConflict' : silent ? 'silentError' : undefined,
@@ -201,7 +209,7 @@ export function intents(input: string): Goal[] {
       continue
     if (problem === 'slow' && a.when === 'waitFails' && !a.noOrder) continue
     if (problem === 'cache') {
-      add(problem, undefined, !/已(?:经)?(?:验证|确认|观察到).{0,10}(?:缓存命中|读到旧值)/.test(text))
+      add(problem, undefined, !a.confirmedCache)
     } else if (problem === 'build' && /TS1005|语法|括号/i.test(text)) add(problem, 'diagnostic')
     else if (problem === 'flaky' && /用时超过限制|超过期限|已经超时/.test(text)) add(problem, 'timeout')
     else if (

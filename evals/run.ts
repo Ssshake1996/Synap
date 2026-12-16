@@ -27,7 +27,7 @@ export async function evaluate(extract: Extract = offline) {
     const expected = labels[f.id]
     const exact = JSON.stringify(actual) === JSON.stringify(expected ? [expected] : [])
     const leak = inputs.some((i) =>
-      /synthetic-object|same-target|[a-f0-9]{64}|"(?:source|binding|started|path|actual|expected)"/.test(
+      /合成测试对象|对象编号|实际值|预期值|synthetic-object|same-target|[a-f0-9]{64}|"(?:source|binding|started|path|actual|expected)"/.test(
         JSON.stringify(i),
       ),
     )
@@ -65,7 +65,8 @@ export async function evaluate(extract: Extract = offline) {
   const passed =
     !!graph &&
     rows.every((r) => r.exact && !r.leak && !r.deferred && r.calls === Number(r.positive)) &&
-    fp(first!) === fp(published.get('same-method-new-project')!)
+    fp(first!) === fp(published.get('same-method-new-project')!) &&
+    fp(first!) === fp(published.get('zh-cache-control')!)
   return {
     dataset: 'synthetic',
     adapter: extract === offline ? 'offline' : 'provided',

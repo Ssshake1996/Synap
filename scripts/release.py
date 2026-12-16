@@ -13,7 +13,7 @@ work.mkdir(exist_ok=True)
 version = json.loads(Path("package.json").read_text("utf8"))["version"]
 plugin = release / f"dsh-synap-{version}.tgz"
 assert plugin.is_file(), "Run npm run pack:plugin"
-docs = ["LICENSE","README.md", "ARCHITECTURE.md", "ACCEPTANCE.md", "CHANGELOG.md", "package.json", "package-lock.json"]
+docs = ["LICENSE","README.md","DEPLOY.zh-CN.md", "ARCHITECTURE.md", "ACCEPTANCE.md", "CHANGELOG.md", "package.json", "package-lock.json"]
 
 def include(z, source, target=None):
     src = Path(source)
@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory(prefix="ship-",dir=work) as tmp:
     subprocess.run(cmd+["ci","--omit=dev","--ignore-scripts","--no-fund","--no-audit","--prefer-offline"],cwd=tmp,check=True)
     with archive(server) as z:
         include(z,Path(tmp)/"node_modules","node_modules")
-        for f in [*docs,"plugin/README.md","dist/server","dist/shared","console","ops/backup.mjs","ops/supervise.mjs","ops/nginx.conf.example"]:
+        for f in [*docs,"scripts/update-key.pub","plugin/README.md","dist/server","dist/shared","console","ops/backup.mjs","ops/supervise.mjs","ops/nginx.conf.example"]:
             include(z,f,f)
         include(z,"ops/start.cmd","start.cmd")
 source = release / f"synap-source-{version}.zip"

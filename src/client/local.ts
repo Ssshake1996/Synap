@@ -1,3 +1,4 @@
+import { foldChinese, language } from '../shared/language.js'
 import { record, recent, groupFact } from './dashboard.js'
 import { diagnosis } from './diagnosis.js'
 import { recoveries, realTopic } from './recovery.js'
@@ -53,13 +54,35 @@ type Turn = {
 function start(last?: Problem): Turn {
   return { observations: [], calls: {}, last, topics: [] }
 }
+const words = new Intl.Segmenter('zh-Hans', { granularity: 'word' })
 function tokens(s: string) {
   return (
-    s
+    foldChinese(s)
       .toLowerCase()
-      .match(/[a-z0-9_]+|[\u3400-\u9fff]/g)
-      ?.join(' ') || ''
+      .match(/\p{Script=Han}|[a-z0-9_]+/gu)
+      ?.join(' ') ?? ''
   )
+}
+// FTS stores characters for substring recall. Query each word as an ordered phrase.
+// Only allowlisted tokens reach MATCH, never raw punctuation or query operators.
+function factQuery(text: string) {
+  const terms: string[] = []
+  for (const run of foldChinese(text).match(/\p{Script=Han}+|[a-zA-Z0-9_]+/gu) ?? []) {
+    const pieces = [...words.segment(run)].map((p) => p.segment)
+    // Small ICU builds may split a technical word into single characters.
+    if (pieces.some((p) => p.length < 2)) terms.push(tokens(run))
+    else terms.push(...pieces.map(tokens))
+  }
+  return terms.map((s) => '"' + s + '"').join(' AND ')
+}
+function matchesQuery(query: string) {
+  const needle = language(query).toLowerCase()
+  const topics = new Set(classify(query))
+  return (r: { text: string; topic?: string }) => {
+    if (!needle || language(r.text).toLowerCase().includes(needle)) return true
+    if (!topics.size) return false
+    return (r.topic ? [realTopic(r.topic)] : classify(r.text)).some((k) => topics.has(k))
+  }
 }
 const asRow = (v: unknown) => v as any
 export class Personal {
@@ -71,6 +94,8 @@ export class Personal {
     if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
     this.db = new DatabaseSync(file)
     this.db.function('synap_group', { deterministic: true }, (v) => groupFact(String(v)))
+    this.db.function('synap_fold', { deterministic: true }, (v) => foldChinese(String(v)).toLowerCase())
+    this.db.function('synap_words', { deterministic: true }, (v) => tokens(String(v)))
     // Rollback journal also works in hosts bundling older SQLite without the WAL reset fix.
     this.db.exec(`PRAGMA synchronous=FULL;PRAGMA busy_timeout=3000;PRAGMA foreign_keys=ON;
  CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT NOT NULL);
@@ -120,6 +145,11 @@ export class Personal {
     this.tx(() => {
       if (!this.rows('PRAGMA table_info(issues)').some((r) => r.name === 'observed_ms'))
         this.run('ALTER TABLE issues ADD COLUMN observed_ms INTEGER')
+      if (!this.value('factIndexZh1')) {
+        this.run('DELETE FROM fact_fts')
+        this.run('INSERT INTO fact_fts(rowid,words) SELECT rowid,synap_words(value) FROM facts')
+        this.set('factIndexZh1', '1')
+      }
       if (!this.value('sharingV2')) {
         this.run('INSERT OR IGNORE INTO legacy_sessions SELECT s FROM sessions')
         if (this.value('private') === '1') {
@@ -894,7 +924,8 @@ export class Personal {
       AND NOT EXISTS (SELECT 1 FROM team WHERE hash=o.hash) AND NOT EXISTS(SELECT 1 FROM banned WHERE hash=o.hash)`
     const posted = `FROM outbox o JOIN acknowledged a ON a.request=o.request WHERE ${here} AND o.kind='proposal'`
     const topic = (code: string) => problems[realTopic(code)] ?? '待核对'
-    const search = (rows: any[]) => rows.filter((r) => !query || r.text.includes(query)).slice(0, limit)
+    const matches = matchesQuery(query)
+    const search = (rows: any[]) => rows.filter(matches).slice(0, limit)
     const pending = search(
       this.rows(
         `SELECT i.s,group_concat(DISTINCT i.topic) topics,max(i.retry) retry,max(i.attempts) attempts ` +
@@ -980,7 +1011,8 @@ export class Personal {
   }
   browse(text = '', limit = 40, personalOnly = false, includeFacts = true) {
     const t = text.trim().slice(0, 100)
-    const terms = tokens(t)
+    const terms = factQuery(t)
+    const matches = matchesQuery(t)
     const local = !includeFacts
       ? []
       : terms
@@ -1011,7 +1043,7 @@ export class Personal {
             ...(personalOnly ? { detail: describe(method), code: r.hash.slice(0, 8) } : {}),
           }
         })
-        .filter((r) => !t || r.text.includes(t) || classify(t).includes(r.topic))
+        .filter(matches)
         .slice(0, limit)
     return {
       local,

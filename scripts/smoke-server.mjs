@@ -48,6 +48,27 @@ const fire = async () => {
     assert.deepEqual(ready, { ok: true, version: process.env.EXPECTED_VERSION })
     const meta = await (await fetch(host + '/v1/bootstrap')).json()
     assert.equal(meta.cursor, 0)
+    const diagnostic = ['dist/server/doctor.js', '--url', host]
+    const report = JSON.parse(cli(diagnostic))
+    assert.deepEqual(
+      [report.ok, report.tools, report.team, report.directPublication, report.updates],
+      [true, 5, meta.teamId.slice(0, 8), true, 'not_checked'],
+    )
+    for (const [stage, flags] of [
+      ['library', ['--team', report.team === 'aaaaaaaa' ? 'bbbbbbbb' : 'aaaaaaaa']],
+      ['manifest', ['--updates']],
+      ['arguments', ['--team', 'invalid']],
+    ]) {
+      const probe = spawnSync(process.execPath, [...diagnostic, ...flags], {
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 18000,
+      })
+      assert.equal(probe.status, 1)
+      assert.equal(JSON.parse(probe.stdout).stage, stage)
+      assert(!probe.stdout.includes(host))
+    }
+    assert.equal((await (await fetch(host + '/v1/bootstrap')).json()).cursor, 0)
     const plan = await (
       await fetch(host + '/v1/plan', {
         method: 'POST',
@@ -61,7 +82,7 @@ const fire = async () => {
     assert.equal(JSON.parse(cli(['dist/server/admin.js', 'agent'])).publication, 'direct')
     assert.equal(JSON.parse(cli(['dist/server/admin.js', 'list'])).pending.length, 0)
     const { operatorServer } = await import('./dist/server/console.js')
-    const local = operatorServer('var', 'smoke-only')
+    const local = operatorServer(process.env.SYNAP_DATA || 'var', 'smoke-only')
     try {
       const ui = 'http://127.0.0.1:' + (await listen(local))
       assert.equal((await fetch(ui + '/')).status, 200)
@@ -76,14 +97,19 @@ const fire = async () => {
       local.closeAllConnections()
       local.close()
     }
-    return meta.epoch
+    return { teamId: meta.teamId, epoch: meta.epoch }
   } finally {
     if (worker.connected) worker.send('stop')
     assert.equal((await exit)[0], 0)
   }
 }
-const epoch = await fire()
-assert.equal(epoch, await fire())
+const original = await fire()
+assert.deepEqual(original, await fire())
 cli(['ops/backup.mjs', 'save', 'cold-check'])
 cli(['ops/backup.mjs', 'verify', 'cold-check'])
-console.log('server offline install, health, plan, CLI, console, restart and backup OK')
+process.env.SYNAP_DATA = 'restored-data'
+cli(['ops/backup.mjs', 'restore', 'cold-check', 'var/governance'])
+const restored = await fire()
+assert.equal(restored.teamId, original.teamId)
+assert.notEqual(restored.epoch, original.epoch)
+console.log('server offline install, diagnostics, plan, CLI, console, restart, backup and restore OK')

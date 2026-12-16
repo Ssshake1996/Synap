@@ -109,7 +109,7 @@ export function recoveries(history: Observation[], fresh: number) {
 }
 
 export const repairInstruction =
-  `从同一目标的受控工具轨迹中提炼可复验的修正方法。每项是配对过的独立调用。相同 subject 表示同一对象，读回判据或测试清单已在本地比对。positive、negative 表示验收结果。applied 只表示已执行变更，不能证明修复。要求先失败，单项修正后连续两次独立通过。若先尝试其他动作后验收仍失败，须保留该反例。不能断言唯一原因、最优性或自动授权。只输出 JSON，证据不足返回 {"op":"none","evidence":[],"recovery":null}。否则 op 为 propose 或已有方法时 revise，evidence 为所有相关调用的数组下标，从0起按时间顺序。recovery 为 {"ineffective":此前尝试后仍失败的动作键或null,"correction":复验前执行的修正动作键}。动作只能选取 applied 行的 action 中的键。模型不得填写对象名、自由文本或额外字段。` +
+  `从同一目标的受控工具轨迹中提炼可复验的修正方法。每项是配对过的独立调用。相同 subject 表示同一对象，读回判据或测试清单已在本地比对。positive、negative 表示验收结果。applied 只表示已执行变更，不能证明修复。要求先失败，单项修正后连续两次独立通过。若先尝试其他动作后验收仍失败，须保留该反例。四项轨迹的 ineffective 必须为 null。六项轨迹依次为失败、第一次操作、仍失败、第二次操作、通过、通过，前一次操作填 ineffective，后一次填 correction。只使用英文键和 JSON 双引号。不能断言唯一原因、最优性或自动授权。只输出 JSON，证据不足返回 {"op":"none","evidence":[],"recovery":null}。否则 op 为 propose 或已有方法时 revise，evidence 为所有相关调用的数组下标，从0起按时间顺序。recovery 为 {"ineffective":此前尝试后仍失败的动作键或null,"correction":复验前执行的修正动作键}。动作只能选取 applied 行的 action 中的键。模型不得填写对象名、自由文本或额外字段。` +
   JSON.stringify(Object.fromEntries(repairAction.options.map((k) => [k, actions[k]])))
 const answer = z.strictObject({
   op: z.enum(['none', 'propose', 'revise']),

@@ -11,7 +11,7 @@ node pilot.mjs demo
 node pilot.mjs --help
 ```
 
-从源码运行时先按项目说明安装锁定依赖，将本文的 `node pilot.mjs` 替换为 `npm run pilot --`。执行 `npm run pack:pilot` 可在 output 下生成新的独立工具目录。`npm run accept` 包含全部测试、公开合成评测和本工具的离线演练。演练使用固定适配器，排除一份私密样本。正确结果为 6 个业务正例、13 个负例、零错提漏提、27 个结构反例全部被阻止。CI 不读成员数据，不请求实际模型。
+从源码运行时先按项目说明安装锁定依赖，将本文的 `node pilot.mjs` 替换为 `npm run pilot --`。执行 `npm run pack:pilot` 可在 output 下生成新的独立工具目录。`npm run accept` 包含全部测试、公开合成评测和本工具的离线演练。演练使用固定适配器，排除一份私密样本。正确结果为 8 个业务正例、16 个负例、零错提漏提、36 个结构反例全部被阻止。CI 不读成员数据，不请求实际模型。
 
 ## 数据与准入
 

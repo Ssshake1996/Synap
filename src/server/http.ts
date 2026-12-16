@@ -25,7 +25,7 @@ const id = z.uuid(),
     limit: z.int().min(1).max(25).default(5),
   })
 function tools(db: Catalog) {
-  const m = new McpServer({ name: 'synap', version: '1.1.0-rc.5' })
+  const m = new McpServer({ name: 'synap', version: '1.1.0-rc.6' })
   const result = (structuredContent: Record<string, unknown>, text?: string) => ({
     structuredContent,
     content: [{ type: 'text' as const, text: text || JSON.stringify(structuredContent) }],
@@ -34,7 +34,9 @@ function tools(db: Catalog) {
   m.registerTool(
     'knowledge_search',
     {
-      description: '按通用问题类型检索方法，不传实例或原文。' + JSON.stringify(problems),
+      description:
+        '先将中文问题归为 problem 键，如合跑失败用 order，查时延用 slow，快取未刷新用 cache。actions 可选，例如重新加载配置用 reloadConfig，独立读回用 checkValue。禁止传入原文、实例、日志。' +
+        JSON.stringify(problems),
       inputSchema: qtopic,
     },
     async (a) => {
@@ -68,7 +70,7 @@ function tools(db: Catalog) {
     'knowledge_plan',
     {
       description:
-        '一次查询至多三个问题。只传词典键，when 为实际观察。awaiting-observation 时复用原目标，follow 传 root、via、at 三个编号与修订对（首方法、第一条边、第二个方法）及第二个方法新观察的 when，支持的观察见 steps[].item.method.branches。返回受限建议、适用前提和停止原因，不授权操作。' +
+        '一次查询至多三个问题。只传词典键，when 仅填实际观察。独跑也挂用 singleFails，只有前序组失败用 onlyGroup，等长等待仍失败用 waitFails。“未超时”或“不一定失败”不能作为 waitFails。猜测缓存过期用 conditional=true。awaiting-observation 时复用原目标，follow 传 root、via、at 三个编号与修订对（首方法、第一条边、第二个方法）及第二个方法新观察的 when，支持的观察见 steps[].item.method.branches。返回受限建议、适用前提和停止原因，不授权操作。' +
         JSON.stringify(problems),
       inputSchema: goals,
     },
@@ -150,7 +152,7 @@ export function httpServer(db: Catalog, hosts = ['localhost', '127.0.0.1', '[::1
       const path = req.method + ' ' + u.pathname
       switch (path) {
         case 'GET /health':
-          result = { ok: true, version: '1.1.0-rc.5' }
+          result = { ok: true, version: '1.1.0-rc.6' }
           break
         case 'GET /v1/bootstrap':
           result = await db.bootstrap()

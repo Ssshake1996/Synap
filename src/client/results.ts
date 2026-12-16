@@ -9,6 +9,16 @@ export type Evidence = {
   targets?: number
   nested?: boolean
 }
+const summaryLabels: Record<string, string> = {
+  测试: 'tests',
+  用例总数: 'tests',
+  通过: 'pass',
+  失败: 'fail',
+  跳过: 'skipped',
+  取消: 'cancelled',
+  待办: 'todo',
+}
+const zhCount = /^(?:ℹ|#) (测试|用例总数|通过|失败|跳过|取消|待办)[ ：:]+([0-9０-９]+)\s*$/
 export function layer(
   text: string,
   error?: string,
@@ -25,7 +35,11 @@ export function layer(
   const unknown: Evidence = { family: 'tests', state: 'unknown', executed: false }
   for (const l of lines) {
     if (/^✖ failing tests:|^(?:ℹ|#) duration_ms /.test(l)) tail = true
-    const f = /^(?:ℹ|#) (tests|pass|fail|skipped|cancelled|todo) (\d+)\s*$/.exec(l)
+    // Normalise counter labels and digits only. The test names below retain exact identity.
+    const localized = zhCount.exec(l)
+    const f = localized
+      ? ['', summaryLabels[localized[1]], localized[2].normalize('NFKC')]
+      : /^(?:ℹ|#) (tests|pass|fail|skipped|cancelled|todo) (\d+)\s*$/.exec(l)
     if (f) {
       if (tail || Object.hasOwn(counts, f[1]) || !Number.isSafeInteger(+f[2])) invalid = true
       counts[f[1]] = +f[2]

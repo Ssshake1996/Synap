@@ -5,7 +5,14 @@ import type { Event, Extract, Input } from '../src/client/observe.js'
 import { repairAnswer } from '../src/client/recovery.js'
 import { methodSchema, render } from '../src/shared/method.js'
 
-export type Fixture = { id: string; domain: string; events: string[]; private?: boolean; interrupt?: boolean }
+export type Fixture = {
+  lang?: 'zh'
+  id: string
+  domain: string
+  events: string[]
+  private?: boolean
+  interrupt?: boolean
+}
 export const fixtures: Fixture[] = JSON.parse(
   readFileSync(new URL('../fixtures/business.json', import.meta.url), 'utf8'),
 )
@@ -14,7 +21,19 @@ export const content = (text: string) => [{ type: 'text', text }]
 export function events(f: Fixture): Event[] {
   const events: Event[] = []
   const fire = (type: string, data: object) => events.push({ type, data, seq: events.length })
-  const key = 'synthetic-object-' + f.id
+  const zh = f.lang === 'zh'
+  const key = (zh ? '合成测试对象-' : 'synthetic-object-') + f.id
+  const wire = (obj: object) => {
+    if (!zh) return JSON.stringify(obj)
+    const labels: Record<string, string> = {
+      id: '对象编号',
+      expected: '预期值',
+      actual: '实际值',
+      value: '值',
+      applied: '已应用',
+    }
+    return JSON.stringify(Object.fromEntries(Object.entries(obj).map(([k, v]) => [labels[k] ?? k, v])))
+  }
   for (const [i, op] of f.events.entries()) {
     const turn = i + 1,
       step = 0,
@@ -56,13 +75,20 @@ export function events(f: Fixture): Event[] {
               '# skipped ' + Number(skip),
               '# cancelled 0',
             ].join('\n')
-        : JSON.stringify({ id, actual: ok ? expected : 0, ...(op === 'conflict' ? { value: 0 } : {}) })
-      : JSON.stringify({ ...(test ? { path } : { id }), applied: op !== 'rejected' })
+        : wire({ id, actual: ok ? expected : 0, ...(op === 'conflict' ? { value: 0 } : {}) })
+      : wire({ ...(test ? { path } : { id }), applied: op !== 'rejected' })
     fire('user/message', {
       source: { kind: 'user' },
-      content: content((f.private ? '#仅本地 ' : '') + '按原判据检查' + f.domain),
+      content: content(
+        (f.private ? '#仅本地 ' : '') +
+          (zh
+            ? f.domain === 'cache'
+              ? '更新后还是老数据，按相同条件检查缓存。'
+              : '重新加载配置，按原判据独立回读。'
+            : '按原判据检查' + f.domain),
+      ),
     })
-    fire('tool/call', { name, arguments: JSON.stringify(args), turn, step, callId })
+    fire('tool/call', { name, arguments: wire(args), turn, step, callId })
     fire('tool/result', {
       turn,
       step,

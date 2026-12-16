@@ -127,8 +127,8 @@ test('HTTP production path preserves the required branch, conditional cache and 
   )
   const logged: string[] = []
   server.prependListener('request', (req) => req.on('data', (b) => logged.push(String(b))))
-  const check = async () => {
-    const r = await s.recall(randomUUID(), query + ' local-input-marker')
+  const check = async (input = query) => {
+    const r = await s.recall(randomUUID(), input + ' local-input-marker')
     assert.match(r, /等时等待也能复现.*超时/)
     assert.match(r, /分段计时/)
     assert.match(r, /若缓存参与/)
@@ -138,7 +138,13 @@ test('HTTP production path preserves the required branch, conditional cache and 
   await check()
   assert.equal(await db.relations.discover(), 1)
   await check()
+  await check('单条跑 PASS，整套跑 FAIL，空等同样长的时间也挂了。查下 ＴＩＭＥＯＵＴ 和快取')
   assert(!logged.join().includes('local-input-marker'))
+  assert.doesNotMatch(logged.join(), /单条跑|整套跑|快取|同样长的时间/)
+  const initial = logged.length
+  assert.equal(await s.recall(randomUUID(), '本機版本是多少？'), '')
+  assert.equal(await s.recall(randomUUID(), '密碼為測試值，請排查緩存'), '')
+  assert.equal(logged.length, initial)
   const [candidate] = await db.relations.list()
   await assert.rejects(() => db.relations.decide({ id: candidate.id, revision: 1, action: 'approve' }))
   const v = {

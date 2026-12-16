@@ -5,11 +5,15 @@
 ## 一条业务方法怎样提取
 
 ```sh
+npm run example -- zh-cache-control
+npm run example -- zh-different-subject
 npm run example -- stale-cache
 npm run example -- missing-rerun
 npm run example -- wrong-target
 npm run example -- patch-target
 ```
+
+`zh-cache-control` 使用“对象编号”“实际值”等中文回执，应提取和 `stale-cache` 相同的方法，指纹一致。`zh-different-subject` 换了复验对象，即便数值相同也应停止。其他负例包含读回不足与中英字段冲突。
 
 `stale-cache` 逐轮回放六次调用。先独立读回发现不符，重新设置目标值后仍不符。使目标缓存条目失效后，按原判据连续两次读回一致。输出应保留设置后仍失败的反例、核对步骤、适用范围、授权要求和停止条件。一个读回成功、换目标复查或只有写入回执，都不能导出同样的修正方法。
 

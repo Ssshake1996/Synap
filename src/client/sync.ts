@@ -1,6 +1,7 @@
+import { language } from '../shared/language.js'
 import { z } from 'zod'
 import { feedback, record } from './dashboard.js'
-import { Personal } from './local.js'
+import type { Personal } from './local.js'
 import {
   batchSchema,
   checkUrl,
@@ -283,6 +284,7 @@ export class Sync {
   }
   async recall(s: string, input: string, timeout = 300, external?: AbortSignal): Promise<string> {
     if (this.local.legacy(s) && privateText(input)) this.local.protect(s)
+    input = language(input)
     if (
       !this.local.belongs(s) ||
       this.local.privateMode(s) ||

@@ -1,4 +1,6 @@
 {
+  "zh-cache-control": ["cache", "applyValue", "invalidateEntry"],
+  "zh-reload": ["config", null, "reloadConfig"],
   "stale-cache": ["cache", "applyValue", "invalidateEntry"],
   "config-priority": ["config", "applyValue", "reloadConfig"],
   "rebind-device": ["state", null, "renewBinding"],

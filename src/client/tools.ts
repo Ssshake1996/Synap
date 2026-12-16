@@ -38,6 +38,7 @@ export type Call = {
   object?: string
   scope?: string
   simpleTest?: boolean
+  labelled?: boolean
   invalid?: boolean
 }
 const record = (v: any): Record<string, any> | undefined =>
@@ -51,6 +52,65 @@ function object(v: any) {
     return
   }
 }
+// Only translate known keys on contracted tools. Values, selectors and namespaces stay byte-exact.
+// Two spellings for the same field are ambiguous, even if their values currently agree.
+const fieldNames: Record<string, string> = {
+  对象编号: 'id',
+  项目编号: 'projectId',
+  工作区编号: 'workspaceId',
+  租户编号: 'tenantId',
+  环境: 'environment',
+  主机编号: 'hostId',
+  设备编号: 'deviceId',
+  目标编号: 'targetId',
+  资源编号: 'resourceId',
+  任务编号: 'taskId',
+  目标: 'target',
+  路径: 'path',
+  键: 'key',
+  字段: 'field',
+  预期值: 'expected',
+  期望值: 'expected',
+  实际值: 'actual',
+  值: 'value',
+  已应用: 'applied',
+  错误: 'error',
+  成功: 'success',
+  状态: 'status',
+  已截断: 'truncated',
+  来自缓存: 'fromCache',
+  已缓存: 'cached',
+  已重放: 'replayed',
+  采样编号: 'sampleId',
+  采集编号: 'captureId',
+  读取时间: 'readAt',
+  操作: 'operation',
+  动作: 'action',
+  子命令: 'subcommand',
+  方法: 'method',
+}
+function fields(
+  original: Record<string, any> | undefined,
+  translate: boolean,
+): { value?: Record<string, any>; invalid?: boolean } {
+  if (!translate) return { value: original }
+  if (!original) return {}
+  const value: Record<string, any> = Object.create(null)
+  for (const [key, v] of Object.entries(original)) {
+    const target = Object.hasOwn(fieldNames, key) ? fieldNames[key] : key
+    if (Object.hasOwn(value, target)) return { invalid: true }
+    if (
+      key !== target &&
+      ['success', 'truncated', 'fromCache', 'cached', 'replayed', 'applied'].includes(target) &&
+      typeof v !== 'boolean'
+    )
+      return { invalid: true }
+    value[target] = v
+  }
+  return { value }
+}
+const contractPattern =
+  /^(.*?)(read|get|verify|check|lookup|write|set|update|reload|invalidate|rebind)_(state|cache|config|data)$/
 const scalar = (v: any) => typeof v === 'string' || typeof v === 'boolean' || Number.isFinite(v)
 const digest = (v: unknown) => sha(JSON.stringify(v))
 const argumentKey = (args: Record<string, unknown>) =>
@@ -98,6 +158,8 @@ function identity(a: Record<string, any>) {
     return
   return digest(keys.map((k) => [k, a[k]]))
 }
+const treatment =
+  /^(单跑测试|单独运行测试|单独执行测试|整组测试|合跑测试|批量运行测试|等时等待后测试|空等同样时长后测试)(?:\s+|$)/
 const testCommand =
   /^(?:(?:npm|pnpm|yarn)(?: run)? test|node(?:\.exe)? --test|(?:npx )?(?:tsx --test|vitest|jest|tsc)|pytest)(?=\s|$)/i
 function category(name: string, args: Record<string, any>, cmd: string): Operation {
@@ -128,7 +190,10 @@ function category(name: string, args: Record<string, any>, cmd: string): Operati
 }
 export function startCall(seq: number, d: any): Call {
   const name = typeof d.name === 'string' ? d.name.trim().toLowerCase().replace(/[.-]/g, '_') : ''
-  const args = object(d.arguments) ?? {}
+  const contract = contractPattern.exec(name)
+  const rawArgs = object(d.arguments)
+  const mapped = fields(rawArgs, !!contract)
+  const args = mapped.value ?? {}
   const cmd =
     typeof args.command === 'string'
       ? args.command.trim()
@@ -141,10 +206,6 @@ export function startCall(seq: number, d: any): Call {
   const binding: Binding = { family, started: seq }
   // Bind changes to the same local namespace and object as the independent verifier.
   const ref = identity(args)
-  const contract =
-    /^(.*?)(read|get|verify|check|lookup|write|set|update|reload|invalidate|rebind)_(state|cache|config|data)$/.exec(
-      name,
-    )
   if (ref && contract && !sub.some(Boolean)) {
     const [, ns, verb, domain] = contract
     binding.object = digest([ns, domain, ref])
@@ -174,7 +235,13 @@ export function startCall(seq: number, d: any): Call {
       binding.fields = names.map((n) => digest(args[n]))
     }
   }
-  const call: Call = { seq, operation, binding, action: [], ...(!name ? { invalid: true } : {}) }
+  const call: Call = {
+    seq,
+    operation,
+    binding,
+    action: [],
+    ...(!name || mapped.invalid ? { invalid: true } : {}),
+  }
   if (binding.repair === 'applyValue') binding.value = digest(args.value)
   if (binding.object) call.object = ref
   if (operation === 'test' || operation === 'command') {
@@ -182,13 +249,16 @@ export function startCall(seq: number, d: any): Call {
     call.simpleTest = simpleTest
     const body =
       cmd || (simpleTest && typeof d.arguments === 'string' && !object(d.arguments) ? d.arguments : '')
-    call.action = actionsFor(body.slice(0, 8192))
+    const labelled = simpleTest && !object(d.arguments) ? treatment.exec(body) : null
+    if (labelled) call.labelled = true
+    // A selector is opaque, including any incidental Chinese action names it contains.
+    call.action = labelled
+      ? [/单/.test(labelled[1]) ? 'single' : /等/.test(labelled[1]) ? 'wait' : 'group']
+      : actionsFor(body.slice(0, 8192))
     if (operation === 'test' && !call.action.includes('assert')) call.action.push('assert')
-    // An unlabelled free-text test is comparable only if its non-treatment arguments match.
     const selector =
-      simpleTest && !object(d.arguments)
-        ? body.replace(/^(?:单跑测试|整组测试|等时等待后测试)(?:\s+|$)/, '').trim()
-        : undefined
+      simpleTest && !object(d.arguments) ? body.slice(labelled?.[0].length ?? 0).trim() : undefined
+    if (labelled && !selector) call.invalid = true
     call.scope = digest([family, argumentKey(args), selector])
   } else if (operation === 'query' || operation === 'readback') {
     call.action = ['inspect']
@@ -208,7 +278,12 @@ export function startCall(seq: number, d: any): Call {
 export function decodeResult(call: Call, d: any, source: number) {
   const message = d.message,
     raw = messageText(message),
-    body = object(raw)
+    parsed = object(raw)
+  const localise = !!call.binding?.domain && call.binding.domain !== 'tests'
+  const result = fields(parsed, localise)
+  const meta = fields(record(message?.details), localise)
+  const body = result.value,
+    details = meta.value
   const op = call.operation ?? 'unknown',
     flag = message?.isError
   const command = op === 'command' || op === 'test'
@@ -217,13 +292,21 @@ export function decodeResult(call: Call, d: any, source: number) {
     body?.stdoutTruncated ||
     body?.stderrTruncated ||
     message?.truncated ||
-    message?.details?.truncated ||
+    details?.truncated ||
     raw.length >= 32000
   )
-  const reused = [body, message?.details].some(
+  const reused = [body, details].some(
     (r) => r?.fromCache === true || r?.cached === true || r?.replayed === true,
   )
-  const uncertain = !!(d.error?.code || call.invalid || short || !call.binding || reused)
+  const uncertain = !!(
+    result.invalid ||
+    meta.invalid ||
+    d.error?.code ||
+    call.invalid ||
+    short ||
+    !call.binding ||
+    reused
+  )
   const nested = command && body
   const codes = [
     d.exitCode,
@@ -259,11 +342,11 @@ export function decodeResult(call: Call, d: any, source: number) {
   const binding = call.binding && { ...call.binding }
   const sample =
     body?.captureId ??
-    message?.details?.captureId ??
+    details?.captureId ??
     body?.sampleId ??
-    message?.details?.sampleId ??
+    details?.sampleId ??
     body?.readAt ??
-    message?.details?.readAt
+    details?.readAt
   if (binding && scalar(sample)) binding.sample = digest(sample)
   const o: Observation = {
     role: 'tool',
@@ -300,9 +383,17 @@ export function decodeResult(call: Call, d: any, source: number) {
       ]
       if (outcome.state === 'skipped') trace.target = 'skipped'
       if (outcome.state === 'failed' || outcome.state === 'passed') trace.target = outcome.state
-    } else if (call.simpleTest && /^test (?:passed|failed)$/i.test(text.trim())) {
-      const pass = /passed/i.test(text)
-      if ((exit === undefined || pass === (exit === 0)) && (!pass || !error)) {
+    } else if (
+      call.simpleTest &&
+      (/^test (?:passed|failed)$/i.test(text.trim()) ||
+        (call.labelled && /^测试(?:通过|失败)$/.test(text.trim())))
+    ) {
+      const pass = /passed|测试通过/i.test(text)
+      if (
+        (exit === undefined || pass === (exit === 0)) &&
+        (!pass || !error) &&
+        (!text.includes('测试') || (flag === !pass && exit !== undefined))
+      ) {
         if (call.scope) binding.subject = digest([call.scope, 'structured-test'])
         trace.target = pass ? 'passed' : 'failed'
         o.topic = [
@@ -319,7 +410,7 @@ export function decodeResult(call: Call, d: any, source: number) {
     !error &&
     !['nonzero', 'conflict'].includes(trace.process)
   ) {
-    const sources = [record(message.details), body].filter((r): r is Record<string, any> => !!r)
+    const sources = [details, body].filter((r): r is Record<string, any> => !!r)
     const values = sources.flatMap((r) =>
       ['actual', 'value'].filter((k) => Object.hasOwn(r, k)).map((k) => r[k]),
     )
@@ -365,12 +456,12 @@ export function decodeResult(call: Call, d: any, source: number) {
       Object.hasOwn(body, 'value') &&
       digest(body.value) !== binding.value
     ) &&
-    (!message?.details ||
-      !ids.some((k) => Object.hasOwn(message.details, k)) ||
-      identity(message.details) === call.object) &&
-    !message?.details?.error &&
-    message?.details?.applied !== false &&
-    message?.details?.success !== false
+    (!details || !ids.some((k) => Object.hasOwn(details, k)) || identity(details) === call.object) &&
+    !details?.error &&
+    details?.applied !== false &&
+    details?.success !== false &&
+    details?.ok !== false &&
+    (!details || !Object.hasOwn(details, 'status') || ['completed', 'ok', 'success'].includes(details.status))
   ) {
     o.topic = [binding.domain]
     o.action = [binding.repair]
