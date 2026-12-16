@@ -3,11 +3,12 @@ export { internal, intranet } from '../shared/intranet.js'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { actions, checkUrl, problem } from '../shared/method.js'
+import { querySchema } from '../shared/claims.js'
 import { goals, searchRequest } from '../shared/plan.js'
 import { serviceMeta, Sync } from '../client/sync.js'
 import type { Personal } from '../client/local.js'
 
-export const pluginVersion = '1.2.0-rc.1'
+export const pluginVersion = '1.2.0-rc.2'
 export function serviceRoot(input: string) {
   const raw = input.trim()
   if (
@@ -27,6 +28,7 @@ export function serviceRoot(input: string) {
 const id = z.uuid(),
   revision = z.int().positive()
 const schema: Record<string, z.ZodType> = {
+  knowledge_scoped: querySchema,
   knowledge_search: searchRequest,
   knowledge_get: z.strictObject({ id, revision: revision.optional() }),
   knowledge_related: z.strictObject({ id }),

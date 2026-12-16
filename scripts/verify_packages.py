@@ -4,7 +4,6 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
-import shutil
 import stat
 import subprocess
 import tarfile
@@ -85,10 +84,13 @@ with zipfile.ZipFile(root / pilot) as z:
     for line in z.read("SHA256SUMS.txt").decode("utf8").splitlines():
         digest,name = line.split()
         require(hashlib.sha256(z.read(name)).hexdigest() == digest,name)
-required = {"src/client/frame.ts", "src/client/comparison.ts","src/server/concepts.ts","src/shared/learning.ts","fixtures/recorded-frames.json","tests/open.test.ts","evals/mixed.json","evals/open-model.mjs","examples/open.ts","src/server/doctor.ts","tests/chinese.test.ts","src/shared/language.ts","fixtures/chinese.json","AGENTS.md","tests/publication.test.ts","src/server/agent.ts","src/shared/intranet.ts","scripts/sign-bundle.mjs","scripts/update-key.pub","evals/transfer.ts","tests/rc2.test.ts","tests/dashboard.test.ts","src/client/dashboard.ts","fixtures/continuations.json", ".github/workflows/ci.yml", ".github/workflows/release.yml",
+required = {"DESIGN.md", "src/server/knowledge.ts", "src/shared/claims.ts", "src/client/claims.ts",
+            "src/server/explore.ts", "tests/evolution.test.ts", "tests/scope.test.ts", "evals/LEARNING-C.md",
+            "evals/evolution-model.mjs", "evals/learning-report.mjs", "scripts/project-env.ps1", "src/client/frame.ts", "src/client/comparison.ts","src/server/concepts.ts","src/shared/learning.ts","fixtures/recorded-frames.json","tests/open.test.ts","evals/mixed.json","evals/open-model.mjs","examples/open.ts","src/server/doctor.ts","tests/chinese.test.ts","src/shared/language.ts","fixtures/chinese.json","AGENTS.md","tests/publication.test.ts","src/server/agent.ts","src/shared/intranet.ts","scripts/sign-bundle.mjs","scripts/update-key.pub","evals/transfer.ts","tests/rc2.test.ts","tests/dashboard.test.ts","src/client/dashboard.ts","fixtures/continuations.json", ".github/workflows/ci.yml", ".github/workflows/release.yml",
             "fixtures/business.json", "fixtures/diagnosis.json", "examples/replay.ts",
             "examples/compose.ts", "examples/probe.mjs", "evals/expected.json", "evals/run.ts",
             "tsconfig.dev.json", "scripts/verify_packages.py", "scripts/smoke-server.mjs",
+            "scripts/test-temp.ts", "tests/temp.ts", "tests/temp.test.ts",
             "scripts/pack-pilot.mjs", "tests/pilot.test.ts", "evals/pilot/README.md",
             *("evals/pilot/" + name + ".ts" for name in
               ("batch", "cli", "collect", "demo", "diagnosis", "model", "pool", "replay", "report", "score"))}
@@ -96,12 +98,17 @@ env = {k: v for k, v in os.environ.items()
        if not k.upper().startswith(("SYNAP_", "DSH_", "GITHUB_", "GH_"))
        and k.upper() not in ("NODE_OPTIONS", "NODE_PATH", "DATABASE_URL")}
 env.update(EXPECTED_VERSION=version, NO_PROXY="localhost,127.0.0.1")
-with tempfile.TemporaryDirectory(prefix="synap-check-") as tmp:
+# Keep extracted data in the project. Reject resolution into the ancestor
+# node_modules tree in the smoke process, the packaged service and its children.
+scratch = Path("tmp").resolve()
+require(scratch.parent == Path.cwd().resolve(), "expected a project-local tmp directory")
+scratch.mkdir(exist_ok=True)
+with tempfile.TemporaryDirectory(prefix="synap-check-", dir=scratch) as tmp:
     for key, name in archives.items():
         with zipfile.ZipFile(root / name) as z:
             files = set(z.namelist())
             require(z.testzip() is None and len(files) == len(z.namelist()), name)
-            require("DEPLOY.zh-CN.md" in files, "missing deployment guide")
+            require({"DESIGN.md", "DEPLOY.zh-CN.md"} <= files, "missing design or deployment guide")
             for rel in descriptions if key == "source" else ["package.json"]:
                 verify_description(rel, z.read(rel))
             if key == "source":
@@ -117,6 +124,17 @@ with tempfile.TemporaryDirectory(prefix="synap-check-") as tmp:
                     same("ops/start.cmd" if path == "start.cmd" else path, z.read(entry))
             if key == "server":
                 z.extractall(tmp)
-    shutil.copyfile("scripts/smoke-server.mjs", Path(tmp) / "smoke.mjs")
-    subprocess.run(["node", "smoke.mjs"], cwd=tmp, env=env, check=True, timeout=100)
+    guard = Path(tmp) / "check-dependencies.mjs"
+    guard.write_text("""import { registerHooks } from 'node:module'
+const prefix = new URL('./', import.meta.url).href
+registerHooks({resolve(specifier, context, next) {
+    const result = next(specifier, context)
+    if (result.url.includes('/node_modules/') && !result.url.startsWith(prefix))
+        throw Error('Dependency resolved outside the server package')
+    return result
+}})
+""", encoding="utf8")
+    env.update(NODE_OPTIONS="--import=" + guard.as_uri(), TEMP=tmp, TMP=tmp, TMPDIR=tmp)
+    smoke = Path("scripts/smoke-server.mjs").resolve()
+    subprocess.run(["node", str(smoke)], cwd=tmp, env=env, check=True, timeout=100)
 print("Verified version, digests, archive boundaries, examples, workflows and isolated server")

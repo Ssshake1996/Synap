@@ -52,6 +52,7 @@ export function play(
   options: {
     dimensions?: Omit<Pattern, 'direction'>
     name?: string
+    goal?: string
     guard?: boolean
     change?: (index: number, args: any, output: any) => void
     actual?: (arm: 'A' | 'B') => number | string | boolean
@@ -64,7 +65,10 @@ export function play(
       { provider: 'synthetic', model: 'fixture' },
     )
   const content = (text: string) => [{ type: 'text', text }]
-  emit('user/message', { source: { kind: 'user' }, content: content('Compare isolated arms. 验证差异') })
+  emit('user/message', {
+    source: { kind: 'user' },
+    content: content(options.goal ?? 'Compare isolated arms. 验证差异'),
+  })
   for (const [index, letter] of [...arms].entries()) {
     const arm = letter as 'A' | 'B'
     const args = {

@@ -78,7 +78,7 @@ window.__ModuleLoader__.load({
       copied: '已复制',
       copyError: '复制失败，请选中文字复制',
       midHint: '知识检索、组合规划与验证建议',
-      sharing: '新会话中的“仅本地”标记不再生效',
+      sharing: '如需暂停提取，请在会话前关闭自动提取',
       legacyServer: '当前服务尚未启用直接发布，请升级团队服务。',
       idleModel: '空闲时使用 DSH 模型提取方法。',
       mcp_ready: '已就绪',
@@ -90,6 +90,8 @@ window.__ModuleLoader__.load({
       mcpMissing: '未能获取工具，请重新发现或检查服务版本。',
       mcpStale: '上次发现的工具，当前无法调用',
       toolCopy: '复制工具调用名',
+      tool_scoped: '项目知识',
+      use_scoped: '按项目、版本和术语查找团队声明与依赖',
       tool_search: '检索知识',
       use_search: '按问题和操作查找已发布方法',
       tool_get: '查看方法',
@@ -187,6 +189,10 @@ window.__ModuleLoader__.load({
       next: '下一轮消息须包含',
       supports: '两次处理均通过，支持该假设',
       refutes: '处理后仍失败，不支持该假设',
+      measured: '两组对照已完成',
+      timed:
+        '请固定输入、模型和预算。提交内容含对照编号、安装标识、四轮测试结果及每轮从发问到结束的耗时（毫秒）。',
+      confirmTimed: '确认四轮只改变方案，独立验收一致，允许提交四轮耗时和结果？',
       inconclusive: '结果不稳定或目标不同，已停止',
       confirmTrial: '请确认本地对照已获授权且符合上述条件。',
       confirmSend: '请确认四轮仅改变计划中的单一因素，允许提交关系版本与结果方向。',
@@ -297,7 +303,7 @@ window.__ModuleLoader__.load({
       copied: 'Copied',
       copyError: 'Select and copy manually',
       midHint: 'Search, planning and verification',
-      sharing: 'Local-only labels no longer apply to new sessions.',
+      sharing: 'To pause new extraction, turn it off before starting a session.',
       legacyServer: 'Upgrade the team server to enable direct publication.',
       idleModel: 'Extracts methods with the DSH model when idle.',
       mcp_ready: 'Ready',
@@ -309,6 +315,8 @@ window.__ModuleLoader__.load({
       mcpMissing: 'Could not load tools. Retry discovery or check the server version.',
       mcpStale: 'Last seen tools, currently unavailable',
       toolCopy: 'Copy full tool name',
+      tool_scoped: 'Project knowledge',
+      use_scoped: 'Look up concepts and dependencies by project and version',
       tool_search: 'Search methods',
       use_search: 'Find published methods by problem and action',
       tool_get: 'Read a method',
@@ -409,6 +417,11 @@ window.__ModuleLoader__.load({
       next: 'Include this in your next message',
       supports: 'Both treatments passed. Supports the hypothesis.',
       refutes: 'Still failing after treatment. Hypothesis not supported.',
+      measured: 'Two pairs measured',
+      timed:
+        'Fix inputs, model and budget. Submitting shares the comparison and installation IDs, four test outcomes and elapsed times from user message to turn end (ms).',
+      confirmTimed:
+        'Only the approach changed, with identical independent checks. Share four timings and outcomes?',
       inconclusive: 'Inconclusive or different targets. Stopped.',
       confirmTrial: 'Is this isolated trial authorized and ready?',
       confirmSend: 'Only one factor changed. Send the version and abstract outcome?',
@@ -636,6 +649,7 @@ window.__ModuleLoader__.load({
       related:
         'M7 6v9c0 2 1 3 3 3h4 M7 9h7 M17 6a3 3 0 1 1 0 6 3 3 0 1 1 0-6 M17 15a3 3 0 1 1 0 6 3 3 0 1 1 0-6 M7 2a2 2 0 1 1 0 4 2 2 0 1 1 0-4',
       plan: 'M3 4h6v6H3z M15 14h6v6h-6z M9 7h6q3 0 3 3v4 M6 10v4q0 3 3 3h6',
+      scoped: 'M4 4h16v12H4z M8 20h8 M12 16v4 M8 8h8 M8 12h4',
       hypotheses: 'M9 17h6c0-4 4-4 4-9a7 7 0 0 0-14 0c0 5 4 5 4 9z M10 21h4',
       copy: 'M8 8h12v13H8z M5 16H3V3h12v2',
       check: 'm4 12 5 5L20 6',
@@ -1478,6 +1492,7 @@ window.__ModuleLoader__.load({
               ),
             h(Steps, { lab }),
             !verdict && h('p', { className: 'synap-note' }, t('note')),
+            lab?.comparison && h('p', { className: 'synap-note' }, t('timed'), ' ', lab.times.join(' / ')),
             lab
               ? h(
                   'div',
@@ -1499,11 +1514,11 @@ window.__ModuleLoader__.load({
                   h(
                     'div',
                     { className: 'sp-row' },
-                    ['supports', 'refutes'].includes(verdict) &&
+                    ['supports', 'refutes', 'measured'].includes(verdict) &&
                       act(
                         'send',
                         () =>
-                          window.confirm(t('confirmSend')) &&
+                          window.confirm(t(lab?.comparison ? 'confirmTimed' : 'confirmSend')) &&
                           load({ op: 'consent', id: lab.id, revision: lab.revision }),
                         true,
                       ),

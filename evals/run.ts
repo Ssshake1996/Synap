@@ -18,7 +18,17 @@ export async function evaluate(extract: Extract = offline) {
   assert.equal(new Set(ids).size, ids.length)
   assert(
     Object.keys(labels).every(
-      (k) => ids.includes(k) || ['open-snapshot', 'open-date', 'open-count'].includes(k),
+      (k) =>
+        ids.includes(k) ||
+        [
+          'open-snapshot',
+          'open-date',
+          'open-count',
+          'scope-unknown',
+          'scope-version',
+          'free-procedure',
+          'split-rule',
+        ].includes(k),
     ),
   )
   for (const f of fixtures) {

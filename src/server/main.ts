@@ -3,6 +3,7 @@ import { discoverWithModel, nominationModel } from './discovery.js'
 import { embeddingProvider } from './embedding.js'
 import { Catalog } from './catalog.js'
 import { httpServer } from './http.js'
+import { blindProposal } from './explore.js'
 import { maintain } from './evolve.js'
 import { auditWithModel } from './reviewer.js'
 import { loadAgent } from './agent.js'
@@ -52,16 +53,29 @@ function repeat(task: () => Promise<unknown>, ms: number) {
   tick()
 }
 repeat(() => listenLocal(db, resolve(root, 'operator')), 500)
-if (embedding) repeat(() => db.semantics.index(), 15000)
+if (embedding)
+  repeat(async () => {
+    await db.semantics.index()
+    await db.claims.index()
+  }, 15000)
 repeat(() => db.relations.discover(), Math.max(60000, interval))
 if (agent) {
   const nominate = nominationModel(agent.url, agent.model, agent.key)
   repeat(() => discoverWithModel(db, nominate), Math.max(interval, 60000))
-  const audit = auditWithModel(agent.url, agent.model, agent.key)
-  repeat(async () => {
-    await maintain(db, audit, Math.min(100, Math.max(1, Number(env.SYNAP_REVIEW_BATCH || 8))))
-  }, interval)
 }
+const audit = agent && auditWithModel(agent.url, agent.model, agent.key)
+const blind = agent ? blindProposal(agent.url, agent.model, agent.key) : undefined
+const daily = Number(env.SYNAP_EXPLORE_DAILY ?? 4)
+const batch = Math.min(100, Math.max(1, Math.floor(Number(env.SYNAP_REVIEW_BATCH) || 8)))
+let nextPatrol = 0
+repeat(async () => {
+  let reserved = 0
+  if (Date.now() >= nextPatrol) {
+    nextPatrol = Date.now() + 60000
+    reserved = await db.claims.explore.run(daily, blind)
+  }
+  if (audit && batch > reserved) await maintain(db, audit, batch - reserved)
+}, interval)
 async function stop() {
   if (stopping) return
   stopping = true

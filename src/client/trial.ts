@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { layer } from './results.js'
 import type { Personal } from './local.js'
+import { procedureVote } from '../shared/claims.js'
 import { trial } from '../shared/plan.js'
 const target = z.strictObject({ id: z.uuid(), revision: z.int().positive() })
-type Sample = { ok: boolean; targets: string; failed: string; seq: number }
+type Sample = { ms?: number; ok: boolean; targets: string; failed: string; seq: number }
 type Pending = {
   id: string
   revision: number
@@ -12,7 +13,8 @@ type Pending = {
   ticket: string
   s?: string
   records: Sample[]
-  verdict?: 'supports' | 'refutes' | 'inconclusive'
+  comparison?: boolean
+  verdict?: 'measured' | 'supports' | 'refutes' | 'inconclusive'
 }
 function pending(l: Personal): Pending | undefined {
   const r = l.value('trial')
@@ -31,15 +33,17 @@ export function trialState(l: Personal) {
         until: t.until,
         results: t.records.map((row) => row.ok),
         verdict: t.verdict,
+        ...(t.comparison ? { comparison: true, times: t.records.map((r) => r.ms) } : {}),
       }
     : null
 }
-export function authorize(l: Personal, ref: unknown) {
+export function authorize(l: Personal, ref: unknown, comparison = false) {
   if (l.value('private') === '1' || pending(l)) throw Error('unavailable')
   l.set(
     'trial',
     JSON.stringify({
       ...target.parse(ref),
+      comparison,
       until: Date.now() + 7200000,
       ticket: randomUUID().slice(0, 8),
       records: [],
@@ -74,17 +78,21 @@ export function capture(l: Personal, s: string, marker: string | undefined, row?
   if (!row || row.seq <= (t.records.at(-1)?.seq ?? -1)) return
   t.s = s
   if (t.records.some((r) => r.targets !== row.targets)) t.verdict = 'inconclusive'
+  if (t.comparison && (!Number.isSafeInteger(row.ms) || !row.ms || row.ms < 1 || row.ms > 3600000))
+    t.verdict = 'inconclusive'
   t.records.push(row)
   if (t.records.length === 4 && !t.verdict) {
     const [a, b, c, d] = t.records
     const same = !a.ok && !c.ok && a.failed === c.failed
-    t.verdict = !same
-      ? 'inconclusive'
-      : b.ok && d.ok
-        ? 'supports'
-        : !b.ok && !d.ok && a.failed === b.failed && a.failed === d.failed
-          ? 'refutes'
-          : 'inconclusive'
+    t.verdict = t.comparison
+      ? 'measured'
+      : !same
+        ? 'inconclusive'
+        : b.ok && d.ok
+          ? 'supports'
+          : !b.ok && !d.ok && a.failed === b.failed && a.failed === d.failed
+            ? 'refutes'
+            : 'inconclusive'
   }
   l.set('trial', JSON.stringify(t))
 }
@@ -99,12 +107,20 @@ export function consent(l: Personal, ref: unknown) {
     selected.revision !== t.revision
   )
     throw Error('no matching trial')
-  const payload = trial.parse({
-    ...selected,
-    verdict: t.verdict,
-    installation: l.origin,
-    protocol: 'paired-repeat-v1',
-  })
+  const payload = t.comparison
+    ? procedureVote.parse({
+        ...selected,
+        protocol: 'procedure-repeat-v1',
+        installation: l.origin,
+        times: t.records.map((x) => x.ms),
+        checks: t.records.map((x) => x.ok),
+      })
+    : trial.parse({
+        ...selected,
+        verdict: t.verdict,
+        installation: l.origin,
+        protocol: 'paired-repeat-v1',
+      })
   l.tx(() => {
     l.run(
       "INSERT INTO outbox(request,s,topic,hash,body,stamp,state,kind,created) VALUES(?,?,'tests',?,?,?,'queued','trial',?)",

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync, writeFileSync, mkdirSync } from 'node:fs'
+import { testDir } from './temp.js'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 import { events, fixtures, offline } from '../examples/replay.js'
@@ -18,7 +18,7 @@ const make = (id: string, list: Event[], header = {}) =>
   )
 const opts = { from: 100, until: 500, limit: 10 }
 test('pilot: native multi-frame copies, private versions, incomplete branches, and one stable order', (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'synap-census-'))
+  const root = testDir()
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const backups = join(root, 'old')
   mkdirSync(backups)
@@ -173,7 +173,7 @@ test('pilot: host status has its own denominator, probes, exact control cache, a
 })
 
 test('pilot: blind adjudication, frozen manifest, no rescore on changed labels, no raw text saved', async (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'synap-stage1-'))
+  const root = testDir()
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const dir = join(root, 'batch'),
     sources = join(root, 'sessions')
@@ -213,7 +213,7 @@ test('pilot: blind adjudication, frozen manifest, no rescore on changed labels, 
 })
 
 test('pilot: private marker at end, inherited privacy, credentials and branches block the whole trace', async (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'synap-private-'))
+  const root = testDir()
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const secret = structuredClone(example)
   secret.at(-3)!.data.arguments = '{"password":"example-fake-value"}'

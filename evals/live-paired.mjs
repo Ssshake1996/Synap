@@ -1,11 +1,10 @@
 // Optional synthetic integration. The adapter belongs to the tester, and no DSH profile or
 // session is opened by Synap. All methods, procedures and model inputs here are synthetic.
-import { mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
-import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { setTimeout as wait } from 'node:timers/promises'
+import { testWorkspace } from '../scripts/test-temp.ts'
 import { decodeFrame, intents } from '../src/client/frame.ts'
 import { Catalog } from '../src/server/catalog.ts'
 import { httpServer } from '../src/server/http.ts'
@@ -17,7 +16,8 @@ if (process.env.SYNAP_SYNTHETIC_ONLY !== '1' || !process.argv[2])
   throw Error('explicit opt-in and adapter required')
 const { open } = await import(pathToFileURL(process.argv[2]).href)
 const p = await open()
-const root = mkdtempSync(join(tmpdir(), 'synap-live-'))
+using workspace = testWorkspace()
+const root = workspace.path
 const db = await Catalog.open(join(root, 'team')),
   http = httpServer(db)
 await new Promise((r) => http.listen(0, '127.0.0.1', r))

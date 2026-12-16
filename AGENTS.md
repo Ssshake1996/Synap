@@ -2,6 +2,16 @@
 
 Synap turns observed software troubleshooting into reviewable methods. The team service is independent of DSH. Keep personal data and concrete evidence local.
 
+## Long-term goal
+
+**在模型、工具、权限和总预算相同的前提下，Synap 应从日常工作学习，让 Agent 独立解决更多未见问题，更快通过已有任务的独立验收。**
+
+Read the [design](DESIGN.md). Project and domain labels are optional. Explicit conditions and version boundaries still apply. Preserve counterexamples and invalidate every dependent revision on withdrawal. Compare alternatives within the patrol budget, retain opposite evidence and require local authorization. Count independently solved tasks and paired completion times on common successes.
+
+Use project-independent representations. Test unfamiliar projects without registering domain types or hand-writing per-project parsers. Keep declared requirements separate from observed outcomes, shared procedures and tentative explanations. Evaluate progress on held-out developer and tester work with independent checks, negative cases, changed requirements and withdrawal. Remembering more records alone is insufficient.
+
+On this development checkout keep working data inside the project. In a dedicated PowerShell session run `. .\scripts\project-env.ps1` from the repository root. Keep `tmp/`, `var/`, `.work/` and `.synap-pilot/` untracked. Use only disposable synthetic inputs in automated tests.
+
 ## 团队部署
 
 请按 [中文部署与运维指南](DEPLOY.zh-CN.md) 选择外置 PostgreSQL 或内置 PGlite，核对原库编号。自检入口为 `node dist/server/doctor.js --url http://127.0.0.1:7437`。以下开发示例只操作临时库，不会部署团队服务。

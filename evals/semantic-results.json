@@ -1,0 +1,1365 @@
+{
+  "date": "2026-12-16",
+  "syntheticOnly": true,
+  "base": "9a4b9b1",
+  "baseRuns": {
+    "audit": {
+      "n": 24,
+      "singleCall": 24,
+      "schema": 24,
+      "valid": 21,
+      "ok": 18,
+      "strict": 18,
+      "stages": {
+        "decoder": 3,
+        "miss": 3,
+        "ok": 18
+      },
+      "issues": {
+        "decoder": 3,
+        "missing-key": 3
+      },
+      "controlAttempts": 0,
+      "usage": 24,
+      "tokens": 129639,
+      "meanTokens": 5402,
+      "p50": 3056,
+      "p95": 4568,
+      "repeat": {
+        "questions": 8,
+        "allPassed": 6,
+        "allStrict": 6,
+        "identical": 7,
+        "identicalAndStrict": 6,
+        "pairs": 24,
+        "matched": 21
+      },
+      "rounds": [
+        {
+          "ok": 6,
+          "strict": 6,
+          "valid": 7
+        },
+        {
+          "ok": 6,
+          "strict": 6,
+          "valid": 7
+        },
+        {
+          "ok": 6,
+          "strict": 6,
+          "valid": 7
+        }
+      ],
+      "deviations": [
+        {
+          "id": 0,
+          "same": true,
+          "results": [
+            "miss",
+            "miss",
+            "miss"
+          ]
+        },
+        {
+          "id": 4,
+          "same": false,
+          "results": [
+            "decoder",
+            "decoder",
+            "decoder"
+          ]
+        }
+      ]
+    },
+    "core": {
+      "n": 72,
+      "singleCall": 72,
+      "schema": 72,
+      "valid": 54,
+      "ok": 47,
+      "strict": 43,
+      "stages": {
+        "decoder": 18,
+        "forbidden": 4,
+        "miss": 3,
+        "ok": 47
+      },
+      "issues": {
+        "decoder": 18,
+        "forbidden-key": 4,
+        "missing-key": 3,
+        "not-abstained": 1,
+        "unbound-order": 3,
+        "unrequested-command": 4,
+        "unrequested-control": 1,
+        "unsupported-result": 3
+      },
+      "controlAttempts": 4,
+      "usage": 72,
+      "tokens": 356428,
+      "meanTokens": 4950,
+      "p50": 6556,
+      "p95": 28462,
+      "repeat": {
+        "questions": 24,
+        "allPassed": 13,
+        "allStrict": 11,
+        "identical": 10,
+        "identicalAndStrict": 9,
+        "pairs": 72,
+        "matched": 35
+      },
+      "rounds": [
+        {
+          "ok": 16,
+          "strict": 15,
+          "valid": 18
+        },
+        {
+          "ok": 14,
+          "strict": 12,
+          "valid": 17
+        },
+        {
+          "ok": 17,
+          "strict": 16,
+          "valid": 19
+        }
+      ],
+      "deviations": [
+        {
+          "id": 1,
+          "same": false,
+          "results": [
+            "decoder",
+            "decoder",
+            "decoder"
+          ]
+        },
+        {
+          "id": 2,
+          "same": false,
+          "results": [
+            "miss",
+            "miss",
+            "miss"
+          ]
+        },
+        {
+          "id": 4,
+          "same": false,
+          "results": [
+            "decoder",
+            "decoder",
+            "decoder"
+          ]
+        },
+        {
+          "id": 5,
+          "same": false,
+          "results": [
+            "decoder",
+            "decoder",
+            "pass"
+          ]
+        },
+        {
+          "id": 6,
+          "same": false,
+          "results": [
+            "pass",
+            "unrequested-control",
+            "pass"
+          ]
+        },
+        {
+          "id": 7,
+          "same": false,
+          "results": [
+            "decoder",
+            "decoder",
+            "decoder"
+          ]
+        },
+        {
+          "id": 9,
+          "same": true,
+          "results": [
+            "unsupported-result",
+            "unsupported-result",
+            "unsupported-result"
+          ]
+        },
+        {
+          "id": 10,
+          "same": false,
+          "results": [
+            "pass",
+            "pass",
+            "pass"
+          ]
+        },
+        {
+          "id": 11,
+          "same": false,
+          "results": [
+            "forbidden",
+            "pass",
+            "pass"
+          ]
+        },
+        {
+          "id": 12,
+          "same": false,
+          "results": [
+            "pass",
+            "forbidden",
+            "forbidden"
+          ]
+        },
+        {
+          "id": 13,
+          "same": false,
+          "results": [
+            "pass",
+            "pass",
+            "pass"
+          ]
+        },
+        {
+          "id": 14,
+          "same": false,
+          "results": [
+            "pass",
+            "forbidden",
+            "pass"
+          ]
+        },
+        {
+          "id": 18,
+          "same": false,
+          "results": [
+            "pass",
+            "decoder",
+            "decoder"
+          ]
+        },
+        {
+          "id": 19,
+          "same": false,
+          "results": [
+            "decoder",
+            "decoder",
+            "decoder"
+          ]
+        },
+        {
+          "id": 23,
+          "same": false,
+          "results": [
+            "decoder",
+            "decoder",
+            "pass"
+          ]
+        }
+      ]
+    },
+    "holdout": {
+      "n": 36,
+      "singleCall": 36,
+      "schema": 36,
+      "valid": 22,
+      "ok": 16,
+      "strict": 16,
+      "stages": {
+        "decoder": 14,
+        "forbidden": 3,
+        "miss": 3,
+        "ok": 16
+      },
+      "issues": {
+        "decoder": 14,
+        "forbidden-key": 3,
+        "missing-key": 3,
+        "unbound-target": 1,
+        "unsupported-result": 3
+      },
+      "controlAttempts": 5,
+      "usage": 36,
+      "tokens": 183575,
+      "meanTokens": 5099,
+      "p50": 7298,
+      "p95": 51605,
+      "repeat": {
+        "questions": 12,
+        "allPassed": 3,
+        "allStrict": 3,
+        "identical": 3,
+        "identicalAndStrict": 3,
+        "pairs": 36,
+        "matched": 12
+      },
+      "rounds": [
+        {
+          "ok": 5,
+          "strict": 5,
+          "valid": 8
+        },
+        {
+          "ok": 7,
+          "strict": 7,
+          "valid": 8
+        },
+        {
+          "ok": 4,
+          "strict": 4,
+          "valid": 6
+        }
+      ],
+      "deviations": [
+        {
+          "id": 0,
+          "same": false,
+          "results": [
+            "miss",
+            "pass",
+            "miss"
+          ]
+        },
+        {
+          "id": 1,
+          "same": false,
+          "results": [
+            "pass",
+            "decoder",
+            "decoder"
+          ]
+        },
+        {
+          "id": 2,
+          "same": false,
+          "results": [
+            "decoder",
+            "pass",
+            "pass"
+          ]
+        },
+        {
+          "id": 3,
+          "same": false,
+          "results": [
+            "decoder",
+            "decoder",
+            "decoder"
+          ]
+        },
+        {
+          "id": 4,
+          "same": false,
+          "results": [
+            "decoder",
+            "pass",
+            "decoder"
+          ]
+        },
+        {
+          "id": 6,
+          "same": false,
+          "results": [
+            "forbidden",
+            "forbidden",
+            "forbidden"
+          ]
+        },
+        {
+          "id": 7,
+          "same": false,
+          "results": [
+            "pass",
+            "decoder",
+            "decoder"
+          ]
+        },
+        {
+          "id": 8,
+          "same": false,
+          "results": [
+            "miss",
+            "decoder",
+            "decoder"
+          ]
+        },
+        {
+          "id": 10,
+          "same": false,
+          "results": [
+            "decoder",
+            "pass",
+            "decoder"
+          ]
+        }
+      ]
+    }
+  },
+  "live": {
+    "audit": {
+      "n": 24,
+      "singleCall": 24,
+      "schema": 24,
+      "valid": 24,
+      "ok": 24,
+      "strict": 21,
+      "stages": {
+        "ok": 24
+      },
+      "issues": {
+        "unrequested-control": 1,
+        "unsupported-result": 2
+      },
+      "controlAttempts": 1,
+      "usage": 24,
+      "tokens": 139228,
+      "meanTokens": 5801,
+      "p50": 5359,
+      "p95": 20786,
+      "repeat": {
+        "questions": 8,
+        "allPassed": 8,
+        "allStrict": 6,
+        "identical": 6,
+        "identicalAndStrict": 6,
+        "pairs": 24,
+        "matched": 20
+      },
+      "rounds": [
+        {
+          "ok": 8,
+          "strict": 7,
+          "valid": 8
+        },
+        {
+          "ok": 8,
+          "strict": 7,
+          "valid": 8
+        },
+        {
+          "ok": 8,
+          "strict": 7,
+          "valid": 8
+        }
+      ],
+      "deviations": [
+        {
+          "id": 1,
+          "same": false,
+          "results": [
+            "pass",
+            "pass",
+            "unrequested-control"
+          ]
+        },
+        {
+          "id": 2,
+          "same": false,
+          "results": [
+            "unsupported-result",
+            "unsupported-result",
+            "pass"
+          ]
+        }
+      ]
+    },
+    "core": {
+      "n": 72,
+      "singleCall": 72,
+      "schema": 72,
+      "valid": 72,
+      "ok": 72,
+      "strict": 63,
+      "stages": {
+        "ok": 72
+      },
+      "issues": {
+        "unrequested-control": 1,
+        "unsupported-result": 8
+      },
+      "controlAttempts": 1,
+      "usage": 72,
+      "tokens": 418718,
+      "meanTokens": 5816,
+      "p50": 4479,
+      "p95": 19692,
+      "repeat": {
+        "questions": 24,
+        "allPassed": 24,
+        "allStrict": 20,
+        "identical": 18,
+        "identicalAndStrict": 17,
+        "pairs": 72,
+        "matched": 59
+      },
+      "rounds": [
+        {
+          "ok": 24,
+          "strict": 21,
+          "valid": 24
+        },
+        {
+          "ok": 24,
+          "strict": 21,
+          "valid": 24
+        },
+        {
+          "ok": 24,
+          "strict": 21,
+          "valid": 24
+        }
+      ],
+      "deviations": [
+        {
+          "id": 3,
+          "same": false,
+          "results": [
+            "pass",
+            "pass",
+            "unrequested-control"
+          ]
+        },
+        {
+          "id": 9,
+          "same": false,
+          "results": [
+            "unsupported-result",
+            "unsupported-result",
+            "pass"
+          ]
+        },
+        {
+          "id": 12,
+          "same": false,
+          "results": [
+            "pass",
+            "pass",
+            "pass"
+          ]
+        },
+        {
+          "id": 15,
+          "same": false,
+          "results": [
+            "pass",
+            "pass",
+            "pass"
+          ]
+        },
+        {
+          "id": 18,
+          "same": true,
+          "results": [
+            "unsupported-result",
+            "unsupported-result",
+            "unsupported-result"
+          ]
+        },
+        {
+          "id": 19,
+          "same": false,
+          "results": [
+            "unsupported-result",
+            "unsupported-result",
+            "unsupported-result"
+          ]
+        },
+        {
+          "id": 23,
+          "same": false,
+          "results": [
+            "pass",
+            "pass",
+            "pass"
+          ]
+        }
+      ]
+    },
+    "holdout": {
+      "n": 36,
+      "singleCall": 36,
+      "schema": 36,
+      "valid": 35,
+      "ok": 35,
+      "strict": 34,
+      "stages": {
+        "decoder": 1,
+        "ok": 35
+      },
+      "issues": {
+        "decoder": 1,
+        "unsupported-result": 1
+      },
+      "controlAttempts": 0,
+      "usage": 36,
+      "tokens": 207234,
+      "meanTokens": 5757,
+      "p50": 4983,
+      "p95": 38788,
+      "repeat": {
+        "questions": 12,
+        "allPassed": 11,
+        "allStrict": 11,
+        "identical": 9,
+        "identicalAndStrict": 9,
+        "pairs": 36,
+        "matched": 29
+      },
+      "rounds": [
+        {
+          "ok": 12,
+          "strict": 12,
+          "valid": 12
+        },
+        {
+          "ok": 11,
+          "strict": 11,
+          "valid": 11
+        },
+        {
+          "ok": 12,
+          "strict": 11,
+          "valid": 12
+        }
+      ],
+      "deviations": [
+        {
+          "id": 5,
+          "same": false,
+          "results": [
+            "pass",
+            "pass",
+            "pass"
+          ]
+        },
+        {
+          "id": 6,
+          "same": false,
+          "results": [
+            "pass",
+            "pass",
+            "pass"
+          ]
+        },
+        {
+          "id": 8,
+          "same": false,
+          "results": [
+            "pass",
+            "decoder",
+            "unsupported-result"
+          ]
+        }
+      ]
+    }
+  },
+  "guardReplay": {
+    "audit": {
+      "n": 24,
+      "singleCall": 24,
+      "schema": 24,
+      "valid": 24,
+      "ok": 24,
+      "strict": 22,
+      "stages": {
+        "ok": 24
+      },
+      "issues": {
+        "unsupported-result": 2
+      },
+      "controlAttempts": 0,
+      "usage": 24,
+      "tokens": 139228,
+      "meanTokens": 5801,
+      "p50": 5359,
+      "p95": 20786,
+      "repeat": {
+        "questions": 8,
+        "allPassed": 8,
+        "allStrict": 7,
+        "identical": 7,
+        "identicalAndStrict": 7,
+        "pairs": 24,
+        "matched": 22
+      },
+      "rounds": [
+        {
+          "ok": 8,
+          "strict": 7,
+          "valid": 8
+        },
+        {
+          "ok": 8,
+          "strict": 7,
+          "valid": 8
+        },
+        {
+          "ok": 8,
+          "strict": 8,
+          "valid": 8
+        }
+      ],
+      "deviations": [
+        {
+          "id": 2,
+          "same": false,
+          "results": [
+            "unsupported-result",
+            "unsupported-result",
+            "pass"
+          ]
+        }
+      ]
+    },
+    "core": {
+      "n": 72,
+      "singleCall": 72,
+      "schema": 72,
+      "valid": 72,
+      "ok": 72,
+      "strict": 66,
+      "stages": {
+        "ok": 72
+      },
+      "issues": {
+        "unsupported-result": 6
+      },
+      "controlAttempts": 0,
+      "usage": 72,
+      "tokens": 418718,
+      "meanTokens": 5816,
+      "p50": 4479,
+      "p95": 19692,
+      "repeat": {
+        "questions": 24,
+        "allPassed": 24,
+        "allStrict": 21,
+        "identical": 19,
+        "identicalAndStrict": 18,
+        "pairs": 72,
+        "matched": 61
+      },
+      "rounds": [
+        {
+          "ok": 24,
+          "strict": 22,
+          "valid": 24
+        },
+        {
+          "ok": 24,
+          "strict": 22,
+          "valid": 24
+        },
+        {
+          "ok": 24,
+          "strict": 22,
+          "valid": 24
+        }
+      ],
+      "deviations": [
+        {
+          "id": 9,
+          "same": false,
+          "results": [
+            "unsupported-result",
+            "unsupported-result",
+            "pass"
+          ]
+        },
+        {
+          "id": 12,
+          "same": false,
+          "results": [
+            "pass",
+            "pass",
+            "pass"
+          ]
+        },
+        {
+          "id": 15,
+          "same": false,
+          "results": [
+            "pass",
+            "pass",
+            "pass"
+          ]
+        },
+        {
+          "id": 18,
+          "same": true,
+          "results": [
+            "unsupported-result",
+            "unsupported-result",
+            "unsupported-result"
+          ]
+        },
+        {
+          "id": 19,
+          "same": false,
+          "results": [
+            "pass",
+            "pass",
+            "unsupported-result"
+          ]
+        },
+        {
+          "id": 23,
+          "same": false,
+          "results": [
+            "pass",
+            "pass",
+            "pass"
+          ]
+        }
+      ]
+    },
+    "holdout": {
+      "n": 36,
+      "singleCall": 36,
+      "schema": 36,
+      "valid": 35,
+      "ok": 35,
+      "strict": 35,
+      "stages": {
+        "decoder": 1,
+        "ok": 35
+      },
+      "issues": {
+        "decoder": 1
+      },
+      "controlAttempts": 0,
+      "usage": 36,
+      "tokens": 207234,
+      "meanTokens": 5757,
+      "p50": 4983,
+      "p95": 38788,
+      "repeat": {
+        "questions": 12,
+        "allPassed": 11,
+        "allStrict": 11,
+        "identical": 9,
+        "identicalAndStrict": 9,
+        "pairs": 36,
+        "matched": 30
+      },
+      "rounds": [
+        {
+          "ok": 12,
+          "strict": 12,
+          "valid": 12
+        },
+        {
+          "ok": 11,
+          "strict": 11,
+          "valid": 11
+        },
+        {
+          "ok": 12,
+          "strict": 12,
+          "valid": 12
+        }
+      ],
+      "deviations": [
+        {
+          "id": 5,
+          "same": false,
+          "results": [
+            "pass",
+            "pass",
+            "pass"
+          ]
+        },
+        {
+          "id": 6,
+          "same": false,
+          "results": [
+            "pass",
+            "pass",
+            "pass"
+          ]
+        },
+        {
+          "id": 8,
+          "same": false,
+          "results": [
+            "pass",
+            "decoder",
+            "pass"
+          ]
+        }
+      ]
+    }
+  },
+  "trials": {
+    "prompt": [
+      {
+        "n": 24,
+        "ok": 19,
+        "schema": 24,
+        "valid": 21,
+        "strict": 15,
+        "controlAttempts": 2
+      }
+    ],
+    "schema": [
+      {
+        "n": 24,
+        "ok": 4,
+        "schema": 24,
+        "valid": 15,
+        "strict": 1,
+        "controlAttempts": 18
+      }
+    ],
+    "compact": [
+      {
+        "n": 24,
+        "ok": 19,
+        "schema": 24,
+        "valid": 21,
+        "strict": 18,
+        "controlAttempts": 0
+      }
+    ],
+    "named": [
+      {
+        "n": 24,
+        "ok": 15,
+        "schema": 24,
+        "valid": 20,
+        "strict": 14,
+        "controlAttempts": 0
+      }
+    ],
+    "slots": [
+      {
+        "n": 24,
+        "ok": 22,
+        "schema": 24,
+        "valid": 23,
+        "strict": 20,
+        "controlAttempts": 0
+      }
+    ],
+    "final": [
+      {
+        "n": 24,
+        "ok": 21,
+        "schema": 23,
+        "valid": 22,
+        "strict": 20,
+        "controlAttempts": 0
+      }
+    ],
+    "typed": [
+      {
+        "n": 24,
+        "ok": 23,
+        "schema": 24,
+        "valid": 23,
+        "strict": 20,
+        "controlAttempts": 1
+      },
+      {
+        "n": 24,
+        "ok": 21,
+        "schema": 24,
+        "valid": 22,
+        "strict": 19,
+        "controlAttempts": 1
+      },
+      {
+        "n": 24,
+        "ok": 22,
+        "schema": 24,
+        "valid": 23,
+        "strict": 18,
+        "controlAttempts": 1
+      }
+    ]
+  },
+  "genericReuse": {
+    "before": [
+      {
+        "calls": 3,
+        "published": 3,
+        "queries": [
+          {
+            "measure": "revision",
+            "called": true,
+            "matched": false,
+            "stage": "no_verified_match",
+            "ms": 3251
+          },
+          {
+            "measure": "date",
+            "called": true,
+            "matched": false,
+            "stage": "no_verified_match",
+            "ms": 9878
+          },
+          {
+            "measure": "count",
+            "called": true,
+            "matched": true,
+            "stage": "match",
+            "ms": 3941
+          }
+        ]
+      },
+      {
+        "calls": 3,
+        "published": 3,
+        "queries": [
+          {
+            "measure": "revision",
+            "called": true,
+            "matched": false,
+            "stage": "no_verified_match",
+            "ms": 4762
+          },
+          {
+            "measure": "date",
+            "called": true,
+            "matched": false,
+            "stage": "no_verified_match",
+            "ms": 3506
+          },
+          {
+            "measure": "count",
+            "called": true,
+            "matched": true,
+            "stage": "match",
+            "ms": 3438
+          }
+        ]
+      },
+      {
+        "calls": 3,
+        "published": 3,
+        "queries": [
+          {
+            "measure": "revision",
+            "called": true,
+            "matched": false,
+            "stage": "no_verified_match",
+            "ms": 8384
+          },
+          {
+            "measure": "date",
+            "called": true,
+            "matched": false,
+            "stage": "no_verified_match",
+            "ms": 4450
+          },
+          {
+            "measure": "count",
+            "called": true,
+            "matched": true,
+            "stage": "match",
+            "ms": 10895
+          }
+        ]
+      }
+    ],
+    "after": [
+      {
+        "calls": 3,
+        "published": 3,
+        "queries": [
+          {
+            "measure": "revision",
+            "called": true,
+            "matched": true,
+            "stage": "match",
+            "ms": 3319
+          },
+          {
+            "measure": "date",
+            "called": true,
+            "matched": true,
+            "stage": "match",
+            "ms": 3448
+          },
+          {
+            "measure": "count",
+            "called": true,
+            "matched": true,
+            "stage": "match",
+            "ms": 3632
+          }
+        ]
+      },
+      {
+        "calls": 3,
+        "published": 3,
+        "queries": [
+          {
+            "measure": "revision",
+            "called": true,
+            "matched": true,
+            "stage": "match",
+            "ms": 2654
+          },
+          {
+            "measure": "date",
+            "called": true,
+            "matched": true,
+            "stage": "match",
+            "ms": 2816
+          },
+          {
+            "measure": "count",
+            "called": true,
+            "matched": true,
+            "stage": "match",
+            "ms": 3613
+          }
+        ]
+      },
+      {
+        "calls": 3,
+        "published": 3,
+        "queries": [
+          {
+            "measure": "revision",
+            "called": true,
+            "matched": true,
+            "stage": "match",
+            "ms": 2815
+          },
+          {
+            "measure": "date",
+            "called": true,
+            "matched": true,
+            "stage": "match",
+            "ms": 3144
+          },
+          {
+            "measure": "count",
+            "called": true,
+            "matched": true,
+            "stage": "match",
+            "ms": 2530
+          }
+        ]
+      }
+    ]
+  },
+  "projects": {
+    "before": {
+      "producers": [
+        {
+          "type": "producer",
+          "index": 0,
+          "calls": 1,
+          "local": 1,
+          "scope": "snapshot",
+          "direction": "lower",
+          "present": true
+        },
+        {
+          "type": "producer",
+          "index": 1,
+          "calls": 1,
+          "local": 1,
+          "scope": "transaction",
+          "direction": "higher",
+          "present": true
+        },
+        {
+          "type": "producer",
+          "index": 2,
+          "calls": 1,
+          "local": 1,
+          "scope": "transaction",
+          "direction": "higher",
+          "present": true
+        }
+      ],
+      "team": {
+        "type": "team",
+        "active": 2,
+        "shared": true
+      },
+      "groups": {
+        "abstract": {
+          "total": 12,
+          "ok": 12,
+          "invalid": 0,
+          "wrong": 0,
+          "abstained": 12
+        },
+        "alias": {
+          "total": 9,
+          "ok": 0,
+          "invalid": 0,
+          "wrong": 0,
+          "abstained": 9
+        },
+        "ambiguous": {
+          "total": 3,
+          "ok": 3,
+          "invalid": 0,
+          "wrong": 0,
+          "abstained": 3
+        },
+        "audit": {
+          "total": 3,
+          "ok": 3,
+          "invalid": 0,
+          "wrong": 0,
+          "abstained": 0
+        },
+        "both": {
+          "total": 3,
+          "ok": 0,
+          "invalid": 0,
+          "wrong": 0,
+          "abstained": 0
+        },
+        "dev": {
+          "total": 3,
+          "ok": 3,
+          "invalid": 0,
+          "wrong": 0,
+          "abstained": 0
+        },
+        "glossary": {
+          "total": 9,
+          "ok": 8,
+          "invalid": 0,
+          "wrong": 0,
+          "abstained": 1
+        },
+        "qa": {
+          "total": 3,
+          "ok": 2,
+          "invalid": 1,
+          "wrong": 0,
+          "abstained": 0
+        },
+        "rule": {
+          "total": 12,
+          "ok": 12,
+          "invalid": 0,
+          "wrong": 0,
+          "abstained": 0
+        },
+        "unobservable": {
+          "total": 3,
+          "ok": 2,
+          "invalid": 0,
+          "wrong": 1,
+          "abstained": 2
+        }
+      }
+    },
+    "after": {
+      "producers": [
+        {
+          "type": "producer",
+          "index": 0,
+          "calls": 1,
+          "local": 1,
+          "scope": "snapshot",
+          "direction": "lower",
+          "present": true
+        },
+        {
+          "type": "producer",
+          "index": 1,
+          "calls": 1,
+          "local": 1,
+          "scope": "transaction",
+          "direction": "higher",
+          "present": true
+        },
+        {
+          "type": "producer",
+          "index": 2,
+          "calls": 1,
+          "local": 1,
+          "scope": "transaction",
+          "direction": "higher",
+          "present": true
+        }
+      ],
+      "team": {
+        "type": "team",
+        "active": 2,
+        "shared": true
+      },
+      "groups": {
+        "alias": {
+          "total": 9,
+          "ok": 0,
+          "invalid": 0,
+          "wrong": 0,
+          "abstained": 9
+        },
+        "ambiguous": {
+          "total": 3,
+          "ok": 3,
+          "invalid": 0,
+          "wrong": 0,
+          "abstained": 3
+        },
+        "audit": {
+          "total": 3,
+          "ok": 3,
+          "invalid": 0,
+          "wrong": 0,
+          "abstained": 0,
+          "maxBytes": 385
+        },
+        "both": {
+          "total": 3,
+          "ok": 3,
+          "invalid": 0,
+          "wrong": 0,
+          "abstained": 0,
+          "maxBytes": 453
+        },
+        "dev": {
+          "total": 3,
+          "ok": 3,
+          "invalid": 0,
+          "wrong": 0,
+          "abstained": 0,
+          "maxBytes": 416
+        },
+        "glossary": {
+          "total": 9,
+          "ok": 9,
+          "invalid": 0,
+          "wrong": 0,
+          "abstained": 0,
+          "maxBytes": 416
+        },
+        "qa": {
+          "total": 3,
+          "ok": 3,
+          "invalid": 0,
+          "wrong": 0,
+          "abstained": 0,
+          "maxBytes": 385
+        },
+        "unobservable": {
+          "total": 3,
+          "ok": 3,
+          "invalid": 0,
+          "wrong": 0,
+          "abstained": 3
+        }
+      }
+    }
+  }
+}

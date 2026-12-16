@@ -1,12 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, sign, createHash } from 'node:crypto'
-import { mkdtempSync } from 'node:fs'
-import { join } from 'node:path'
-import { tmpdir } from 'node:os'
+import { testDir } from './temp.js'
 import { Updates } from '../src/dsh/update.js'
 test('Signed engine staging, tamper, expiry, replay, failed activation and unexpected exit', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'synap-update-'))
+  const root = testDir()
   const { privateKey, publicKey } = generateKeyPairSync('ed25519')
   const pub = publicKey.export({ format: 'pem', type: 'spki' }) as string
   const updates = new Updates(pub, root)

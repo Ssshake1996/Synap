@@ -13,7 +13,7 @@ work.mkdir(exist_ok=True)
 version = json.loads(Path("package.json").read_text("utf8"))["version"]
 plugin = release / f"dsh-synap-{version}.tgz"
 assert plugin.is_file(), "Run npm run pack:plugin"
-docs = ["LICENSE","README.md","DEPLOY.zh-CN.md", "ARCHITECTURE.md", "ACCEPTANCE.md", "CHANGELOG.md", "package.json", "package-lock.json"]
+docs = ["LICENSE","README.md","DEPLOY.zh-CN.md", "DESIGN.md", "ARCHITECTURE.md", "ACCEPTANCE.md", "CHANGELOG.md", "package.json", "package-lock.json"]
 
 def include(z, source, target=None):
     src = Path(source)

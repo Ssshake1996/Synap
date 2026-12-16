@@ -1,11 +1,11 @@
-# Synap 1.2.0-rc.1 部署与运维
+# Synap 1.2.0-rc.2 部署与运维
 
 ## 已有环境切换至 1.2
 
 1. 约定维护窗口，暂停旧版向团队库写入。保存服务程序、配置、数据库一致备份、库编号、独立删除档案和各成员退出 DSH 后的个人库。保留安装标识和队列，不清空个人数据。
 2. 在内网副本演练。首次启动会创建目录、归属、观察回执等表。服务进程需要在业务 schema 中建表、序列和索引的权限。沿用 PostgreSQL + pgvector 或现有试用库。无需另装图数据库或分词服务。
 3. 更新反代至 `/health`、`/v2/`、`/mcp`、`/updates/`。服务与插件仅使用协议 2。模型供应方的 `/v1/chat/completions` 保持原样。不要将旧协议重写到新协议上。
-4. 切换前可在旧地址预分发更新，或按下文离线安装新版 tgz。旧版插件可能因无法完成握手而不再检查更新。升级后重启 DSH，保留同一团队地址，检查 `GET /v2/bootstrap` 中的 `protocol=2`、`teamId` 和 `GET /v2/catalog?after=0`。运行 doctor 并检查 5 个 MCP 工具。`synap_context` 由插件在本机注册，独立于 MCP。
+4. 切换前可在旧地址预分发更新，或按下文离线安装新版 tgz。旧版插件可能因无法完成握手而不再检查更新。升级后重启 DSH，保留同一团队地址，检查 `GET /v2/bootstrap` 中的 `protocol=2`、`teamId` 和 `GET /v2/catalog?after=0`。运行 doctor 并检查 6 个 MCP 工具。`synap_context` 和 `synap_learn` 由插件在本机注册，独立于 MCP。检查 `scopedKnowledge=true` 并确认 `knowledge_scoped` 可见。
 5. 纯内网使用须由运维将 DSH 主模型、可选服务端模型和向量端点接到获准内网路由，并从网络层禁止公网出口。Synap 使用 DSH 已有的模型资源。能连通团队地址不能证明模型链路符合该要求。
 6. 检查热更新、离线队列和撤回。出现异常先隔离新旧写入，备份新增数据，按原版本还原同一时点的库和配置并核对最新删除档案。旧程序无法识别新的开放方法或删除档案时保持离线，修复后向前恢复。不要直接用旧版打开已写入新方法的库。
 
@@ -30,25 +30,25 @@
 
 ## 2. 准备发布文件
 
-1. 从 [1.2 候选版发布页](https://github.com/Ssshake1996/Synap/releases/tag/v1.2.0-rc.1) 获取文件，按公司流程送入内网。离线运行不访问 GitHub。
+1. 从 [1.2 候选版发布页](https://github.com/Ssshake1996/Synap/releases/tag/v1.2.0-rc.2) 获取文件，按公司流程送入内网。离线运行不访问 GitHub。
 2. 安装 Node.js 24.x，验收版本为 24.11.1。用 `node --version` 确认。数据库工具只在外置库运维时需要。
-3. 在同一下载目录对照 `SHA256SUMS.txt` 核对所用文件。四种文件都在时可执行 `sha256sum -c SHA256SUMS.txt`，Windows 可逐个用 `Get-FileHash -Algorithm SHA256 -LiteralPath .\synap-server-1.2.0-rc.1.zip`。签名更新包的核验见第 5 节。
+3. 在同一下载目录对照 `SHA256SUMS.txt` 核对所用文件。四种文件都在时可执行 `sha256sum -c SHA256SUMS.txt`，Windows 可逐个用 `Get-FileHash -Algorithm SHA256 -LiteralPath .\synap-server-1.2.0-rc.2.zip`。签名更新包的核验见第 5 节。
 4. 将服务包解压到**新版本目录**。以下命令均在该目录执行，先检查 `node dist/server/doctor.js --help`。应看到用法和 `--team`。服务包带生产依赖，不要在离线机重新执行 npm 安装。
 
 | 文件 | 放在哪里 |
 | --- | --- |
-| `synap-server-1.2.0-rc.1.zip` | 服务器。解压后应有 `dist/server/main.js`、`ops`、`console`、`node_modules` 和本指南 |
-| `dsh-synap-1.2.0-rc.1.tgz` | 成员安装的插件。首次分发保留 tgz |
-| `synap-updates-1.2.0-rc.1.zip` | 可选。反代的独立静态目录，仅含签名清单与哈希命名的 tgz |
-| `synap-source-1.2.0-rc.1.zip` | 开发者。源码构建与测试见 `AGENTS.md` |
-| `synap-pilot-1.2.0-rc.1.zip` | 可选试用评估。不得把真实会话放入分发目录 |
+| `synap-server-1.2.0-rc.2.zip` | 服务器。解压后应有 `dist/server/main.js`、`ops`、`console`、`node_modules` 和本指南 |
+| `dsh-synap-1.2.0-rc.2.tgz` | 成员安装的插件。首次分发保留 tgz |
+| `synap-updates-1.2.0-rc.2.zip` | 可选。反代的独立静态目录，仅含签名清单与哈希命名的 tgz |
+| `synap-source-1.2.0-rc.2.zip` | 开发者。源码构建与测试见 `AGENTS.md` |
+| `synap-pilot-1.2.0-rc.2.zip` | 可选试用评估。不得把真实会话放入分发目录 |
 
 下面的目录与域名均为示例。用服务账号创建和持有数据目录及归档目录，确保仅该账号和受信任管理员可读写。程序不需要写入自身版本目录。两种数据库路线都需要持久化这两个目录，保持归档独立于数据库备份。
 
 | 配置 | 本文示例 | 检查 |
 | --- | --- | --- |
 | `SYNAP_DATA` | `/srv/synap/data` | 保存管理队列。内置库还在这里保存 `postgres` |
-| `SYNAP_ARCHIVE` | `/srv/synap/governance` | 目录中有 `permanent.jsonl`。新库首次启动时创建。旧库缺档案时先找回原件 |
+| `SYNAP_ARCHIVE` | `/srv/synap/governance` | 目录中有 `permanent.jsonl` 和 `scoped-deletions.jsonl`，需分别保护并备份。新库首次启动时创建。旧库缺档案时先找回原件 |
 | `SYNAP_HOSTS` | `synap.internal` | 仅小写域名，多个用英文逗号分隔，不含协议、端口、空格、路径 |
 | `PORT` | `7437` | 服务仅监听 `127.0.0.1`，代理与应用在同一主机 |
 | `DATABASE_URL` | 由服务管理器提供 | 外置库必填。缺失会进入内置库路线，启动前必须核对 |
@@ -135,14 +135,14 @@ node dist/server/doctor.js --url https://synap.internal --team 1234abcd --update
 ```powershell
 $cli = Join-Path $env:LOCALAPPDATA 'Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
 if (!(Test-Path -LiteralPath $cli)) { throw '请先确认桌面版 DSH 实际安装目录' }
-$pkg = (Resolve-Path -LiteralPath '.\dsh-synap-1.2.0-rc.1.tgz' -ErrorAction Stop).Path
+$pkg = (Resolve-Path -LiteralPath '.\dsh-synap-1.2.0-rc.2.tgz' -ErrorAction Stop).Path
 & $cli plugin --profile desktop add $pkg --offline
 if ($LASTEXITCODE -ne 0) { throw '插件安装失败，请按部署指南第 7 节排查' }
 ```
 
-安装命令退出 0 后重新打开桌面端，在插件管理中确认 `dsh-synap 1.2.0-rc.1`。升级或回退时使用相同入口和已校验的目标包。勿将 `web` 配置当作 `desktop` 使用。
+安装命令退出 0 后重新打开桌面端，在插件管理中确认 `dsh-synap 1.2.0-rc.2`。升级或回退时使用相同入口和已校验的目标包。勿将 `web` 配置当作 `desktop` 使用。
 
-6. 在“我的知识 → 团队服务”检查连接。如果公司配置的域名与包内预设不同，填一个内网 HTTPS 根地址，点击“测试连接”，核对库编号后“保存并应用”。已保存的地址优先于 `SYNAP_URL` 和包内预设。推送、回流、MCP、更新共用此地址。插件显示 5 个只读工具，必要时重新发现并开新会话。首次连接会补推符合条件的本机积压，切库或复制历史方法须由负责人决定。不要为通过检查更改库编号。
+6. 在“我的知识 → 团队服务”检查连接。如果公司配置的域名与包内预设不同，填一个内网 HTTPS 根地址，点击“测试连接”，核对库编号后“保存并应用”。已保存的地址优先于 `SYNAP_URL` 和包内预设。推送、回流、MCP、更新共用此地址。插件显示 6 个只读工具，必要时重新发现并开新会话。首次连接会补推符合条件的本机积压，切库或复制历史方法须由负责人决定。不要为通过检查更改库编号。
 7. 经授权后，在隔离试用库让 A 完成可验证的对照，检查已推送回执。在 B 新会话用中文同义表达提问，检查实际召回与步骤。无需读取个人对话的场景可只做第 3 步协议验收，记录“未验证真实提取与跨成员复用”。
 
 ### 可选模型
@@ -151,11 +151,29 @@ if ($LASTEXITCODE -ne 0) { throw '插件安装失败，请按部署指南第 7 �
 - 语义检索需要 `SYNAP_EMBED_URL`、`SYNAP_EMBED_MODEL` 和实际维度 `SYNAP_EMBED_DIM`，可选 `SYNAP_EMBED_KEY`。选择支持中文技术语义的内网模型。保持名字更换权重时递增 `SYNAP_EMBED_VERSION`。首次启动会逐批建立索引，模型未就绪时仍保留关键词和显式关系。
 - 修改后重启服务，再做第 4 节。分别检查实际调用记录与向量索引状态，不能仅凭配置成功断言模型有效。模型服务只允许内网，限制服务进程的网络出口。
 
+### 1.2.0-rc.2 巡检与纠错
+
+首次启动自动创建声明、修订、引用边、对照与测量表。保留原库号和两个独立删除档案 `permanent.jsonl`、`scoped-deletions.jsonl`。升级旧库前在停写副本演练，按第 6 节备份。服务端无须访问个人会话。
+
+| 参数 | 默认值 | 作用 |
+| --- | --- | --- |
+| `SYNAP_REVIEW_MS` | 60000 | 巡检间隔，单位毫秒。探索最多每分钟调度一次 |
+| `SYNAP_REVIEW_BATCH` | 8 | 单轮治理名额，1 至 100。探索占其中一个名额，余量用于现有方法复审 |
+| `SYNAP_EXPLORE_DAILY` | 4 | 滚动 24 小时最多新增的对照或设想数，上限 100。0 停止新增，已有对照仍按期失效 |
+
+没有内网模型时仍能比较已有的同条件操作。打开模型后最多每天一次常规抽检。模型请求失败也记入预算。优先级和证据要求见[整体方案](DESIGN.md)。
+
+在服务器本机运行 `node dist/server/admin.js patrol`。`spent` 为近 24 小时已占用名额，`samples` 是保留的基线耗时数，`trials` 是不同对照和安装来源的回执数，`stale` 为失效依赖总量。`pending` 最多返回最近 30 个受影响条目。初始空库均为零，部署验收不要求自动生成业务内容。
+
+- 服务端本机命令 `node dist/server/admin.js knowledge '<JSON>'` 的参数为 `{"id":"条目 UUID","rev":1,"action":"hide"}`。请替换成实际 ID 和当前修订。仅在批准的治理操作中执行。支持 `hide`、`revise`、`keep`、`delete`。`revise` 还需完整的 `replacement` 声明。先修复被依赖项，再逐层复核。过期修订应拒绝。
+- 可选的 `effort` 管理命令接受 `request`、`origin`、`id` 三个 UUID、当前 `rev` 和整数毫秒 `ms`。仅导入获准的同条件基线测量，重试复用请求编号。普通对话不自动采集时长。验证和计时结果须成员明确确认后才进入队列。
+- 使用隔离库验证撤回后查询会停止，旧对照无法提交，断线重连能清除旧索引。未做独立实验时不得将设想作为可用方案。
+
 ## 6. 备份、升级和恢复
 
 **升级前**　核对短编号、版本与方法数量，暂停写入，停止监护进程及其子进程。保留旧程序、数据、配置、密钥引用、最新独立删除档案。先在隔离副本验证。首次从 RC4 或更早升级时，合格待审项会直接发布。受保护旧会话不补传，新会话的“仅本地”文字不会阻止共享。需要暂停提取的成员提前关闭自动提取。RC6 首次启动会重建本机事实搜索索引，保留事实原文。
 
-**外置 PostgreSQL**　使用 DBA 受控备份或按下例冷备。让 DBA 通过既有连接配置指定主机、端口和账号。`pg_dump`、`pg_restore` 不会自动读取 Synap 的 `DATABASE_URL`。另外保存角色、配置和最新的 `SYNAP_ARCHIVE/permanent.jsonl`。
+**外置 PostgreSQL**　使用 DBA 受控备份或按下例冷备。让 DBA 通过既有连接配置指定主机、端口和账号。`pg_dump`、`pg_restore` 不会自动读取 Synap 的 `DATABASE_URL`。另外保存角色、配置和最新的 `SYNAP_ARCHIVE/permanent.jsonl` 和 `SYNAP_ARCHIVE/scoped-deletions.jsonl`。
 
 ```sh
 pg_dump -Fc -d synap -f synap-before-upgrade.dump

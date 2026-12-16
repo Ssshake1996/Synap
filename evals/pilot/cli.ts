@@ -19,7 +19,7 @@ const help = `本机 DSH 试用工具。仅在成员授权和本机目录下执�
   npm run pilot -- pool --folder 汇总目录
   npm run pilot -- controls --out 合成答复文件
 回放时重复采集使用的 --project 与 --backups。screen 仅作排查，使用后该批次不可盲评。
-批次默认保存在个人主目录下的 .synap-pilot。详见 evals/pilot/README.md。`
+批次默认保存在当前工作目录下的 .synap-pilot。详见 evals/pilot/README.md。`
 function time(t?: string) {
   const value = Date.parse(t ?? '')
   if (!t || !/(Z|[+-]\d\d:\d\d)$/.test(t) || !Number.isSafeInteger(value))
@@ -86,7 +86,7 @@ export async function main(args: string[]) {
   }
   if (!v.batch || !/^[\p{L}\d_-]{1,64}$/u.test(v.batch))
     throw new Stop('请使用只含字母、文字、数字、下划线、连字符的批次号')
-  const home = process.env.SYNAP_PILOT_HOME || join(homedir(), '.synap-pilot')
+  const home = process.env.SYNAP_PILOT_HOME || resolve('.synap-pilot')
   const dir = join(home, v.batch)
   const roots = [join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'sessions')]
   if (v.backups) {

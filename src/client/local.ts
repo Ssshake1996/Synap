@@ -1,3 +1,4 @@
+import { LocalClaims } from './claims.js'
 import { decodeFrame, intents } from './frame.js'
 import { windows } from './comparison.js'
 import { foldChinese } from '../shared/language.js'
@@ -48,6 +49,7 @@ type Turn = {
   last?: Problem
   topics: Problem[]
   route?: Route
+  started?: number
   marker?: string
   port?: ReturnType<typeof statusPort>
   samples?: ReturnType<typeof sample>[]
@@ -87,8 +89,13 @@ const asRow = (v: unknown) => v as any
 export class Personal {
   db: DatabaseSync
   readonly installation: string
+  readonly claims: LocalClaims
   private latest = new Map<string, string>()
+  // At most the immediately preceding completed user turn, for explicit
+  // cross-turn references. Never serialized or restored from another session.
+  private prior = new Map<string, string>()
   forgetInput(s: string) {
+    this.prior.delete(s)
     this.latest.delete(s)
   }
   directoryHints() {
@@ -179,6 +186,7 @@ export class Personal {
         this.set('sharingV2', '1')
       }
     })
+    this.claims = new LocalClaims(this)
     this.installation = this.value('installation') || randomUUID()
     this.set('installation', this.installation)
   }
@@ -231,6 +239,7 @@ export class Personal {
       if (before === team) return
       if (!before) {
         this.run("UPDATE ownership SET library=? WHERE library=''", team)
+        this.run("UPDATE scope_queue SET library=? WHERE library=''", team)
         this.run("UPDATE destination SET library=? WHERE library=''", team)
         this.run("UPDATE activity SET library=? WHERE library=''", team)
       } else {
@@ -287,7 +296,11 @@ export class Personal {
       if (enabled) this.run('UPDATE extraction_pauses SET ended=? WHERE ended IS NULL', Date.now())
       else this.run('INSERT INTO extraction_pauses(started) VALUES(?)', Date.now())
     })
-    if (!enabled) this.cancelExtraction()
+    if (!enabled) {
+      this.prior.clear()
+      this.latest.clear()
+      this.cancelExtraction()
+    }
   }
   cancelExtraction() {
     for (const c of this.cancel.values()) c.abort()
@@ -321,12 +334,13 @@ export class Personal {
       s,
     )
     for (const row of affected) {
+      this.forgetInput(row.s)
+      this.run('DELETE FROM scope_queue WHERE s=?', row.s)
       this.run('DELETE FROM activity WHERE s=?', row.s)
       this.run('DELETE FROM anchors WHERE s=?', row.s)
       this.run("DELETE FROM evidence WHERE s=? AND topic IN ('@tools','toolStatus')", row.s)
       this.run('DELETE FROM tool_patterns WHERE s=?', row.s)
       this.run('DELETE FROM proof_queue WHERE s=?', row.s)
-      this.latest.delete(row.s)
       this.cancel.get(row.s)?.abort()
       this.run('UPDATE sessions SET private=1 WHERE s=?', row.s)
       this.run("DELETE FROM outbox WHERE s=? AND state='queued'", row.s)
@@ -370,12 +384,31 @@ export class Personal {
       if (e.type === 'user/message' && d.source?.kind === 'user') {
         const text = messageText(d)
         if (this.legacy(s) && privateText(text)) this.protect(s)
+        if (p.marker) p.ambiguous = true
+        p.started = e.time
         p.marker = text.match(/#synap-[a-f0-9]{8}-[AB]\b/)?.[0]
         if (!p.skipped) {
           p.observations.push(observation(text, 'goal', e.seq))
           if (!this.privateMode(s) && !secret(text) && text.length <= 16384) this.latest.set(s, text)
           else this.latest.delete(s)
         }
+      }
+      if (
+        e.type === 'tool/call' &&
+        d.name === 'synap_learn' &&
+        !p.skipped &&
+        !p.marker &&
+        !this.privateMode(s)
+      ) {
+        let args = d.arguments
+        if (typeof args === 'string')
+          try {
+            args = JSON.parse(args)
+          } catch {
+            args = null
+          }
+        const text = this.latest.get(s)
+        if (text) this.claims.stage(s, text, args, e.time, this.prior.get(s))
       }
       if (
         e.type === 'tool/call' &&
@@ -459,29 +492,40 @@ export class Personal {
         p.route = { provider: d.header?.config?.provider, model: d.header?.config?.model }
       let next = p
       if (e.type === 'turn/end') {
+        const completed = (d.reason?.kind ?? d.reason) === 'completed'
+        const finished = !p.skipped && !p.marker && !p.ambiguous && completed && !Object.keys(p.calls).length
+        this.claims.finish(s, finished)
+        const message = this.latest.get(s)
+        this.prior.delete(s)
+        if (
+          finished &&
+          message &&
+          message.length <= 1024 &&
+          this.autoExtract &&
+          this.belongs(s) &&
+          !this.privateMode(s)
+        ) {
+          if (this.prior.size >= 64) this.prior.delete(this.prior.keys().next().value!)
+          this.prior.set(s, message)
+        }
         this.latest.delete(s)
         if (
           !p.ambiguous &&
           p.marker &&
           p.samples?.length === 1 &&
-          d.reason?.kind === 'completed' &&
+          completed &&
           !Object.keys(p.calls).length
-        )
-          capture(this, s, p.marker, p.samples[0])
-        if (
-          p.skipped ||
-          p.marker ||
-          p.ambiguous ||
-          Object.keys(p.calls).length ||
-          d.reason?.kind !== 'completed'
         ) {
+          const row = p.samples[0]
+          if (row && p.started && e.time) row.ms = e.time - p.started
+          capture(this, s, p.marker, row)
+        }
+        if (p.skipped || p.marker || p.ambiguous || Object.keys(p.calls).length || !completed) {
           // An interrupted turn can hide an unobserved mutation. Don't bridge its timeline.
           this.run("DELETE FROM evidence WHERE s=? AND topic='@tools'", s)
         }
         const topic =
-          !p.skipped && !p.marker
-            ? this.finish(s, p, e.seq, route || p.route, d.reason?.kind === 'completed', e.time)
-            : undefined
+          !p.skipped && !p.marker ? this.finish(s, p, e.seq, route || p.route, completed, e.time) : undefined
         next = start(p.skipped ? undefined : (topic ?? p.last))
         next.route = route || p.route
       }
@@ -1076,6 +1120,7 @@ export class Personal {
       created,
       detail: details.get(hash),
     }))
+    const scoped = this.claims.panel(matches, limit, !!query)
     const { team: omitted, stats, ...own } = base
     const { team: cached, states, jobs, queued: allJobs, ...counters } = stats
     const count = (key: string, from: string) => this.get('SELECT count(distinct ' + key + ') n ' + from).n
@@ -1089,13 +1134,21 @@ export class Personal {
           this.library,
         ) ?? null,
       pending,
-      sending,
-      sent,
+      sending: [...scoped.sending.entries, ...sending].sort((a, b) => a.created - b.created).slice(0, limit),
+      sent: [...scoped.sent.entries, ...sent].sort((a, b) => b.created - a.created).slice(0, limit),
+      personal: Array.from(
+        { length: Math.max(scoped.personal.entries.length, own.personal.length) },
+        (_, i) => [scoped.personal.entries[i], own.personal[i]],
+      )
+        .flat()
+        .filter(Boolean)
+        .slice(0, limit),
       stats: {
         ...counters,
+        personal: counters.personal + scoped.personal.total,
         pending: count('i.s', grouped),
-        sending: count('o.hash', queued),
-        sent: count('o.hash', posted),
+        sending: count('o.hash', queued) + scoped.sending.total,
+        sent: count('o.hash', posted) + scoped.sent.total,
       },
     }
   }

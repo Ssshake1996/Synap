@@ -2,8 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { tmpdir } from 'node:os'
-import { mkdtempSync } from 'node:fs'
+import { testDir } from './temp.js'
 import { createServer } from 'node:http'
 import { Catalog } from '../src/server/catalog.js'
 import { embeddingProvider } from '../src/server/embedding.js'
@@ -46,7 +45,6 @@ const C: Method = {
   stop: 'unknown',
 }
 const query = '单跑通过，整组失败，等时等待后也会失败，如何排查超时和缓存过期？'
-const root = () => mkdtempSync(join(tmpdir(), 'synap-rel-'))
 async function publish(db: Catalog, method: Method) {
   const requestId = randomUUID()
   assert.equal((await db.submit({ requestId, method }, randomUUID())).state, 'published')
@@ -106,7 +104,7 @@ test('Multi-intent, contraindication, negation and input boundaries', () => {
   assert(!goals.safeParse({ goals: [{ problem: 'tests', raw: 'log' }] }).success)
 })
 test('HTTP production path preserves the required branch, conditional cache and veto under interference', async (t) => {
-  const db = await Catalog.open(root()),
+  const db = await Catalog.open(testDir()),
     server = httpServer(db),
     url = await listen(server)
   const l = new Personal(':memory:'),
@@ -202,7 +200,7 @@ test('HTTP production path preserves the required branch, conditional cache and 
 })
 test('Hard dependency closure, stale restores, cycle protection and semantic stale-write barrier', async (t) => {
   let id = ''
-  const db = await Catalog.open(root(), undefined, undefined, false, {
+  const db = await Catalog.open(testDir(), undefined, undefined, false, {
     space: 'test',
     encode: async (arr) => {
       await db.govern(id, 'delete', 1)
@@ -249,7 +247,7 @@ function runTurn(l: Personal, s: string, marker: string, ok: boolean, target = '
   fire('turn/end', { reason: { kind: 'completed' } })
 }
 test('Only fresh marked A/B repeats with local authorization and submission consent become abstract votes', async () => {
-  const file = join(root(), 'local.sqlite')
+  const file = join(testDir(), 'local.sqlite')
   let l = new Personal(file)
   const ref = { id: randomUUID(), revision: 1 }
   runTurn(l, 's', '', false)
@@ -315,7 +313,7 @@ test('Embedding reindex, controlled vocabulary, model nomination and network fai
     )
   })
   const endpoint = await listen(server)
-  const rootDir = root()
+  const rootDir = testDir()
   let db = await Catalog.open(rootDir, undefined, undefined, false, embeddingProvider(endpoint, 'test', 2))
   t.after(async () => {
     server.closeAllConnections()
@@ -355,7 +353,7 @@ test('Embedding reindex, controlled vocabulary, model nomination and network fai
   assert.equal(await db.semantics.index(), 2)
 })
 test('Conflicting outputs cannot be ranked away. Reviewed parallel decisions expire', async (t) => {
-  const db = await Catalog.open(root())
+  const db = await Catalog.open(testDir())
   t.after(() => db.store.close())
   const from = await publish(db, A)
   const to = await publish(db, { ...A, branches: [{ when: 'waitFails', then: 'shared' }] })
@@ -380,7 +378,7 @@ test('Conflicting outputs cannot be ranked away. Reviewed parallel decisions exp
 })
 test('Operator actions require a separate local session, even with correct headers on the public API', async (t) => {
   const token = randomUUID()
-  const server = operatorServer(root(), token)
+  const server = operatorServer(testDir(), token)
   const url = await listen(server)
   t.after(() => {
     server.closeAllConnections()

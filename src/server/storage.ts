@@ -1,3 +1,4 @@
+import { knowledgeDDL } from './knowledge.js'
 import { PGlite } from '@electric-sql/pglite'
 import { vector } from '@electric-sql/pglite-pgvector'
 import pg from 'pg'
@@ -12,6 +13,7 @@ export interface Store {
 }
 const ddl = `
 CREATE EXTENSION IF NOT EXISTS vector;
+${knowledgeDDL}
 CREATE TABLE IF NOT EXISTS synap_meta(singleton boolean primary key default true check(singleton),epoch uuid not null default gen_random_uuid(),cursor bigint not null default 0);
 INSERT INTO synap_meta(singleton) VALUES(true) ON CONFLICT DO NOTHING;
 ALTER TABLE synap_meta ADD COLUMN IF NOT EXISTS team_id uuid;

@@ -22,4 +22,47 @@
 
 - `node --import tsx --test tests/matrix.test.ts tests/open.test.ts` 运行结构化边界和真实回环 HTTP、MCP 测试。`fixtures/recorded-frames.json` 固定 RC6 在公开语料上的请求，离线回放只验证检索。`expected.json` 中 `open-` 开头的三个正例由 `tests/open.test.ts` 单独核对，修正类指标只统计业务回放集。
 - `mixed.json` 每行包含公开问题、必要键和禁止键。`open-model.mjs` 每题发起一次 DSH 模型请求，记录工具调用、参数是否合法和各键命中。`live-paired.mjs` 使用真实 SQLite 读回、三组独立合成问题、临时内网回环服务和插件挂钩，测量发布后另一个使用者是否拿到正确方法 ID。只向模型提供本机语义工具。不执行模型提出的操作。
-- 两个模型脚本均为显式启用。为获准的测试环境提供仓库外的本地 ES 模块，导出异步 `open()`，返回 `{llm,route,close}`。`llm` 实现 DSH 的 `prepareCall` 接口，`route` 是已获准的 provider 和 model，`close` 释放宿主。设置 `SYNAP_SYNTHETIC_ONLY=1` 后执行 `npm run eval:open -- <适配器文件>` 与 `node --import tsx/esm evals/live-paired.mjs <适配器文件>`。合成验收仍会消耗模型资源。禁止把真实会话或凭证写入这些文件。
+- 模型脚本均为显式启用。为获准的测试环境提供仓库外的本地 ES 模块，导出异步 `open()`，返回 `{llm,route,close}`。`llm` 实现 DSH 的 `prepareCall` 接口，`route` 是已获准的 provider 和 model，`close` 释放宿主。设置 `SYNAP_SYNTHETIC_ONLY=1` 后执行 `npm run eval:open -- <适配器文件>` 与 `node --import tsx/esm evals/live-paired.mjs <适配器文件>`。合成验收仍会消耗模型资源。禁止把真实会话或凭证写入这些文件。
+
+## 无预设分类的学习与纠错
+
+先读[整体方案](../DESIGN.md)与[合成题对照](LEARNING-C.md)。`node --import tsx --test tests/evolution.test.ts tests/scope.test.ts` 测相邻轮次、冲突、三层依赖失效、授权计时和预算。`node --import tsx/esm evals/learning-report.mjs .work/replay --extraction-only` 可对三轮共 48 条公开输入的提取结果单独评分，无需运行迁移对照。报告严格区分无调用、错误和正确拒绝。按 [LEARNING-C](LEARNING-C.md) 准备适配器后，另可运行 `node --import tsx/esm evals/evolution-model.mjs $adapter .work/replay/evolution.jsonl`。输出为 4 道公开题各 3 轮，逐条记录来源校验、字段命中或正确停止。无项目名操作允许属性包含“检查”，跨行规则核对完整范围、条件、对象和值。无授权时只运行离线测试。
+
+## 语义稳定性与项目专有知识
+
+参见[本轮对照报告](SEMANTIC-STABILITY.md)、[汇总数据](semantic-results.json)和[项目案例](project-cases.ts)。模型实验均只用公开合成题。项目测试启动临时团队库并写入合成方法，不会连接正式团队库。仅使用已获准的模型路由，先确认资源与用量。以下命令在仓库根目录用 PowerShell 运行。
+
+### 无模型回归
+
+```powershell
+node --import tsx --test tests/semantic.test.ts tests/project-knowledge.test.ts tests/matrix.test.ts tests/open.test.ts
+node --test evals/semantic-score.test.mjs
+```
+
+### 真实模型的项目验证
+
+仓库外适配器与上节一致。将 `$adapter` 和 `$env:SYNAP_EVAL_MODEL` 分别设置为本机获准的适配器文件和指定模型名，`$run` 选择新的实验目录。日志不进入版本库，命令中的输出重定向会覆盖同名文件。
+
+```powershell
+$env:SYNAP_SYNTHETIC_ONLY = '1'
+$run = Join-Path '.work' ('public-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $run
+node --no-warnings --import tsx/esm evals/project-knowledge.mjs $adapter 3 all > "$run/projects.jsonl"
+node --import tsx/esm evals/project-report.mjs "$run/projects.jsonl" 3 all
+```
+
+`all` 每次建库使用三个隔离的生产者，预期三次提取调用。每轮另有 12 次插件检索和 8 次独立业务判断。把两条命令末尾的 `all` 换为 `recall` 可只做检索。`abstract` 组没有规则时应停止，`rule` 组用显式条款核对两种相反的业务要求。只给内部别名时成功的标准仍是取回正确方法，不能把未命中记为复用成功。所有资料为虚构，不使用真实项目路径、命令参数和用户身份。
+
+### 同模型、同预算的语义对照
+
+```powershell
+New-Item -ItemType Directory -Path "$run/base"
+git archive 9a4b9b1 src -o "$run/rc1.tar"
+tar -xf "$run/rc1.tar" -C "$run/base"
+node --no-warnings --import tsx/esm evals/stability.mjs $adapter "$run/base" "$run/results.jsonl" base,evidence 1,2,3 all 4
+node evals/stability-report.mjs "$run/results.jsonl" > "$run/results.json"
+```
+
+`base` 保持旧模型参数和解码器，`evidence` 使用工作区版本。每轮每组 44 题，三轮对照共 264 次单次请求。`core` 仅原题，`holdout` 为 12 道新增双语题，`both` 为前两组，`audit` 为追加 8 题，`all` 为三组。可另用 `prompt,schema 1 core 4` 重放两组早期单因素对照。改变实现或模型后请使用新目录。相同文件只能用于同一实施版本的中断续跑，失败和超时会保留。
+
+`stability-report.mjs` 拒绝缺题、重复试次和同一题不同请求契约混合统计。`stability-replay.mjs` 可把本轮保存的有效受控字段再交给当前解码器，用法为 `node --import tsx/esm evals/stability-replay.mjs <原流水> <新流水>`。可附加一份旧解码器的模块路径，逐题核对旧投影。回放不触发模型，不恢复非法参数，不能代替重新实测。原始模型成绩和解码后成绩分开记录。

@@ -1,7 +1,7 @@
+import { contextArgs } from './context.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { testDir } from './temp.js'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { startCall, decodeResult } from '../src/client/tools.js'
@@ -23,7 +23,7 @@ function turn(p: Personal, rows: Row[], goal = '核对返回', reason = 'complet
   if (goal === '刚才的方法不对，需要撤回')
     emit(p, 'tool/call', {
       name: 'synap_context',
-      arguments: { items: [{ role: 'correction', keys: ['toolStatus'] }] },
+      arguments: contextArgs({ controls: ['correction:toolStatus'] }),
     })
   rows.forEach(([name, args, text, isError, other], i) => {
     const callId = String(i)
@@ -203,7 +203,7 @@ test('Only completed paired calls form bounded, private, single-family controls'
   p.close()
 })
 test('A status contrast survives restarts, deduplicates the same signal and rejects invented citations', async () => {
-  const f = join(mkdtempSync(join(tmpdir(), 'synap-test-')), 'data')
+  const f = join(testDir(), 'data')
   let p = new Personal(f)
   turn(p, controls.slice(0, 2))
   assert.equal(p.panel().stats.pending, 0)
@@ -276,7 +276,7 @@ test('Named tests must run in the same scope and against the same case list acro
   p.close()
 })
 test('Status methods publish directly, stay separate from business methods and obey cooling periods', async (t) => {
-  const db = await Catalog.open(mkdtempSync(join(tmpdir(), 'synap-test-')))
+  const db = await Catalog.open(testDir())
   const http = httpServer(db)
   await new Promise<void>((r) => http.listen(0, '127.0.0.1', r))
   const p = new Personal(':memory:')
@@ -340,7 +340,7 @@ test('Status methods publish directly, stay separate from business methods and o
 })
 
 test('A reused result key or different host cannot manufacture a contrast, including after a crash', async () => {
-  const f = join(mkdtempSync(join(tmpdir(), 'synap-pair-')), 'state')
+  const f = join(testDir(), 'state')
   let p = new Personal(f)
   emit(p, 'user/message', { source: { kind: 'user' }, content: content('套件') })
   const c = {

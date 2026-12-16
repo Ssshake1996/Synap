@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import { testWorkspace } from '../scripts/test-temp.js'
 import { Catalog } from '../src/server/catalog.js'
 import { httpServer } from '../src/server/http.js'
 import { Sync } from '../src/client/sync.js'
@@ -79,8 +78,8 @@ async function validateLink(db: Catalog, address: string, edge: Ref, link: 'timi
 export async function compose(recovered?: Method) {
   const candidate = recovered ?? (await replay(fixtures[0])).cards[0]
   assert(candidate.recovery)
-  const dir = mkdtempSync(join(tmpdir(), 'synap-example-'))
-  const db = await Catalog.open(dir)
+  using workspace = testWorkspace()
+  const db = await Catalog.open(workspace.path)
   const server = httpServer(db)
   await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready))
   const url = 'http://127.0.0.1:' + (server.address() as any).port
@@ -206,7 +205,6 @@ export async function compose(recovered?: Method) {
     server.closeAllConnections()
     server.close()
     await db.store.close()
-    rmSync(dir, { recursive: true, force: true })
   }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)

@@ -12,6 +12,7 @@ import {
   type Published,
   actions,
 } from '../shared/method.js'
+import { querySchema, stampSchema, submission } from '../shared/claims.js'
 import { symbols } from '../shared/learning.js'
 import { goals, verification, trial, searchRequest, outcome } from '../shared/plan.js'
 import { Catalog, Refused } from './catalog.js'
@@ -19,12 +20,21 @@ const id = z.uuid(),
   rev = z.int().positive(),
   qtopic = searchRequest
 function tools(db: Catalog) {
-  const m = new McpServer({ name: 'synap', version: '1.2.0-rc.1' })
+  const m = new McpServer({ name: 'synap', version: '1.2.0-rc.2' })
   const result = (structuredContent: Record<string, unknown>, text?: string) => ({
     structuredContent,
     content: [{ type: 'text' as const, text: text || JSON.stringify(structuredContent) }],
   })
   const pretty = (r: Published) => r.id + ' v' + r.revision + ' · 待在当前环境验证\n' + render(r.method)
+  m.registerTool(
+    'knowledge_scoped',
+    {
+      description:
+        '内网团队知识。terms 只填可共享术语，project 和 version 仅在明确时填写，无须预分项目或领域。given 只填已核实的适用条件。禁止上传原文、日志或本机信息。items 是声明，先独立确定目标和验收。unconfirmed 需核实，candidates 仅供消歧，hypotheses 与 experiment 是待证伪假设。comparison 是可选对照编号，preferred 仅为同条件的建议。冲突或证据不足时停止判定。只读，不授予执行权限。',
+      inputSchema: querySchema,
+    },
+    async (a) => result(await db.claims.lookup(a)),
+  )
   m.registerTool(
     'knowledge_search',
     {
@@ -139,7 +149,7 @@ export function httpServer(db: Catalog, hosts = ['localhost', '127.0.0.1', '[::1
       const u = new URL(req.url || '/', 'http://localhost')
       if (
         req.method === 'POST' &&
-        !/^\/(?:mcp|v2\/(?:check|proposals|plan|verify|hypotheses|trials|status|search|outcomes))$/.test(
+        !/^\/(?:mcp|v2\/(?:check|proposals|plan|verify|hypotheses|trials|status|search|outcomes|knowledge|comparison|lookup|validate))$/.test(
           u.pathname,
         )
       )
@@ -155,7 +165,7 @@ export function httpServer(db: Catalog, hosts = ['localhost', '127.0.0.1', '[::1
       const path = req.method + ' ' + u.pathname
       switch (path) {
         case 'GET /health':
-          result = { ok: true, version: '1.2.0-rc.1' }
+          result = { ok: true, version: '1.2.0-rc.2' }
           break
         case 'GET /v2/bootstrap':
           result = await db.bootstrap()
@@ -169,6 +179,32 @@ export function httpServer(db: Catalog, hosts = ['localhost', '127.0.0.1', '[::1
               .parse(u.searchParams.get('after') ?? 0),
           )
           break
+        case 'GET /v2/knowledge':
+          result = await db.claims.changes(
+            z.coerce
+              .number()
+              .int()
+              .nonnegative()
+              .parse(u.searchParams.get('after') ?? 0),
+          )
+          break
+        case 'POST /v2/knowledge': {
+          const entry = submission.parse(payload)
+          grant('write', 1000)
+          grant('write:' + ip, 400)
+          grant('client:' + entry.origin, 60)
+          result = await db.claims.submit(entry)
+          break
+        }
+        case 'POST /v2/lookup':
+          result = await db.claims.lookup(querySchema.parse(payload))
+          break
+        case 'POST /v2/validate': {
+          const prev = stampSchema.parse(payload),
+            current = await db.claims.stamp()
+          result = { current: prev.epoch === current.epoch && prev.sequence === current.sequence }
+          break
+        }
         case 'POST /v2/outcomes': {
           grant('outcome:' + ip, 60)
           result = await db.concepts.accept(outcome.parse(payload))
@@ -219,9 +255,15 @@ export function httpServer(db: Catalog, hosts = ['localhost', '127.0.0.1', '[::1
           result = await db.relations.list(false, a.problem)
           break
         }
+        case 'GET /v2/comparison':
+          grant('comparison:' + ip, 100)
+          result = { comparison: await db.claims.explore.pair(z.uuid().parse(u.searchParams.get('id'))) }
+          break
         case 'POST /v2/trials': {
           grant('trial:' + ip, 60)
-          result = await db.relations.vote(trial.parse(payload))
+          result = z.object({ protocol: z.literal('procedure-repeat-v1') }).safeParse(payload).success
+            ? await db.claims.explore.vote(payload)
+            : await db.relations.vote(trial.parse(payload))
           break
         }
         case 'POST /v2/status': {

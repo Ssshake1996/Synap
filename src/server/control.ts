@@ -17,8 +17,13 @@ import { relation } from '../shared/plan.js'
 import { conceptDecision } from './concepts.js'
 import { decision } from './relations.js'
 import { Catalog } from './catalog.js'
+import { effortReport } from '../shared/claims.js'
+import { moderation } from './knowledge.js'
 const command = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('knowledge'), value: moderation }),
   z.strictObject({ op: z.literal('stats') }),
+  z.strictObject({ op: z.literal('patrol') }),
+  z.strictObject({ op: z.literal('effort'), value: effortReport }),
   z.strictObject({ op: z.literal('inspect'), id: z.uuid() }),
   z.strictObject({ op: z.literal('suggest'), value: relation }),
   z.strictObject({ op: z.literal('family'), value: conceptDecision }),
@@ -43,11 +48,14 @@ const command = z.discriminatedUnion('op', [
 ])
 export async function execute(db: Catalog, input: unknown) {
   const a = command.parse(input)
+  if (a.op === 'knowledge') return db.claims.govern(a.value)
   if (a.op === 'inspect') return db.get(a.id)
   if (a.op === 'suggest') return db.relations.suggest(a.value)
   if (a.op === 'family') return db.concepts.decide(a.value)
   if (a.op === 'decision') return db.relations.decide(a.value)
   if (a.op === 'list') return db.queue()
+  if (a.op === 'patrol') return db.claims.explore.stats()
+  if (a.op === 'effort') return db.claims.explore.effort(a.value)
   if (a.op === 'stats') return db.stats()
   if (a.op === 'restore') return db.restore(a.id, a.revision, a.from)
   if (a.op === 'history') return db.history(a.id)

@@ -1,17 +1,12 @@
-# Synap 1.2.0-rc.1 · 开放方法与混合语言检索
+# Synap 1.2.0-rc.2 · 从团队经验中学习与纠错
 
-供内网小范围试用。DSH 主模型可用本机工具 `synap_context` 解释多问、已观察分支、假设和排除条件。新机制可由变量、测量、范围与验证步骤组成，不需要预设问题族。模板区分 PostgreSQL 状态查询、重载信号、NGINX 检查与重载等操作。插件不会根据建议自动执行命令。
+供内网团队试用。[整体方案与知识更新图](https://github.com/Ssshake1996/Synap/blob/v1.2.0-rc.2/DESIGN.md)介绍如何用固定模型和预算衡量独立完成率、成功用时和错误引导。
 
-**升级前请阅读[部署指南](https://github.com/Ssshake1996/Synap/blob/v1.2.0-rc.1/DEPLOY.zh-CN.md)。** 团队端只提供 `/v2` 同步协议，独立 MCP 保持 `/mcp` 和五个只读工具。备份个人库、团队库、配置、独立删除档案。准备离线 tgz 后成套切换。原有 DSH 模型、可选服务端模型和更新服务应由运维配置在获准内网。
+- DSH 在本机提取中英混合的团队声明和经过验证的方法。项目与版本可选，支持明确引用前文。保留自动提取开关、个人队列和受保护的历史会话。
+- 第六个只读 MCP 工具 `knowledge_scoped` 可按术语与已核实条件查找依据。撤回或反例会影响相关修订、后续依赖、缓存和计时对照。
+- 服务端巡检在原复审额度内优先处理反例、成本上升和新能力，低频抽检其他方案。获准后在隔离环境比较，提交前需本人确认。模型建议不授予执行权。
+- 源码包包含设计、用例、离线流水线、真实模型合成题评测工具。187 项自动化测试及三项评分器测试通过。真实模型三轮公开合成题命中 38/39 个正例，8/9 个负例正确停止，另有一例超时。尚未证实真实团队能持续提速。详见[验收记录](https://github.com/Ssshake1996/Synap/blob/v1.2.0-rc.2/ACCEPTANCE.md)。
 
-## 验收结果
+**升级前请阅读[中文部署指南](https://github.com/Ssshake1996/Synap/blob/v1.2.0-rc.2/DEPLOY.zh-CN.md)。** 先备份团队库、独立删除档案、配置和个人库。成套升级服务端、代理与插件，保留原库编号。使用 `/v2` 同步和 `/mcp` 只读检索，模型链路须在获准内网运行。替换插件后保存工作并完整重启 DSH。
 
-- 163 项自动化测试通过，含 48 项边界对照。隔离 PostgreSQL 18.1 与 pgvector 0.8.1 完成冷备、删除后恢复、再启动验证。
-- 使用真实模型与合成业务，快照反序、跨日归属、重复投递三条方法均成功发布并从独立会话召回。验证器需要提供 `synap.paired/1` 受控读回契约。
-- 24 个中英文、SQL 与命令问题的两轮结构化工具实测分别满足 17 和 14 题。末轮有 8 次参数不合规、1 次没有工具调用、1 次漏掉变量。模型理解仍不稳定。未使用真实个人会话，未验证生产环境解题收益。详见[验收记录](https://github.com/Ssshake1996/Synap/blob/v1.2.0-rc.1/ACCEPTANCE.md)。
-
-## 获取与复测
-
-成员下载 `dsh-synap-1.2.0-rc.1.tgz`。服务端、源码和试用工具分别对应 server、source、pilot 压缩包，对照 `SHA256SUMS.txt`。可选的 `synap-updates-1.2.0-rc.1.zip` 独立签名，解压后部署到内网 `/updates/`，执行 `doctor.js --updates` 检查。
-
-源码包包含示例、公开语料、测试和 GitHub Actions。运行 `npm ci`、`npm run example:open`、`npm run example:compose`、`npm run accept`。真实模型验收另需[显式选择本地适配器](https://github.com/Ssshake1996/Synap/tree/v1.2.0-rc.1/evals)。
+成员使用 `dsh-synap-1.2.0-rc.2.tgz`。运维使用 `synap-server`，开发与验收分别使用 `synap-source` 和 `synap-pilot`。`SHA256SUMS.txt` 覆盖这四个文件。可选的 `synap-updates` 使用独立 Ed25519 签名，供内网同址分发。

@@ -2,11 +2,11 @@ import { resolve } from 'node:path'
 import { sendLocal } from './control.js'
 const [op = 'list', id, rev, from] = process.argv.slice(2)
 const cmd =
-  op === 'suggest' || op === 'decision' || op === 'family'
+  op === 'effort' || op === 'knowledge' || op === 'suggest' || op === 'decision' || op === 'family'
     ? { op, value: JSON.parse(id) }
     : op === 'inspect'
       ? { op, id }
-      : op === 'list' || op === 'stats' || op === 'agent'
+      : op === 'list' || op === 'patrol' || op === 'stats' || op === 'agent'
         ? { op }
         : op === 'restore'
           ? { op, id, revision: Number(rev), from: Number(from) }

@@ -1,7 +1,7 @@
 {
   "name": "synap-intranet",
   "description": "Synap 内网团队知识库，从中英文混合会话和工具轨迹中提炼、检索与组合可复用的方法。",
-  "version": "1.2.0-rc.1",
+  "version": "1.2.0-rc.2",
   "type": "module",
   "private": true,
   "engines": {
@@ -18,7 +18,7 @@
     "sign:bundle": "node scripts/sign-bundle.mjs",
     "pilot": "node --import tsx/esm evals/pilot/cli.ts",
     "pack:pilot": "node scripts/pack-pilot.mjs",
-    "accept": "npm run verify && npm run eval && npm run pilot -- demo && npm run transfer -- demo",
+    "accept": "npm run verify && node --test evals/semantic-score.test.mjs && npm run eval && npm run pilot -- demo && npm run transfer -- demo",
     "package": "npm run accept && npm run pack:plugin && npm run pack:server && npm run verify:packages",
     "verify:packages": "python scripts/verify_packages.py",
     "build": "npm run check && node scripts/build.mjs",

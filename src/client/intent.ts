@@ -8,7 +8,7 @@ import {
   type Method,
 } from '../shared/method.js'
 import { key, type Plan, type Step, type Action } from '../shared/plan.js'
-import { patternTitle, treatments } from '../shared/learning.js'
+import { directions, patternTitle, treatments } from '../shared/learning.js'
 const brief: Partial<Record<keyof typeof conditions, string>> = {
   serial: '顺序可控',
   isolate: '可隔离',
@@ -35,10 +35,24 @@ const act: Partial<Record<Action, string>> = {
   stages: '分段计时',
   consistency: '核对源值与读值',
 }
-function line(s: Step) {
+function line(s: Step, grouped = false) {
   const m = s.item.method
   if (m.pattern) {
     const p = m.pattern
+    if (grouped)
+      return (
+        '[' +
+        key(s.item) +
+        '] ' +
+        (s.conditional ? '待核对，' : '') +
+        p.scope +
+        ' / ' +
+        p.measure +
+        ' ' +
+        directions[p.direction] +
+        '，' +
+        treatments[p.factor].join(' 与 ')
+      )
     return (
       '[' +
       key(s.item) +
@@ -111,7 +125,15 @@ function line(s: Step) {
 export const use = (s: Step) => [key(s.item), s.when, s.action, s.conditional].join('/')
 export function compact(plan: Plan, seen: Set<string>, blocked: (r: Step) => boolean) {
   const chosen = new Map<string, Step>()
-  let text = '团队参考，先核前提，不授权操作，不作事实或新证据。'
+  const render = (steps: Step[]) => {
+    if (!steps.length) return ''
+    const grouped = steps.filter((s) => s.item.method.pattern).length > 1
+    const header = '团队参考，先核前提，不授权操作，不作事实或新证据。'
+    const guard = grouped
+      ? '\n各对照获准后固定同一对象与初态，分别独立读回，重复对照。条件不齐或方向不稳即停，不推断根因。'
+      : ''
+    return header + guard + steps.map((s) => '\n' + line(s, grouped)).join('')
+  }
   const closed = new Set<number>()
   // Preserve an observed transition and its prerequisites before spending bytes on speculative goals.
   for (const conditional of [false, true])
@@ -125,22 +147,14 @@ export function compact(plan: Plan, seen: Set<string>, blocked: (r: Step) => boo
           continue
         }
         const next = batch.filter((x) => !chosen.has(use(x)) && !seen.has(use(x)))
-        const out = text + next.map((s) => '\n' + line(s)).join('')
+        const out = render([...chosen.values(), ...next])
         if (Buffer.byteLength(out) > 600 || chosen.size + next.length > 3) {
           closed.add(i)
           continue
         }
-        text = out
         for (const s of next) chosen.set(use(s), s)
       }
-  if (chosen.size) {
-    const head = text.split('\n')[0]
-    const printed = new Set(chosen.keys())
-    text =
-      head +
-      plan.paths
-        .flatMap((p) => p.steps.filter((s) => printed.delete(use(s))).map((s) => '\n' + line(s)))
-        .join('')
-  }
-  return { text: chosen.size ? text : '', chosen }
+  const printed = new Set(chosen.keys())
+  const text = render(plan.paths.flatMap((p) => p.steps.filter((s) => printed.delete(use(s)))))
+  return { text, chosen }
 }

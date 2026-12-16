@@ -1,8 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
-import { tmpdir } from 'node:os'
+import { testDir } from './temp.js'
 import { randomUUID } from 'node:crypto'
 import { Personal } from '../src/client/local.js'
 import { validated } from '../src/client/observe.js'
@@ -17,7 +16,7 @@ const send = (l: Personal, ops: string[], s = 's') => {
   for (const e of events({ ...cache, events: ops })) l.ingest(s, { ...e, seq: e.seq + offset })
 }
 test('A recovery needs both rechecks and preserves the ineffective attempt across a restart', async () => {
-  const file = join(mkdtempSync(join(tmpdir(), 'synap-recovery-')), 'pending.sqlite')
+  const file = join(testDir(), 'pending.sqlite')
   let local = new Personal(file)
   send(local, cache.events.slice(0, 5))
   await local.drain(offline)

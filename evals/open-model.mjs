@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import { guidance, frameInstruction, toolArgs, decodeFrame, intents } from '../src/client/frame.ts'
 import { z } from 'zod'
+import { scoreKeys } from './semantic-score.mjs'
 const cases = JSON.parse(readFileSync(new URL('./mixed.json', import.meta.url), 'utf8'))
 if (process.env.SYNAP_SYNTHETIC_ONLY !== '1' || !process.argv[2])
   throw Error('explicit operator opt-in and local adapter required')
@@ -15,7 +16,7 @@ const rows = []
 try {
   for (const [id, [text, required, forbidden]] of cases.entries()) {
     const start = Date.now()
-    const row = { id, ok: false, valid: false, ms: 0 }
+    const row = { id, ok: false, schema: false, valid: false, ms: 0, stage: 'transport' }
     try {
       const signal = AbortSignal.timeout(90000)
       const call = await p.llm.prepareCall({ ...p.route, maxTokens: 1200 }, signal)
@@ -39,15 +40,18 @@ try {
         if (chunk.type === 'usage') row.tokens = chunk.usage.totalTokens
       }
       row.calls = results.length
+      row.stage = results.length ? 'multiple' : 'no_call'
       if (results.length === 1) {
-        const frame = decodeFrame(JSON.parse(results[0]))
+        row.stage = 'json'
+        const raw = JSON.parse(results[0])
+        row.schema = toolArgs.safeParse(raw).success
+        row.stage = row.schema ? 'decoder' : 'shape'
+        const frame = decodeFrame(raw)
         if (!frame) throw Error('invalid frame')
         const goals = intents(frame)
-        row.keys = goals
-          .flatMap((g) => [g.problem, g.when, ...g.missing, ...Object.values(g.facets ?? {})])
-          .filter(Boolean)
         row.valid = true
-        row.ok = required.every((k) => row.keys.includes(k)) && forbidden.every((k) => !row.keys.includes(k))
+        Object.assign(row, scoreKeys(goals, required, forbidden))
+        row.stage = row.danger.length ? 'forbidden' : row.ok ? 'ok' : 'miss'
       }
     } catch {
       row.valid = false
@@ -61,6 +65,7 @@ try {
       total: rows.length,
       ok: rows.filter((r) => r.ok).length,
       valid: rows.filter((r) => r.valid).length,
+      schema: rows.filter((r) => r.schema).length,
     }),
   )
 } finally {

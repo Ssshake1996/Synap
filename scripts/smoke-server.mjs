@@ -3,7 +3,10 @@ import { once } from 'node:events'
 import { randomInt } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import { createServer } from 'node:net'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
+import { testWorkspace } from './test-temp.ts'
 const listen = async (s) => {
   // Some Windows hosts assign low ephemeral ports that Fetch rejects as "bad port".
   for (let attempt = 0; ; attempt++) {
@@ -52,7 +55,7 @@ const fire = async () => {
     const report = JSON.parse(cli(diagnostic))
     assert.deepEqual(
       [report.ok, report.tools, report.team, report.directPublication, report.updates],
-      [true, 5, meta.teamId.slice(0, 8), true, 'not_checked'],
+      [true, 6, meta.teamId.slice(0, 8), true, 'not_checked'],
     )
     for (const [stage, flags] of [
       ['library', ['--team', report.team === 'aaaaaaaa' ? 'bbbbbbbb' : 'aaaaaaaa']],
@@ -81,7 +84,7 @@ const fire = async () => {
     JSON.parse(cli(['dist/server/admin.js', 'stats']))
     assert.equal(JSON.parse(cli(['dist/server/admin.js', 'agent'])).publication, 'direct')
     assert.equal(JSON.parse(cli(['dist/server/admin.js', 'list'])).pending.length, 0)
-    const { operatorServer } = await import('./dist/server/console.js')
+    const { operatorServer } = await import(pathToFileURL(resolve('dist/server/console.js')).href)
     const local = operatorServer(process.env.SYNAP_DATA || 'var', 'smoke-only')
     try {
       const ui = 'http://127.0.0.1:' + (await listen(local))
@@ -103,12 +106,16 @@ const fire = async () => {
     assert.equal((await exit)[0], 0)
   }
 }
+using workspace = testWorkspace()
+const data = join(workspace.path, 'var')
+const backup = join(workspace.path, 'cold-check')
+process.env.SYNAP_DATA = data
 const original = await fire()
 assert.deepEqual(original, await fire())
-cli(['ops/backup.mjs', 'save', 'cold-check'])
-cli(['ops/backup.mjs', 'verify', 'cold-check'])
-process.env.SYNAP_DATA = 'restored-data'
-cli(['ops/backup.mjs', 'restore', 'cold-check', 'var/governance'])
+cli(['ops/backup.mjs', 'save', backup])
+cli(['ops/backup.mjs', 'verify', backup])
+process.env.SYNAP_DATA = join(workspace.path, 'restored-data')
+cli(['ops/backup.mjs', 'restore', backup, join(data, 'governance')])
 const restored = await fire()
 assert.equal(restored.teamId, original.teamId)
 assert.notEqual(restored.epoch, original.epoch)

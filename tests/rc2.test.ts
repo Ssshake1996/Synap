@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
+import { testDir } from './temp.js'
 import { join } from 'node:path'
 import { randomUUID, createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { events, fixtures, offline, content, replay } from '../examples/replay.js'
@@ -19,7 +19,6 @@ import { intents, frame } from './frames.js'
 import { type Method, methodSchema } from '../src/shared/method.js'
 import { type Event } from '../src/client/observe.js'
 
-const temp = () => mkdtempSync(join(tmpdir(), 'synap-release-'))
 const graph = JSON.parse(readFileSync(new URL('../fixtures/diagnosis.json', import.meta.url), 'utf8'))
 const q = JSON.parse(
   readFileSync(new URL('../fixtures/continuations.json', import.meta.url), 'utf8'),
@@ -29,7 +28,7 @@ function feed(l: Personal, s: string, list: Event[] = events(fixtures[0])) {
     l.ingest(s, { ...e, seq: (l.seq(s) ?? -1) + 1 }, { provider: 'fixture', model: 'one' })
 }
 async function backend() {
-  const db = await Catalog.open(temp()),
+  const db = await Catalog.open(testDir()),
     server = httpServer(db)
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
   const url = 'http://127.0.0.1:' + (server.address() as any).port
@@ -240,7 +239,7 @@ test('ABAB request diagnosis is held, never a repair or business success', async
 test('Signed full packages reject changed bytes, expiry, version rollback and a superseded connection', async () => {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519'),
     key = publicKey.export({ format: 'pem', type: 'spki' }) as string
-  const dir = temp(),
+  const dir = testDir(),
     base = 'https://team.intra/synap'
   const bundles = new Bundles(key, dir, '1.1.0-rc.1'),
     bytes = Buffer.from('package')
@@ -283,10 +282,10 @@ test('Signed full packages reject changed bytes, expiry, version rollback and a 
   assert.equal(count, 1)
 })
 
-test('One active library and five read-only MCP tools, preflight is read-only, old sessions never cross, explicit transfer only', async (t) => {
+test('One active library and six read-only MCP tools, preflight is read-only, old sessions never cross, explicit transfer only', async (t) => {
   const A = await backend(),
     B = await backend(),
-    dir = temp(),
+    dir = testDir(),
     dbFile = join(dir, 'personal.sqlite')
   let l = new Personal(dbFile)
   const tools = new Map<string, any>()
@@ -323,13 +322,13 @@ test('One active library and five read-only MCP tools, preflight is read-only, o
   })
   const ref = await A.add(graph.order)
   await c.tick()
-  assert.equal(c.status().tools.length, 5)
+  assert.equal(c.status().tools.length, 6)
   assert.equal(c.status().mcp, 'ready')
   const previous = tools.get('mcp__synap__knowledge_get')
   c.refreshTools()
   await c.tick()
   assert.equal(c.status().mcp, 'ready')
-  assert.equal(tools.size, 5)
+  assert.equal(tools.size, 6)
   assert.equal(c.status().directPublication, true)
   assert.notEqual(previous, tools.get('mcp__synap__knowledge_get'))
   const lib = l.library,
@@ -352,7 +351,7 @@ test('One active library and five read-only MCP tools, preflight is read-only, o
   const stale = tools.get('mcp__synap__knowledge_get')
   const probe = await c.probe(B.url + '/mcp/')
   assert(probe.changed)
-  assert.equal(probe.tools.length, 5)
+  assert.equal(probe.tools.length, 6)
   assert.equal(l.library, lib)
   assert(!traffic.some((r) => /proposals|check|installation|hashes|tools\/call|synthetic-object/.test(r)))
   await assert.rejects(c.connect(probe))
@@ -396,7 +395,7 @@ test('One active library and five read-only MCP tools, preflight is read-only, o
   assert.notEqual(l.value('epoch'), restore.epoch)
   await c.connect({ ...(await c.probe(B.url)), transfer: true })
   assert.equal((await B.db.store.read('SELECT * FROM inbox')).length, 1)
-  assert.equal(tools.size, 5)
+  assert.equal(tools.size, 6)
   assert.equal(c.status().directPublication, true)
   assert(!traffic.some((r) => /synthetic-object|local-marker/.test(r)))
   const bteam = l.library

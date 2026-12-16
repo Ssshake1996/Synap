@@ -1,12 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
+import { testDir } from './temp.js'
 import { join } from 'node:path'
 import { Personal } from '../src/client/local.js'
 import { Sync } from '../src/client/sync.js'
 import { reuse } from '../src/client/economy.js'
+import { contextArgs } from './context.js'
 import { decodeFrame, intents } from '../src/client/frame.js'
 import { startCall, decodeResult } from '../src/client/tools.js'
 import { operation } from '../src/client/comparison.js'
@@ -18,42 +19,82 @@ import { Catalog } from '../src/server/catalog.js'
 import { httpServer } from '../src/server/http.js'
 import { maintain } from '../src/server/evolve.js'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
-const tmp = () => mkdtempSync(join(tmpdir(), 'synap-open-'))
 const labels = JSON.parse(readFileSync(new URL('../evals/expected.json', import.meta.url), 'utf8'))
-const items = (...items: string[]) =>
-  decodeFrame({
-    items: items.map((item) => {
-      const [role, ...keys] = item.split(' ')
-      return { role, keys }
-    }),
-  })!
-const scenario = items('observed arrival revision snapshot lower')
+const snapshotArgs = (scope = 'snapshot', missing: string[] = []) =>
+  contextArgs({
+    comparisons: [{ role: 'observed', factor: 'arrival', measure: 'revision', scope, change: 'lower' }],
+    missing,
+  })
+const scenario = decodeFrame(snapshotArgs())!
+const wait = { role: 'observed', alone: 'pass', afterPredecessor: 'fail', equalWait: 'fail' }
 test('Intent and multilingual operation contracts cannot grant execution or fabricate evidence', () => {
+  const query = decodeFrame(
+    contextArgs({
+      testOrder: [wait],
+      topics: [
+        { role: 'question', problem: 'slow', result: 'none' },
+        { role: 'hypothesis', problem: 'cache', result: 'none' },
+      ],
+    }),
+  )!
   assert.deepEqual(
-    intents(items('observed order waitFails', 'question slow', 'hypothesis cache')).map((g) => g.problem),
+    intents(query).map((g) => g.problem),
     ['order', 'slow', 'cache'],
   )
-  assert.equal(intents(items('observed order waitFails', 'observed order onlyGroup')).length, 0)
-  for (const kind of ['denied', 'quoted', 'retracted', 'hypothesis', 'question'])
-    assert(!intents(items(kind + ' order waitFails'))[0]?.when)
-  for (const item of [
-    'observed SELECT',
-    'question systemctl',
-    'observed order mysql',
-    'fact -1',
-    'continue timeout mismatch',
-    'observed arrival delta snapshot',
-    'question __proto__',
+  assert.equal(decodeFrame(contextArgs({ testOrder: [wait, { ...wait, equalWait: 'pass' }] })), undefined)
+  for (const role of ['denied', 'quoted', 'retracted', 'hypothesis', 'question'])
+    assert(!intents(decodeFrame(contextArgs({ testOrder: [{ ...wait, role }] }))!)[0]?.when)
+  for (const fields of [
+    { commands: ['SELECT'] },
+    { commands: ['systemctl'] },
+    { commands: ['__proto__'] },
+    { topics: [{ role: 'observed', problem: 'cache', result: 'mysql' }] },
+    { controls: ['fact:-1'] },
+    { controls: ['continue:timeout:mismatch'] },
+    {
+      comparisons: [
+        {
+          role: 'observed',
+          factor: 'arrival',
+          measure: 'revision',
+          scope: ['delta', 'snapshot'],
+          change: 'lower',
+        },
+      ],
+    },
+    { ...snapshotArgs(), controls: ['exclude:illegal'] },
   ])
-    assert.equal(items(item), undefined)
-  assert.equal(
-    intents(items('observed arrival revision snapshot lower', 'question isolate diagnostic'))[0].facets
-      ?.scope,
-    'snapshot',
+    assert.equal(decodeFrame(contextArgs(fields)), undefined)
+  assert.equal(intents(scenario)[0].facets?.scope, 'snapshot')
+  assert.deepEqual(
+    intents(
+      decodeFrame(
+        contextArgs({
+          comparisons: [
+            {
+              role: 'question',
+              factor: 'repetitions',
+              measure: 'count',
+              scope: 'transaction',
+              change: 'none',
+            },
+          ],
+        }),
+      )!,
+    )[0].missing,
+    [],
   )
-  assert.equal(items('observed arrival revision snapshot', 'exclude illegal'), undefined)
-  assert.deepEqual(intents(items('question repetitions count transaction observe'))[0].missing, [])
-  assert.equal(intents(items('exclude cache', 'question cache')).length, 0)
+  assert.equal(
+    intents(
+      decodeFrame(
+        contextArgs({
+          controls: ['exclude:cache'],
+          topics: [{ role: 'question', problem: 'cache', result: 'none' }],
+        }),
+      )!,
+    ).length,
+    0,
+  )
   assert.equal(goals.safeParse({ goals: [{ facets: { operation: 'DROP' } }] }).success, false)
   assert.equal(
     operation('postgresql', { sql: "SELECT pending_restart FROM pg_settings WHERE name = 'work_mem';" }),
@@ -96,7 +137,7 @@ test('Cross-project same method, no family required, stable identity and semanti
   assert(!methodSchema.safeParse({ ...card, steps: ['inspect', 'compare'] }).success)
 })
 test('Independent paired samples tolerate a restart but reject drift, a single trial, replay, fabricated effects and missing controls', async () => {
-  const file = join(tmp(), 'test.sqlite')
+  const file = join(testDir(), 'test.sqlite')
   let l = new Personal(file)
   play(l, 'one', 'AB')
   await l.drain(() => {
@@ -183,7 +224,7 @@ test('Distinct unregistered business mechanisms share the same primitives and se
   }
 })
 test('Real HTTP and MCP, two libraries of private evidence, one published comparison and scoped counterexample', async (t) => {
-  const db = await Catalog.open(tmp()),
+  const db = await Catalog.open(testDir()),
     server = httpServer(db)
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const base = 'http://127.0.0.1:' + (server.address() as any).port
@@ -229,16 +270,10 @@ test('Real HTTP and MCP, two libraries of private evidence, one published compar
   await C.run()
   assert(c.directoryHints().some((line) => line.includes('arrival revision snapshot')))
   assert.match(await C.recall('new', scenario), /可见版本/)
-  assert.equal(await C.recall('new2', items('observed arrival revision delta lower')), '')
-  assert.equal(await C.recall('new3', items('observed arrival revision lower')), '')
-  assert.equal(
-    await C.recall('serial', items('observed arrival revision snapshot lower', 'missing serial')),
-    '',
-  )
-  assert.equal(
-    await C.recall('new4', items('observed arrival revision snapshot lower', 'missing observe')),
-    '',
-  )
+  assert.equal(await C.recall('new2', decodeFrame(snapshotArgs('delta'))!), '')
+  assert.equal(await C.recall('new3', decodeFrame(snapshotArgs('none'))!), '')
+  assert.equal(await C.recall('serial', decodeFrame(snapshotArgs('snapshot', ['serial']))!), '')
+  assert.equal(await C.recall('new4', decodeFrame(snapshotArgs('snapshot', ['observe']))!), '')
   await mcp.connect(new StreamableHTTPClientTransport(new URL(base + '/mcp')))
   const query = async (args: Record<string, unknown>) =>
     (await mcp.callTool({ name: 'knowledge_search', arguments: args })).structuredContent as any
@@ -308,7 +343,13 @@ test('Real HTTP and MCP, two libraries of private evidence, one published compar
     await A.run()
     await A.run()
     await C.run()
-    const consumer = items(['question', dim.factor, dim.measure, dim.scope].join(' '))
+    const consumer = decodeFrame(
+      contextArgs({
+        comparisons: [
+          { role: 'question', factor: dim.factor, measure: dim.measure, scope: dim.scope, change: 'none' },
+        ],
+      }),
+    )!
     const hint = await C.recall('cross' + n, consumer)
     assert.match(hint, n ? /副作用次数/ : /业务归属日/)
     emit(true)

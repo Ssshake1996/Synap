@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync, readFileSync, rmSync } from 'node:fs'
+import { testDir } from './temp.js'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { Catalog } from '../src/server/catalog.js'
@@ -13,7 +13,6 @@ import { Sync } from '../src/client/sync.js'
 import { fp, type Method } from '../src/shared/method.js'
 import { events, fixtures, offline } from '../examples/replay.js'
 
-const root = () => mkdtempSync(join(tmpdir(), 'synap-release-'))
 const method: Method = {
   problem: 'order',
   preconditions: ['serial', 'isolate'],
@@ -26,7 +25,7 @@ const another: Method = { ...method, preconditions: ['serial'] }
 const oneDay = 86400000
 
 test('Atomic direct publication deduplicates before response and restricts later corrections to the server', async (t) => {
-  const dir = root(),
+  const dir = testDir(),
     db = await Catalog.open(dir)
   t.after(async () => {
     await db.store.close()
@@ -57,7 +56,7 @@ test('Atomic direct publication deduplicates before response and restricts later
 })
 
 test('Count only server deletions. Cooldowns double up to 30 days, expire without replay, and survive restarts', async (t) => {
-  const dir = root()
+  const dir = testDir()
   let db = await Catalog.open(dir)
   t.after(async () => {
     await db.store.close()
@@ -103,7 +102,7 @@ test('Count only server deletions. Cooldowns double up to 30 days, expire withou
 })
 
 test('A pre-upgrade deletion without a timestamp starts one timed cooldown and drops the legacy fingerprint', async (t) => {
-  const dir = root(),
+  const dir = testDir(),
     archive = join(dir, 'governance', 'permanent.jsonl')
   let db = await Catalog.open(dir)
   t.after(async () => {
@@ -130,7 +129,7 @@ test('A pre-upgrade deletion without a timestamp starts one timed cooldown and d
   assert.equal((await db.check([fp(method)]))[fp(method)], 'missing')
 })
 test('An upgraded library rechecks pending and held methods, rejects malformed legacy bodies and preserves terminal decisions', async (t) => {
-  const dir = root(),
+  const dir = testDir(),
     installation = randomUUID()
   let db = await Catalog.open(dir)
   t.after(async () => {
@@ -164,7 +163,7 @@ test('An upgraded library rechecks pending and held methods, rejects malformed l
 })
 
 test('A protected pre-upgrade session and its successors stay local. A new marked conversation can contribute a validated method', async (t) => {
-  const dir = root(),
+  const dir = testDir(),
     file = join(dir, 'personal.sqlite')
   const old = new Personal(file)
   old.register('old')
@@ -193,7 +192,7 @@ test('A protected pre-upgrade session and its successors stay local. A new marke
 })
 
 test('Two clients see a new method without moderation. Deletion suppresses stale work and a new independent verification can re-enter after expiry', async (t) => {
-  const dir = root(),
+  const dir = testDir(),
     db = await Catalog.open(dir),
     http = httpServer(db)
   await new Promise<void>((r) => http.listen(0, '127.0.0.1', r))
@@ -252,7 +251,7 @@ test('Two clients see a new method without moderation. Deletion suppresses stale
 })
 
 test('The server Agent configuration is optional, local and never included in the team interface', async (t) => {
-  const dir = root(),
+  const dir = testDir(),
     file = join(dir, 'agent.json')
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   assert.equal(await serverAgent({}), null)

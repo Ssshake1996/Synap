@@ -1,8 +1,9 @@
+import { contextArgs } from './context.js'
 import { intents as transform } from '../src/client/frame.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, rmSync } from 'node:fs'
+import { testDir } from './temp.js'
 import { join } from 'node:path'
 import { Personal } from '../src/client/local.js'
 import { factPage } from '../src/client/dashboard.js'
@@ -44,7 +45,7 @@ test('A denied or inconclusive wait cannot establish a failed wait', () => {
     )
 })
 test('Reopen a legacy local fact index without replacing records or the installation', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'synap-index-'))
+  const dir = testDir()
   const file = join(dir, 'personal.sqlite')
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const old = new Personal(file)
@@ -152,7 +153,7 @@ test('Local facts preserve literal text. Chinese compounds and width variants ma
     l.ingest('zh', {
       seq: seq * 2 + 1,
       type: 'tool/call',
-      data: { name: 'synap_context', arguments: { items: [{ role: 'fact', keys: ['1'] }] } },
+      data: { name: 'synap_context', arguments: contextArgs({ controls: ['fact:1'] }) },
     })
   }
   assert.equal(l.browse('node.js').local[0]?.value, msgs[0])

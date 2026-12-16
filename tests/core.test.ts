@@ -1,7 +1,8 @@
+import { contextArgs } from './context.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, cpSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { cpSync } from 'node:fs'
+import { testDir } from './temp.js'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -35,7 +36,7 @@ function events(l: Personal, s: string, goal = '用例单跑通过但整组失�
   const send = (type: string, data: any) => l.ingest(s, { seq: seq++, type, data }, route)
   send('user/message', { source: { kind: 'user' }, content: text(goal) })
   if (goal.startsWith('本机版本'))
-    send('tool/call', { name: 'synap_context', arguments: { items: [{ role: 'fact', keys: ['1'] }] } })
+    send('tool/call', { name: 'synap_context', arguments: contextArgs({ controls: ['fact:1'] }) })
   const calls = wait ? ['等时等待后测试'] : ['单跑测试', '整组测试']
   calls.forEach((cmd, i) =>
     send('tool/call', {
@@ -66,9 +67,8 @@ async function model(a: Input) {
     method: a.previous ? revision : card,
   }
 }
-const root = () => mkdtempSync(join(tmpdir(), 'synap-test-'))
 test('Auto extraction defaults on, persists independently and only resumes old backlog and new turns', async (t) => {
-  const file = join(root(), 'personal.sqlite')
+  const file = join(testDir(), 'personal.sqlite')
   let p = new Personal(file)
   t.after(() => p.close())
   assert.equal(p.panel().autoExtract, true)
@@ -181,7 +181,7 @@ test('A pause fences interrupted turns and historical timestamps while keeping p
 })
 
 test('DSH panel gates idle calls, cancels delayed preparation and fences a late gap after resume', async (t) => {
-  const dir = root()
+  const dir = testDir()
   const db = new Personal(join(dir, 'personal.sqlite'))
   events(db, 'pending')
   db.close()
@@ -297,7 +297,7 @@ test('DSH panel gates idle calls, cancels delayed preparation and fences a late 
 })
 
 test('Two PCs, actual HTTP + PostgreSQL + MCP, revisions, no duplicate bodies, deletion and offline replay', async (t) => {
-  const folder = root()
+  const folder = testDir()
   const db = await Catalog.open(folder)
   const http = httpServer(db)
   const requests: string[] = []
@@ -390,6 +390,7 @@ test('Two PCs, actual HTTP + PostgreSQL + MCP, revisions, no duplicate bodies, d
     'knowledge_hypotheses',
     'knowledge_plan',
     'knowledge_related',
+    'knowledge_scoped',
     'knowledge_search',
   ])
   const tool = async (name: string, args: Record<string, unknown>) => {
@@ -469,7 +470,7 @@ test('Two PCs, actual HTTP + PostgreSQL + MCP, revisions, no duplicate bodies, d
   assert.equal((await fetch(url + '/v2/admin', { method: 'POST' })).status, 404)
 })
 test('Crash replay, branch privacy, no false success, late result cancelled', async () => {
-  const f = join(root(), 'x.sqlite')
+  const f = join(testDir(), 'x.sqlite')
   let l = new Personal(f)
   events(l, 'crash')
   l.close()
@@ -495,7 +496,7 @@ test('Crash replay, branch privacy, no false success, late result cancelled', as
 
 import { maintain } from '../src/server/evolve.js'
 test('Scheduled evolution narrows on server, keeps lineage, isolates and rejects stale revisions', async (t) => {
-  const folder = root(),
+  const folder = testDir(),
     db = await Catalog.open(folder)
   t.after(() => db.store.close())
   await db.submit({ requestId: randomUUID(), method: { ...card, preconditions: ['serial'] } }, randomUUID())
@@ -529,9 +530,9 @@ test('Scheduled evolution narrows on server, keeps lineage, isolates and rejects
 })
 
 test('Restore an older database with a current ban ledger before accepting requests', async () => {
-  const folder = root(),
-    backup = root(),
-    archive = join(root(), 'ledger')
+  const folder = testDir(),
+    backup = testDir(),
+    archive = join(testDir(), 'ledger')
   let db = await Catalog.open(folder, undefined, archive)
   const requestId = randomUUID()
   await db.submit({ requestId, method: card }, randomUUID())
@@ -542,7 +543,7 @@ test('Restore an older database with a current ban ledger before accepting reque
   db = await Catalog.open(folder, undefined, archive)
   await db.govern(first.id, 'delete', 1)
   await db.store.close()
-  await assert.rejects(() => Catalog.open(backup, undefined, join(root(), 'missing'), true))
+  await assert.rejects(() => Catalog.open(backup, undefined, join(testDir(), 'missing'), true))
   db = await Catalog.open(backup, undefined, archive, true)
   try {
     assert.notEqual((await db.bootstrap()).epoch, epoch)
@@ -559,7 +560,7 @@ test('Restore an older database with a current ban ledger before accepting reque
   }
 })
 test('20 offline sessions, deterministic crash/reopen, one team submission, no method mining of greetings', async (t) => {
-  const dir = root(),
+  const dir = testDir(),
     file = join(dir, 'client.sqlite')
   let p = new Personal(file)
   for (let i = 0; i < 20; i++)

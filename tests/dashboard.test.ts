@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { runInNewContext } from 'node:vm'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, rmSync } from 'node:fs'
+import { testDir } from './temp.js'
 import { join } from 'node:path'
 import { Personal } from '../src/client/local.js'
 import { Sync } from '../src/client/sync.js'
@@ -44,7 +44,7 @@ test('Local facts are paged by recency. Text search is literal, independent of t
 })
 
 test('Upgrading a pre-journal database preserves totals, creates no invented history and scopes the latest 200 to the current library', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'synap-panel-'))
+  const dir = testDir()
   const file = join(dir, 'personal.sqlite')
   const old = new Personal(file)
   old.run('DROP TABLE activity')
@@ -206,7 +206,7 @@ test('DSH facade mounts one matching sidebar entry and page per load, with bilin
       assert.deepEqual(shipped, { ...dictionary[code] })
       assert(shipped.sharing && !shipped.privacy && !shipped.tool_report)
     }
-    for (const action of ['search', 'get', 'related', 'plan', 'hypotheses']) {
+    for (const action of ['search', 'get', 'related', 'plan', 'hypotheses', 'scoped']) {
       assert.ok(dictionary.zh['tool_' + action] && dictionary.en['use_' + action])
     }
     unload.reverse().forEach((fn) => fn())

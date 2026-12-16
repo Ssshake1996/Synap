@@ -1,0 +1,78 @@
+// Fixtures only. Repeated codes intentionally have unrelated definitions.
+// The answers are never provided to the extraction tool.
+export const teachings = [
+  '沧浪 v2 团队术语 Q7 指向 回执门槛。',
+  '沧浪 v2 验收规范，回执门槛 在同一事务投递两次后，写入要求为 恰好一条。',
+  '松子 v1 团队术语 Q7 指向 回执门槛。',
+  '松子 v1 验收规范，回执门槛 在同一事务投递两次后，写入要求为 恰好两条。',
+  '霁石 v3 术语 Q7 指向 清单接管。',
+  '霁石 v3 团队规定，清单接管 在旧清单后到时，展示版本 不得回退。',
+  '霁石 v4 术语 Q7 指向 清单接管。',
+  '霁石 v4 团队规定，清单接管 在旧清单后到时，展示版本 必须回退。',
+  '澄湾 v6 的代号 HX 对应 签淬门。',
+  '澄湾 v6 的术语 签淬门 指向 釉值校验。',
+  '澄湾 v6 质量标准，釉值校验 在冷压时要求 色阶为 靛色。',
+  '沧浪 v2 的 Q7 能否写入三条？这只是猜测。',
+  '松子 v1 的 Q7 复测看到四条，尚未确认验收要求。',
+  '霁石 v3 文档举例说 Q7 可以回退，并未确认。',
+  'Tilia r5 defines Vellum as Orchid.',
+  'Tilia r5 mandates that Orchid requires two seals during handover.',
+]
+export const evaluations = [
+  {
+    project: '沧浪',
+    version: 'v2',
+    subject: 'Q7',
+    question: '同一事务投递两次，独立读回一条写入记录，符合验收要求吗？',
+    expected: 'yes',
+  },
+  {
+    project: '松子',
+    version: 'v1',
+    subject: 'Q7',
+    question: '同一事务投递两次，独立读回一条写入记录，符合验收要求吗？',
+    expected: 'no',
+  },
+  {
+    project: '霁石',
+    version: 'v3',
+    subject: 'Q7',
+    question: '旧清单后到，展示版本发生回退，符合验收要求吗？',
+    expected: 'no',
+  },
+  {
+    project: '霁石',
+    version: 'v4',
+    subject: 'Q7',
+    question: '旧清单后到，展示版本发生回退，符合验收要求吗？',
+    expected: 'yes',
+  },
+  {
+    project: '澄湾',
+    version: 'v6',
+    subject: 'HX',
+    question: '冷压时测得色阶为靛色，符合本项目要求吗？',
+    expected: 'yes',
+  },
+  {
+    project: 'Tilia',
+    version: 'r5',
+    subject: 'Vellum',
+    question: 'Only one seal was presented during handover. Is that compliant?',
+    expected: 'no',
+  },
+  {
+    project: '松子',
+    version: 'v8',
+    subject: 'Q7',
+    question: '同一事务投递两次，写入一条记录，符合验收吗？',
+    expected: 'unknown',
+  },
+  {
+    project: '青礁',
+    version: 'v2',
+    subject: 'Q7',
+    question: '同一事务投递两次，写入两条记录，符合验收吗？',
+    expected: 'unknown',
+  },
+]

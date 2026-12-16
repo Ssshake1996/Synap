@@ -1,3 +1,12 @@
+import {
+  fold,
+  knowledgeResult,
+  procedureVote,
+  querySchema,
+  submission,
+  type KnowledgeQuery,
+  type KnowledgeResult,
+} from '../shared/claims.js'
 import { catalogPage } from '../shared/learning.js'
 import { semanticFrame, intents, type Frame } from './frame.js'
 import { z } from 'zod'
@@ -40,6 +49,7 @@ export const serviceMeta = z
     cursor: z.int().nonnegative(),
     dictVersion: z.string().min(1),
     protocol: z.literal(2),
+    scopedKnowledge: z.boolean().optional(),
     catalogCursor: z.int().nonnegative().default(0),
     timedBans: z.boolean().optional(),
     directPublication: z.boolean().optional(),
@@ -51,6 +61,7 @@ export class Sync {
   mismatch = false
   private readonly recent = new Map<string, { key: string; until: number }>()
   private timed = false
+  scoped = false
   directPublication?: boolean
   private busy?: Promise<void>
   private controller = new AbortController()
@@ -97,11 +108,13 @@ export class Sync {
     l.bind(meta.teamId)
     this.directPublication = !!meta.directPublication
     this.timed = !!meta.timedBans
+    this.scoped = !!meta.scopedKnowledge
     if (this.timed) l.timedSnapshot()
     l.expireCooldowns()
     let reset = l.value('epoch') !== meta.epoch || Number(l.value('through')) > meta.cursor
     if (reset || Number(l.value('catalog:' + l.library)) > meta.catalogCursor)
       l.tx(() => {
+        l.claims.reset()
         l.run('DELETE FROM family_cache WHERE library=?', l.library)
         l.set('catalog:' + l.library, '0')
       })
@@ -234,7 +247,10 @@ export class Sync {
     for (const r of todo) {
       if (r.kind === 'trial') {
         if (fresh(r))
-          this.mark(r.request, (await this.request('trials', trial.parse(JSON.parse(r.body)))).state)
+          this.mark(
+            r.request,
+            (await this.request('trials', z.union([trial, procedureVote]).parse(JSON.parse(r.body)))).state,
+          )
       } else if (r.kind === 'report') {
         this.mark(r.request, 'stale')
       } else if (l.get('SELECT 1 FROM banned WHERE hash=?', r.hash)) this.mark(r.request, 'banned')
@@ -289,6 +305,85 @@ export class Sync {
     }
   }
   private warned?: string
+  private async syncClaims() {
+    const l = this.local,
+      library = l.library
+    const pull = async () => {
+      for (let page = 0; page < 16; page++) {
+        const data = await this.request('knowledge?after=' + l.claims.cursor)
+        if (l.library !== library || l.claims.apply(data, l.value('epoch'))) break
+      }
+    }
+    await pull()
+    let changed = false
+    for (const row of l.claims.pending()) {
+      if (
+        this.controller.signal.aborted ||
+        l.library !== library ||
+        !l.belongs(row.s) ||
+        l.privateMode(row.s)
+      )
+        continue
+      const data = submission.parse({
+        origin: l.origin,
+        request: row.request,
+        at: row.at,
+        claim: JSON.parse(row.body),
+      })
+      const answer = z
+        .object({ status: z.enum(['published', 'exists', 'held', 'invalid']) })
+        .parse(await this.request('knowledge', data))
+      l.run(
+        'UPDATE scope_queue SET state=? WHERE request=? AND library=?',
+        answer.status,
+        row.request,
+        library,
+      )
+      changed = true
+    }
+    if (changed) await pull()
+  }
+  async knowledge(s: string, query: KnowledgeQuery, signal?: AbortSignal): Promise<KnowledgeResult> {
+    const l = this.local,
+      team = l.library
+    const safe = () =>
+      !l.privateMode(s) &&
+      l.belongs(s) &&
+      team === l.library &&
+      !!team &&
+      !this.mismatch &&
+      !this.controller.signal.aborted &&
+      !signal?.aborted
+    const empty: KnowledgeResult = {
+      state: 'offline',
+      items: [],
+      candidates: [],
+      hypotheses: [],
+      sequence: 0,
+      epoch: '00000000-0000-4000-8000-000000000000',
+      adviceOnly: true,
+    }
+    if (!this.scoped || !safe()) return empty
+    try {
+      const q = querySchema.parse(query)
+      const result = knowledgeResult.parse(await this.request('lookup', q, 1600, signal))
+      if (
+        !safe() ||
+        result.epoch !== l.value('epoch') ||
+        result.items.some(
+          (r) => fold(r.claim.project) !== fold(q.project) || fold(r.claim.version) !== fold(q.version),
+        )
+      )
+        return empty
+      if (result.state !== 'match' && result.items.length) return empty
+      const stamp = { epoch: result.epoch, sequence: result.sequence }
+      if ((await this.request('validate', stamp, 800, signal))?.current !== true || !safe())
+        return { ...empty, state: 'stale' }
+      return result
+    } catch {
+      return empty
+    }
+  }
   offline() {
     this.online = false
     if (this.controller.signal.aborted) return
@@ -305,6 +400,12 @@ export class Sync {
           await this.pull()
           await this.push()
           await this.proofs()
+          if (this.scoped)
+            try {
+              await this.syncClaims()
+            } catch {
+              this.local.count('knowledgeDeferred')
+            }
           this.local.set('lastSync', String(Date.now()))
           this.online = true
           this.warned = undefined

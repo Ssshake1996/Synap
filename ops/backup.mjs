@@ -20,7 +20,7 @@ if (!['save', 'restore', 'verify'].includes(mode) || !folder)
 const root = resolve(process.env.SYNAP_DATA || 'var')
 const dir = resolve(folder)
 const db = 'postgres',
-  ledger = 'permanent.jsonl'
+  ledgers = ['permanent.jsonl', 'scoped-deletions.jsonl']
 const hash = (data) => createHash('sha256').update(data).digest('hex')
 function stopped(path) {
   if (!existsSync(join(path, db, 'PG_VERSION')) || existsSync(join(path, db, 'postmaster.pid')))
@@ -41,7 +41,7 @@ function files(path) {
     }
   }
   visit(db)
-  result[ledger] = hash(readFileSync(join(path, ledger)))
+  for (const ledger of ledgers) result[ledger] = hash(readFileSync(join(path, ledger)))
   return result
 }
 function fresh(src, dest) {
@@ -64,14 +64,16 @@ function copyCluster(src, dest, folder = db) {
 }
 if (mode === 'save') {
   stopped(root)
-  const source = resolve(process.env.SYNAP_ARCHIVE || join(root, 'governance'), ledger)
-  const initial = readFileSync(source)
+  const source = resolve(process.env.SYNAP_ARCHIVE || join(root, 'governance'))
+  const snapshots = ledgers.map((name) => [name, readFileSync(join(source, name))])
   fresh(root, dir)
   if (realpathSync(dir).startsWith(realpathSync(root) + sep)) throw Error('nested destination')
   copyCluster(root, dir)
   stopped(root)
-  if (!initial.equals(readFileSync(source))) throw Error('archive changed')
-  writeFileSync(join(dir, ledger), initial, { mode: 0o600 })
+  for (const [ledger, initial] of snapshots) {
+    if (!initial.equals(readFileSync(join(source, ledger)))) throw Error('archive changed')
+    writeFileSync(join(dir, ledger), initial, { mode: 0o600 })
+  }
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify(files(dir)), { mode: 0o600 })
   console.log('Cold backup saved. Keep the live governance ledger separately.')
 } else {
@@ -85,14 +87,17 @@ if (mode === 'save') {
     throw Error('Backup verification failed')
   if (mode === 'restore') {
     if (!current) throw Error('Provide the latest independent governance directory')
-    const latest = readFileSync(resolve(current, ledger))
-    const prior = readFileSync(join(dir, ledger))
-    if (!latest.subarray(0, prior.length).equals(prior)) throw Error('Ledger is older or divergent')
+    const snapshots = ledgers.map((ledger) => {
+      const latest = readFileSync(resolve(current, ledger))
+      const prior = readFileSync(join(dir, ledger))
+      if (!latest.subarray(0, prior.length).equals(prior)) throw Error('Ledger is older or divergent')
+      return [ledger, latest]
+    })
     fresh(dir, root)
     copyCluster(dir, root)
     const restored = join(root, 'governance')
     mkdirSync(restored, { mode: 0o700 })
-    writeFileSync(join(restored, ledger), latest, { mode: 0o600 })
+    for (const [ledger, latest] of snapshots) writeFileSync(join(restored, ledger), latest, { mode: 0o600 })
     const catalog = await Catalog.open(root, undefined, restored, true)
     await catalog.store.close()
     console.log('Restored to a new epoch. Verify and mount the current governance ledger before serving.')

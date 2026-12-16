@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Personal } from '../src/client/local.js'
 import { operation } from '../src/client/comparison.js'
+import { contextArgs } from './context.js'
 import { decodeFrame, intents } from '../src/client/frame.js'
 import { play, paired } from '../examples/open.js'
 import { startCall, decodeResult } from '../src/client/tools.js'
@@ -20,7 +21,22 @@ group('Observation versus claim', (n) => {
   const when = ['waitFails', 'onlyGroup', 'timeout', 'mismatch'][n % 4]
   const role = n < 4 ? 'observed' : ['denied', 'quoted', 'hypothesis', 'retracted'][n - 4]
   const problem = ['order', 'order', 'slow', 'cache'][n % 4]
-  const f = decodeFrame({ items: [{ role, keys: [problem, when] }] })
+  const f = decodeFrame(
+    contextArgs(
+      problem === 'order'
+        ? {
+            testOrder: [
+              {
+                role,
+                alone: 'pass',
+                afterPredecessor: 'fail',
+                equalWait: when === 'waitFails' ? 'fail' : 'pass',
+              },
+            ],
+          }
+        : { topics: [{ role, problem, result: when }] },
+    ),
+  )
   return !!f && intents(f)[0]?.when === when
 })
 group('Read, check and signal', (n) => {

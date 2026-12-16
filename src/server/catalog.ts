@@ -1,3 +1,4 @@
+import { Knowledge } from './knowledge.js'
 import { Concepts } from './concepts.js'
 import { terms, type Facet } from '../shared/learning.js'
 import { randomUUID } from 'node:crypto'
@@ -139,6 +140,7 @@ async function erase(q: Sql, b: Ban, actor: string) {
 }
 
 export class Catalog {
+  readonly claims: Knowledge
   get concepts() {
     return new Concepts(this.store)
   }
@@ -150,6 +152,7 @@ export class Catalog {
     private archive: string,
     embedding?: Embedding,
   ) {
+    this.claims = new Knowledge(store, join(archive, '..', 'scoped-deletions.jsonl'), embedding)
     this.relations = new Relations(store)
     this.semantics = new Semantics(store, embedding)
     this.planner = new Planner(store, this.semantics)
@@ -194,6 +197,7 @@ export class Catalog {
         })
       }
       const catalog = new Catalog(db, path, embedding)
+      await catalog.claims.recover(restoring)
       await catalog.drainLegacy()
       return catalog
     } catch (e) {
@@ -213,6 +217,7 @@ export class Catalog {
       dictVersion,
       protocol: 2,
       timedBans: true,
+      scopedKnowledge: true,
       directPublication: true,
     }
   }

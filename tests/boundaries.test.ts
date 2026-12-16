@@ -1,9 +1,9 @@
+import { contextArgs } from './context.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { runInNewContext } from 'node:vm'
-import { readFileSync, mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { testDir } from './temp.js'
 import { setTimeout as wait } from 'node:timers/promises'
 import { createServer } from 'node:http'
 import { observation, eligible, validated, type Input } from '../src/client/observe.js'
@@ -122,7 +122,7 @@ test('Live event gap uses the missing range, preserves private switch and keeps 
             {
               seq: 9,
               type: 'tool/call',
-              data: { name: 'synap_context', arguments: { items: [{ role: 'fact', keys: ['1'] }] } },
+              data: { name: 'synap_context', arguments: contextArgs({ controls: ['fact:1'] }) },
             },
           ],
         }
@@ -135,7 +135,7 @@ test('Live event gap uses the missing range, preserves private switch and keeps 
     remote++
     throw Error('offline')
   }
-  const close = attach(ctx as any, mkdtempSync(join(tmpdir(), 'synap-events-')), 'http://127.0.0.1:9')
+  const close = attach(ctx as any, testDir(), 'http://127.0.0.1:9')
   try {
     const s = { id: 's', seq: 8 }
     handlers['session/created'](s)

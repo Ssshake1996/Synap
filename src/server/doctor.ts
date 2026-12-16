@@ -60,7 +60,11 @@ async function check() {
   const mcp = new Methods(base, meta.teamId)
   try {
     const names = await mcp.discover()
-    if (!['search', 'get', 'related', 'plan', 'hypotheses'].every((k) => names.includes('knowledge_' + k)))
+    if (
+      !['search', 'get', 'related', 'plan', 'hypotheses', 'scoped'].every((k) =>
+        names.includes('knowledge_' + k),
+      )
+    )
       throw Error()
     const plan = await mcp.call('knowledge_plan', { goals: [{ problem: 'order', when: 'waitFails' }] })
     if (!Array.isArray(plan?.paths) || plan.paths.length !== 1) throw Error()

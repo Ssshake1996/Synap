@@ -1,6 +1,6 @@
 // Isolated synthetic workload. Never accepts the service's DATABASE_URL.
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, mkdirSync } from 'node:fs'
+import { testWorkspace } from './test-temp.js'
 import { Catalog, features } from '../src/server/catalog.js'
 import { httpServer } from '../src/server/http.js'
 import { methodTerms, type Method } from '../src/shared/method.js'
@@ -20,8 +20,8 @@ if (
 const url = process.env.SYNAP_BENCH_URL
 if (url && !/^\/synap_bench_[a-z0-9_]+$/.test(new URL(url).pathname))
   throw Error('use a fresh dedicated synap_bench_* database')
-mkdirSync('.work', { recursive: true })
-const db = await Catalog.open(mkdtempSync('.work/load-'), url)
+using workspace = testWorkspace()
+const db = await Catalog.open(workspace.path, url)
 const http = httpServer(db)
 const a: Method = {
   problem: 'order',
@@ -51,8 +51,8 @@ try {
   )
   for (const method of [a, b]) {
     const requestId = randomUUID()
-    await db.submit({ requestId, method }, randomUUID())
-    await db.decide(requestId, { decision: 'publish', target: null }, 'operator')
+    const result = await db.submit({ requestId, method }, randomUUID())
+    assert.equal(result.state, 'published')
   }
   await q('ANALYZE methods')
   const seedMs = Math.round(performance.now() - begin)
