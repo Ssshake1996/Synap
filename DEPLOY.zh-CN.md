@@ -121,11 +121,17 @@ node dist/server/doctor.js --url https://synap.internal --team 1234abcd
 node dist/server/doctor.js --url https://synap.internal --team 1234abcd --updates
 ```
 
-5. 给成员分发对应的插件 tgz。已有插件先备份个人库和 DSH 配置。首次安装可在桌面 DSH 插件管理器中选本地文件，或执行以下命令后保存工作并重启 DSH。
+5. 给成员分发已校验的插件 tgz。已有插件先备份个人库和 DSH 配置。首次安装先打开一次桌面端初始化配置，保存工作并完全退出（包括托盘）。用**桌面端随附的 CLI** 管理 desktop 配置。以下为 Windows 默认安装路径示例，从插件包所在目录执行。若安装目录不同，改为该安装目录下的相同相对路径。其他平台也请使用相应桌面端提供的插件管理入口。
 
-```sh
-dsh plugin --profile desktop add ./dsh-synap-1.1.0-rc.6.tgz --offline
+```powershell
+$cli = Join-Path $env:LOCALAPPDATA 'Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
+if (!(Test-Path -LiteralPath $cli)) { throw '请先确认桌面版 DSH 实际安装目录' }
+$pkg = (Resolve-Path -LiteralPath '.\dsh-synap-1.1.0-rc.6.tgz' -ErrorAction Stop).Path
+& $cli plugin --profile desktop add $pkg --offline
+if ($LASTEXITCODE -ne 0) { throw '插件安装失败，请按部署指南第 7 节排查' }
 ```
+
+安装命令退出 0 后重新打开桌面端，在插件管理中确认 `dsh-synap 1.1.0-rc.6`。升级或回退时使用相同入口和已校验的目标包。勿将 `web` 配置当作 `desktop` 使用。
 
 6. 在“我的知识 → 团队服务”检查连接。如果公司配置的域名与包内预设不同，填一个内网 HTTPS 根地址，点击“测试连接”，核对库编号后“保存并应用”。已保存的地址优先于 `SYNAP_URL` 和包内预设。推送、回流、MCP、更新共用此地址。插件显示 5 个只读工具，必要时重新发现并开新会话。首次连接会补推符合条件的本机积压，切库或复制历史方法须由负责人决定。不要为通过检查更改库编号。
 7. 经授权后，在隔离试用库让 A 完成可验证的对照，检查已推送回执。在 B 新会话用中文同义表达提问，检查实际召回与步骤。无需读取个人对话的场景可只做第 3 步协议验收，记录“未验证真实提取与跨成员复用”。
@@ -162,7 +168,7 @@ node ops/backup.mjs verify /backup/synap-before-upgrade
 
 ## 7. 按检查结果排障
 
-`doctor.js` 退出 1 表示检查失败，读取 JSON 的 `stage` 与 `hint`，修复后重跑同一命令。`updates=not_checked` 表示本次没有验证成功的签名包。
+`doctor.js` 退出 1 表示检查失败，读取 JSON 的 `stage` 与 `hint`，修复后重跑同一命令。`updates=not_checked` 表示未请求更新检查或更新尚未核验通过。
 
 | 失败阶段或现象 | 下一步 |
 | --- | --- |
@@ -173,6 +179,8 @@ node ops/backup.mjs verify /backup/synap-before-upgrade
 | `mcp` | 单独核对 `/mcp` 的 POST、协议头、缓冲和超时。HTTP 健康正常仍可能无法发现工具 |
 | `manifest` 或 `bundle` | 核对静态目录、公钥、签名有效期、时钟及 tgz 字节。用正确文件重发，保留最后一份可用清单 |
 | 服务启动失败 | 检查端口占用、数据库连接、DDL 权限、vector 扩展、目录写权限与归档。遇到 `another publisher is active` 时核对原实例 |
+| `managed exclusively by the Electron application` | `Get-Command dsh -All` 检查命令来源。改用第 5 节桌面端随附的命令，独立安装的 CLI 可能不管理 desktop |
+| `initialize its profile` 或配置被占用 | 当前用户先正常打开一次桌面端，关闭全部实例再重试。不要修改 DSH_HOME 或手工新建空配置来覆盖原库 |
 | 本机提取为零 | 检查自动提取、DSH 模型路由、会话是否结束和工具证据是否完整。事实或寒暄不会生成方法。服务离线仍可本地积累 |
 
 ## 8. 给负责人的回执

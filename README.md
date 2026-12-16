@@ -106,10 +106,14 @@ node ops/supervise.mjs
 
 ## DSH 客户端
 
-成员从团队分发渠道安装一次插件。桌面端使用 desktop 配置，Web 端将下例中的 desktop 改为 web。首次安装后重启对应的 DSH 实例。
+成员从团队分发渠道获取插件。桌面端先启动一次完成配置初始化，再保存工作并完全退出。按[部署指南第 5 节](DEPLOY.zh-CN.md#5-让成员连接同一个入口)使用桌面端随附的 CLI 安装。Windows 默认安装时，在插件包所在目录执行以下命令，然后重新打开桌面端。
 
 ```powershell
-dsh plugin --profile desktop add 'D:\Packages\dsh-synap-1.1.0-rc.6.tgz'
+$cli = Join-Path $env:LOCALAPPDATA 'Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
+if (!(Test-Path -LiteralPath $cli)) { throw '请先确认桌面版 DSH 实际安装目录' }
+$pkg = (Resolve-Path -LiteralPath '.\dsh-synap-1.1.0-rc.6.tgz' -ErrorAction Stop).Path
+& $cli plugin --profile desktop add $pkg --offline
+if ($LASTEXITCODE -ne 0) { throw '插件安装失败，请按部署指南第 7 节排查' }
 ```
 
 - 运维预配的默认地址可用时无需操作。否则进入“我的知识 → 团队服务”，填写一个 HTTPS 内网地址，选择“测试连接”，核对地址与库编号后“保存并应用”。支持反代子路径，粘贴结尾的 /v1 或 /mcp 会归一到根地址。恢复默认也须测试并保存。插件中保存的地址优先于 SYNAP_URL 和包内预设。连接目标限内网私有地址或本机回环，禁止携带凭证、查询参数或片段。运维仍应限制出站网络与可信 DNS。
@@ -119,7 +123,7 @@ dsh plugin --profile desktop add 'D:\Packages\dsh-synap-1.1.0-rc.6.tgz'
 - 新会话不再提供“仅本地”开关，`#仅本地` 等文字不会阻止提取或共享。仅经校验的抽象方法可以上行。原始会话、工具参数与日志、凭证和本机事实不进入团队库。旧版已保护会话及其派生会话继续保留原隔离标记，不回溯、不补传。
 - 个人库存放于 `DSH_HOME/synap/personal.sqlite`，未设置 DSH_HOME 时用用户目录下的 `.dsh/synap`。数据未额外加密，需保护本机用户目录和备份。离线可检索个人记录，保留本机同步队列和有限的团队缓存。离线不把未核验的团队版本带入新会话。已断开的客户端在重连前不能得知新删除。手动“立即同步”会触发拉取和补推。
 - 本机试验可在启动 DSH 的终端设置 `SYNAP_URL=http://127.0.0.1:7437`，用 `SYNAP_HOME` 指定测试数据目录。仅供调试。模型调用会增加本机 Agent 用量，须在许可的内网路由上使用。
-- 卸载用 `dsh plugin --profile web remove dsh-synap`，保留独立个人库。首次安装、更新、回退前应先关闭相同配置的其他实例。若要完全清除本机数据，先按团队保留政策处理未同步记录。
+- 卸载桌面版插件用上文的 `& $cli plugin --profile desktop remove dsh-synap`。Web 版用 `dsh plugin --profile web remove dsh-synap`。卸载保留独立个人库。首次安装、更新、回退前应先关闭相同配置的其他实例。若要完全清除本机数据，先按团队保留政策处理未同步记录。
 
 当调用回执正文和宿主标志有出入时，客户端可在下个步骤自动查找已发布的判读方法。用户问题优先，工具提示与其他方法共用三项目标和 600 字节预算。某类对照在同一会话中只排队一次。若没有独立验收，业务结论保持未知。
 
