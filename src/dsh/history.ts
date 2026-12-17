@@ -1,0 +1,242 @@
+import { decide, digest, type Digest } from '../client/digest.js'
+import type { Personal } from '../client/local.js'
+import { messageText, privateText, type Event } from '../client/observe.js'
+import { pendingStudy } from '../client/study.js'
+
+type Header = {
+  id: string
+  version?: number
+  parentSession?: string
+  parentSessionId?: string
+  delegationDepth?: number
+  isSeeded?: boolean
+}
+export type HistoryAPI = {
+  listSessions?: (signal?: AbortSignal) => Promise<{ header: Header }[]>
+  readSession?: (id: string) => Promise<{ session: Header; events: Event[]; inheritedEventCount?: number }>
+}
+const restricted = (h: Header) =>
+  !!(h.parentSession || h.parentSessionId || h.delegationDepth || h.isSeeded || h.version !== 4)
+function protectedData(value: any): boolean {
+  if (typeof value === 'string')
+    return /-----BEGIN (?:[A-Z ]+)?PRIVATE KEY|gh[pousr]_[\w-]{18,}|\bsk-[\w-]{12,}|Bearer\s+\S{10,}|(?:密钥|密码|口令|password|passwd|api[-_ ]?key|(?:access|refresh)[_-]?token|authorization)["']?\s*[:=：]\s*["']?[^\s"',}]{5,}|:\/\/[^\s/:]+:[^\s/@]+@/i.test(
+      value,
+    )
+  if (!value || typeof value !== 'object') return false
+  return (
+    value.private === true ||
+    value.isPrivate === true ||
+    value.localOnly === true ||
+    value.visibility === 'private' ||
+    Object.values(value).some(protectedData)
+  )
+}
+const user = (e: Event) => e.type === 'user/message' && e.data?.source?.kind === 'user'
+function blocked(e: Event) {
+  if (protectedData(e.data)) return true
+  if (!user(e)) return false
+  const t = messageText(e.data)
+  return (
+    privateText(t) ||
+    /不要记录|不要留存|不要保存|不得分享|勿外传|仅自己|不对外|do not retain|confidential|#synap-[0-9a-f]{8}-[AB]\b/i.test(
+      t,
+    )
+  )
+}
+type Turn = { events: Event[]; end: number; skip?: string }
+function completed(events: Event[], l: Personal) {
+  const turns: Turn[] = []
+  const pauses = l.rows('SELECT started,ended FROM extraction_pauses')
+  let start = 0,
+    open = false
+  for (const e of events) {
+    if (e.type === 'turn/start') {
+      start = e.seq
+      open = true
+    }
+    if (e.type !== 'turn/end') continue
+    const body = events.slice(start, e.seq + 1)
+    const paused = pauses.some(
+      ({ started, ended }) =>
+        body.some((v) => !Number.isSafeInteger(v.time) || (v.time! >= started && v.time! < ended)) ||
+        (body[0].time! < started && e.time! >= ended),
+    )
+    const skip =
+      !open || e.data?.reason?.kind !== 'completed'
+        ? 'unfinished'
+        : paused
+          ? 'paused'
+          : body.some((x) => x.surfaceOp?.op === 'replace')
+            ? 'changed'
+            : !body.some(user)
+              ? 'empty'
+              : undefined
+    turns.push({ events: body, end: e.seq, skip })
+    open = false
+    start = e.seq + 1
+  }
+  return turns
+}
+export class HistoryReader {
+  private pending = new Set<string>()
+  private listAt = 0
+  private controller?: AbortController
+  constructor(
+    private l: Personal,
+    private api: HistoryAPI,
+    private infer: (d: Digest, signal: AbortSignal) => Promise<unknown>,
+  ) {}
+  wake(id: string) {
+    if (this.api?.readSession) this.pending.add(id)
+  }
+  cancel() {
+    this.controller?.abort()
+  }
+  private async read(id: string, valid: () => boolean, signal: AbortSignal) {
+    const { l } = this,
+      study = l.study
+    if (!l.belongs(id) || l.privateMode(id) || study.progress(id)?.retry > Date.now()) return
+    const snapshot = await this.api.readSession!(id)
+    if (!valid() || !l.belongs(id) || l.privateMode(id)) return
+    const { session, events, inheritedEventCount } = snapshot
+    if (session.id !== id || restricted(session) || inheritedEventCount || protectedData(session)) return
+    if (events.length > 100000 || events.some((e, i) => e.seq !== i || typeof e.type !== 'string'))
+      throw Error('history format')
+    if (events.some(blocked)) {
+      if (study.progress(id)) l.run('DELETE FROM learning_progress WHERE s=?', id)
+      return
+    }
+    if (!events.some(user)) return
+    study.register(id, events.length)
+    const p = study.progress(id)
+    if (!p || p.retry > Date.now()) return
+    const turns = completed(events, l)
+    const next = turns.findIndex((t) => t.end > p.cursor)
+    if (next < 0) {
+      if (p.state !== 'done') study.finish(id, p.cursor, p.cursor, undefined, 'unfinished', false)
+      return
+    }
+    const t = turns[next],
+      more = next + 1 < turns.length
+    const handled = (end: number) =>
+      l.get('SELECT reason FROM learning_handled WHERE s=? AND seq=?', id, end)?.reason
+    t.skip ??= handled(t.end)
+    if (more) this.wake(id)
+    if (t.skip) {
+      study.finish(id, p.cursor, t.end, undefined, t.skip, more)
+      return
+    }
+    const previous = turns[next - 1]
+    const input = digest(
+      t.events,
+      previous && !previous.skip && handled(previous.end) !== 'paused' ? previous.events : undefined,
+    )
+    if (Buffer.byteLength(JSON.stringify(input)) > 8192) throw Error('summary size')
+    const now = Date.now(),
+      lease = now + 105000
+    if (
+      !l.run(
+        "UPDATE learning_progress SET state='reading',retry=?,updated=? WHERE s=? AND cursor=? AND retry<=?",
+        lease,
+        now,
+        id,
+        p.cursor,
+        now,
+      ).changes
+    )
+      return
+    const current = () =>
+      valid() && l.belongs(id) && !l.privateMode(id) && study.progress(id)?.retry === lease
+    try {
+      if (!study.reserve()) {
+        const resume = l.get('SELECT min(at) t FROM learning_budget').t + 86400001
+        l.run(
+          "UPDATE learning_progress SET state='budget',reason='limit',retry=? WHERE s=? AND retry=?",
+          resume,
+          id,
+          lease,
+        )
+        return
+      }
+      l.count('modelCalls')
+      const request = AbortSignal.any([signal, AbortSignal.timeout(90000)])
+      const answer = await this.infer(input, request)
+      request.throwIfAborted()
+      if (!current()) return
+      const r = decide(input, answer)
+      study.finish(id, p.cursor, t.end, r, r.reason, more)
+    } catch (e) {
+      if (!current()) return
+      const reason = e instanceof Error && e.message === 'No active model route' ? 'route' : 'model'
+      l.run(
+        "UPDATE learning_progress SET state='retry',reason=?,attempts=attempts+1,retry=? WHERE s=? AND retry=?",
+        reason,
+        Date.now() + Math.min(3600000, 30000 * 2 ** Math.min(p.attempts, 7)),
+        id,
+        lease,
+      )
+    } finally {
+      l.run(
+        "UPDATE learning_progress SET state='queued',retry=0 WHERE s=? AND state='reading' AND retry=?",
+        id,
+        lease,
+      )
+    }
+  }
+  async tick(idle: () => boolean) {
+    const { api, l } = this
+    if (!api?.readSession || !idle() || !l.autoExtract || l.value('private') === '1' || this.controller)
+      return false
+    const c = (this.controller = new AbortController())
+    const library = l.library,
+      epoch = l.get('SELECT max(id) id FROM extraction_pauses').id
+    const valid = () =>
+      !c.signal.aborted &&
+      idle() &&
+      l.autoExtract &&
+      l.library === library &&
+      l.value('private') !== '1' &&
+      epoch === l.get('SELECT max(id) id FROM extraction_pauses').id
+    let current: string | undefined
+    try {
+      if (api.listSessions && !this.pending.size && this.listAt <= Date.now()) {
+        const sessions = await api.listSessions(c.signal)
+        if (!valid()) return false
+        for (const { header } of sessions)
+          if (!restricted(header) && !protectedData(header)) this.wake(header.id)
+        this.listAt = Date.now() + 900000
+        l.set('historyScan', 'ready')
+      }
+      const due = l.get(
+        'SELECT s FROM learning_progress WHERE s IN (' +
+          pendingStudy +
+          ') AND retry<=? ORDER BY updated LIMIT 1',
+        Date.now(),
+      )
+      if (due) this.wake(due.s)
+      current = this.pending.values().next().value
+      if (current) {
+        this.pending.delete(current)
+        await this.read(current, valid, c.signal)
+        if (!valid()) this.wake(current)
+      }
+    } catch {
+      if (valid()) {
+        l.set('historyScan', current ? 'read_error' : 'list_error')
+        if (current) {
+          const p = l.study.progress(current)
+          if (p)
+            l.run(
+              "UPDATE learning_progress SET state='retry',retry=?,reason='read' WHERE s=? AND retry<=?",
+              Date.now() + 60000,
+              current,
+              Date.now(),
+            )
+        } else this.listAt = Date.now() + 60000
+      } else if (current) this.wake(current)
+    } finally {
+      this.controller = undefined
+    }
+    return this.pending.size > 0
+  }
+}

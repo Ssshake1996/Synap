@@ -26,9 +26,43 @@ window.__ModuleLoader__.load({
       duplicate: '查重',
       pushed: '推送',
       attention: '异常',
-      journal: '最近处理',
+      journal: '实时提取和同步',
+      scanSessions: '近期会话',
+      scanTitle: '最近会话分析',
+      scanBudget: '近 24 小时可用调用',
+      scanNote: '仅本机可见。按会话展示最近一轮的判断，候选不自动共享。',
+      scanEmpty: '还没有可分析的完整对话',
+      scanError: '部分历史读取失败，稍后自动重试。',
+      scanRounds: '已分析轮次',
+      scanSaved: '已记录',
+      scan_done: '已处理',
+      scan_retry: '待重试',
+      scan_budget: '等待额度',
+      scan_reading: '分析中',
+      scan_queued: '排队中',
+      why_handled: '本轮已由实时提取处理',
+      scanEarlier: '此前轮次',
+      why_stated: '本轮声明，待核对',
+      why_uncertain: '假设，待验证',
+      why_procedure: '可复用方法，待验证',
+      why_test_passed: '本轮测试通过，仅记录观察',
+      why_test_failed: '本轮测试失败，仅记录观察',
+      why_readback_passed: '本轮回读符合预期，仅记录观察',
+      why_readback_failed: '本轮回读与预期不符，仅记录观察',
+      why_chatter: '寒暄，跳过',
+      why_one_off: '一次性操作，跳过',
+      why_insufficient: '证据不足，未沉淀',
+      why_repeat: '重复内容，已跳过',
+      why_unfinished: '本轮未完整结束',
+      why_changed: '内容有替换，已跳过',
+      why_paused: '暂停期间，已跳过',
+      why_empty: '没有用户输入',
+      why_limit: '达到近 24 小时上限',
+      why_route: 'DSH 默认模型不可用',
+      why_read: '暂时无法读取会话',
+      why_model: '模型调用失败或返回格式异常',
       journalHint: '仅显示当前知识库最近 200 条本机记录，旧版仅保留累计统计。',
-      journalEmpty: '暂无处理记录',
+      journalEmpty: '暂无实时提取或同步记录',
       journalLead: '查看提取、查重和推送结果',
       localStats: '本机累计',
       rec_created: '已保存在个人知识库',
@@ -162,7 +196,7 @@ window.__ModuleLoader__.load({
       enter: '搜索个人知识或本机事实',
       search: '搜索',
       autoExtract: '自动提取知识',
-      extractOn: '空闲时使用 DSH 模型，校验通过后自动发布。',
+      extractOn: '空闲时用 DSH 模型分析新旧会话的脱敏摘要。历史候选仅存本机。',
       extractOff: '已暂停。保留原有任务，暂停期间的内容不会补提。',
       last: '上次同步',
       jobs: '等待分析',
@@ -251,9 +285,43 @@ window.__ModuleLoader__.load({
       duplicate: 'Duplicate',
       pushed: 'Sent',
       attention: 'Issues',
-      journal: 'Recent activity',
+      journal: 'Live extraction and sync',
+      scanSessions: 'Recent chats',
+      scanTitle: 'Recent session analysis',
+      scanBudget: 'Calls left in 24h',
+      scanNote: 'Local only. Last decision per chat. Candidates are not shared automatically.',
+      scanEmpty: 'No complete conversations to analyze yet',
+      scanError: 'Some history could not be read. Retrying later.',
+      scanRounds: 'Turns analyzed',
+      scanSaved: 'Saved',
+      scan_done: 'Processed',
+      scan_retry: 'Retry later',
+      scan_budget: 'Budget hold',
+      scan_reading: 'Analyzing',
+      scan_queued: 'Queued',
+      why_handled: 'Already handled live',
+      scanEarlier: 'Earlier turns',
+      why_stated: 'Declaration to check',
+      why_uncertain: 'Unverified hypothesis',
+      why_procedure: 'Unverified method',
+      why_test_passed: 'Test passed, observation only',
+      why_test_failed: 'Test failed, observation only',
+      why_readback_passed: 'Readback matched, observation only',
+      why_readback_failed: 'Readback differed, observation only',
+      why_chatter: 'Small talk skipped',
+      why_one_off: 'One-off request skipped',
+      why_insufficient: 'Insufficient evidence',
+      why_repeat: 'Duplicate skipped',
+      why_unfinished: 'Unfinished turn',
+      why_changed: 'Edited turn skipped',
+      why_paused: 'Skipped during pause',
+      why_empty: 'No user message',
+      why_limit: '24-hour call limit',
+      why_route: 'Default DSH model unavailable',
+      why_read: 'Cannot read session yet',
+      why_model: 'Model unavailable or invalid output',
       journalHint: 'Shows up to 200 recent entries for this library. Earlier versions saved totals only.',
-      journalEmpty: 'No activity yet',
+      journalEmpty: 'No live extraction or sync activity yet',
       journalLead: 'Review extraction, deduplication and delivery',
       localStats: 'Device totals',
       rec_created: 'Saved to your personal library',
@@ -390,7 +458,7 @@ window.__ModuleLoader__.load({
       enter: 'Search personal methods or facts',
       search: 'Search',
       autoExtract: 'Auto-extract knowledge',
-      extractOn: 'Uses the DSH model when idle. Publishes after validation.',
+      extractOn: 'Uses DSH when idle on sanitized summaries. Historical candidates stay local.',
       extractOff: 'Paused. Earlier tasks are saved. Content from the pause will be skipped.',
       last: 'Last sync',
       jobs: 'Pending analysis',
@@ -1002,7 +1070,75 @@ window.__ModuleLoader__.load({
         )
       }
       const logTone = { stored: 'teal', skipped: 'gray', duplicate: 'gold', pushed: 'blue', attention: 'red' }
-      function Journal({ activity, counts, refresh, busy }) {
+      function Analysis({ history }) {
+        const [page, go] = R.useState(0)
+        const { rows, remaining, allowance, scan } = history
+        const start = Math.max(0, Math.min(page, Math.ceil(rows.length / 5) - 1))
+        return h(
+          R.Fragment,
+          null,
+          h(
+            'div',
+            { className: 'sp-between' },
+            h('strong', { className: 'sp-subhead' }, t('scanTitle')),
+            h('small', null, t('scanBudget') + ' ' + remaining + ' / ' + allowance),
+          ),
+          scan?.endsWith('_error') && h('small', { role: 'status' }, t('scanError')),
+          !rows.length
+            ? h('small', { className: 'sp-footnote' }, t('scanEmpty'))
+            : h(
+                'ol',
+                { className: 'sp-events' },
+                rows.slice(start * 5, start * 5 + 5).map((r) =>
+                  h(
+                    'li',
+                    { key: r.code },
+                    badge(
+                      r.state === 'done'
+                        ? 'teal'
+                        : r.state === 'retry'
+                          ? 'red'
+                          : r.state === 'budget'
+                            ? 'gold'
+                            : 'blue',
+                      t('scan_' + r.state),
+                    ),
+                    h(
+                      'div',
+                      null,
+                      h(
+                        'strong',
+                        null,
+                        r.code +
+                          ' · ' +
+                          t('scanRounds') +
+                          ' ' +
+                          r.processed +
+                          ' · ' +
+                          t('scanSaved') +
+                          ' ' +
+                          r.saved,
+                      ),
+                      r.reason && h('small', null, t('why_' + r.reason)),
+                      r.recent?.length > 1 &&
+                        h(
+                          'details',
+                          null,
+                          h('summary', null, t('scanEarlier')),
+                          r.recent
+                            .slice(r.state === 'done' ? 1 : 0)
+                            .map((v, i) => h('small', { key: i }, t('why_' + v))),
+                        ),
+                    ),
+                    stamp(r.updated),
+                  ),
+                ),
+              ),
+          h(Pages, { total: rows.length, size: 5, page: start, onChange: go }),
+          h('small', { className: 'sp-footnote' }, t('scanNote')),
+        )
+      }
+      function Journal({ activity, counts, refresh, busy, history }) {
         const [kind, pick] = R.useState('all'),
           [page, go] = R.useState(0)
         const totals = { all: activity.length }
@@ -1040,6 +1176,7 @@ window.__ModuleLoader__.load({
               ),
             ),
           ),
+          history && h(Analysis, { history }),
           h('strong', { className: 'sp-subhead' }, t('journal')),
           filters(
             ['all', ...Object.keys(logTone)],
@@ -1659,9 +1796,11 @@ window.__ModuleLoader__.load({
                 subtitle: summary,
                 status: issues
                   ? badge('red', t('attention') + ' ' + issues, 'warn')
-                  : badge('blue', activity.length.toLocaleString()),
+                  : state.history?.rows?.length
+                    ? badge('blue', t('scanSessions') + ' ' + state.history.rows.length.toLocaleString())
+                    : badge('blue', activity.length.toLocaleString()),
               },
-              h(Journal, { activity, counts: stats.counts, refresh, busy }),
+              h(Journal, { activity, counts: stats.counts, refresh, busy, history: state.history }),
             ),
             trialForm(),
           )

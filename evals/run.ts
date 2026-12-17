@@ -25,6 +25,10 @@ export async function evaluate(extract: Extract = offline) {
         ) ||
         ['receipt', 'rollback', 'split', 'alias', 'mixed', 'inspect'].some((name) => k === 'learn-' + name) ||
         [
+          'idle-method',
+          'idle-hypothesis',
+          'idle-test',
+          'idle-declaration',
           'open-snapshot',
           'open-date',
           'open-count',

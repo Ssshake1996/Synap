@@ -32,6 +32,8 @@ import { authorize, consent } from '../client/trial.js'
 import { factGroups, factPage } from '../client/dashboard.js'
 import { Personal } from '../client/local.js'
 import { reuse } from '../client/economy.js'
+import { HistoryReader, type HistoryAPI } from './history.js'
+import { criteria } from '../client/digest.js'
 import { Connection, commands } from './connection.js'
 
 interface Session {
@@ -45,7 +47,7 @@ type Host = {
   get?: (name: string) => unknown
   on: (event: string, fn: (...a: any[]) => unknown, options?: object) => void
   effect: (fn: () => unknown, label: string) => void
-  sessionQuery: {
+  sessionQuery: HistoryAPI & {
     readEvent: (args: { sessionId: string; seq: number; after: number }) => Promise<{ events: Event[] }>
   }
   llm: {
@@ -59,50 +61,69 @@ type Host = {
   connection: { fetch: { register: (handler: object) => () => Promise<void> | void } }
 }
 
+async function ask(llm: Host['llm'], route: Route, signal: AbortSignal, input: unknown, system: string) {
+  signal.throwIfAborted()
+  if (!route.provider || !route.model) throw Error('No active model route')
+  const call = await llm.prepareCall({ ...route, maxTokens: 1300 }, signal)
+  signal.throwIfAborted()
+  const messages = [
+    {
+      role: 'user',
+      id: randomUUID(),
+      source: { kind: 'synap-extraction' },
+      content: [{ type: 'text', text: JSON.stringify(input) }],
+    },
+  ]
+  let text = '',
+    done = false
+  for await (const chunk of call.stream({
+    ...call.config,
+    system,
+    messages,
+    signal,
+  })) {
+    signal.throwIfAborted()
+    if (chunk.type === 'block-end' && chunk.block.type === 'text') text += chunk.block.text
+    if (chunk.type === 'finish') done = chunk.reason.kind === 'stop'
+  }
+  if (!done) throw Error('incomplete model reply')
+  try {
+    return JSON.parse(
+      text
+        .trim()
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/, ''),
+    )
+  } catch {
+    return null
+  }
+}
+export function classifyTurn(
+  llm: Host['llm'],
+  route: Route,
+  d: import('../client/digest.js').Digest,
+  signal: AbortSignal,
+) {
+  return ask(llm, { provider: route.provider, model: route.model }, signal, d, criteria)
+}
 export function hostModel(llm: Host['llm']): Extract {
   return async (input, route, signal) => {
-    signal.throwIfAborted()
-    if (!route.provider || !route.model) throw Error('No active model route')
-    const call = await llm.prepareCall({ ...route, maxTokens: 1300 }, signal)
-    signal.throwIfAborted()
-    const messages = [
-      {
-        role: 'user',
-        id: randomUUID(),
-        source: { kind: 'synap-extraction' },
-        content: [{ type: 'text', text: JSON.stringify(input) }],
-      },
-    ]
-    let text = '',
-      done = false
-    for await (const chunk of call.stream({
-      ...call.config,
-      system:
-        input.mode === 'comparison'
-          ? comparisonInstruction
-          : input.mode === 'diagnosis'
-            ? diagnosticInstruction
-            : input.mode === 'recovery'
-              ? repairInstruction
-              : input.topic === 'toolStatus' && input.evidence.some((o) => o.role === 'tool')
-                ? statusInstruction
-                : instruction,
-      messages,
+    const raw = await ask(
+      llm,
+      route,
       signal,
-    })) {
-      signal.throwIfAborted()
-      if (chunk.type === 'block-end' && chunk.block.type === 'text') text += chunk.block.text
-      if (chunk.type === 'finish') done = chunk.reason.kind === 'stop'
-    }
-    if (!done) throw Error('incomplete model reply')
-    let raw
+      input,
+      input.mode === 'comparison'
+        ? comparisonInstruction
+        : input.mode === 'diagnosis'
+          ? diagnosticInstruction
+          : input.mode === 'recovery'
+            ? repairInstruction
+            : input.topic === 'toolStatus' && input.evidence.some((o) => o.role === 'tool')
+              ? statusInstruction
+              : instruction,
+    )
     try {
-      raw = JSON.parse(
-        text
-          .trim()
-          .replace(/^```(?:json)?\s*/i, '')
-          .replace(/\s*```$/, ''),
-      )
       return input.mode === 'recovery'
         ? repairAnswer(input, raw)
         : input.topic === 'toolStatus' && input.evidence.some((o) => o.role === 'tool')
@@ -115,7 +136,17 @@ export function hostModel(llm: Host['llm']): Extract {
 }
 export function attach(ctx: Host, dir: string, url: string, key?: string) {
   const local = new Personal(join(dir, 'personal.sqlite'))
-  const inference = reuse(local, hostModel(ctx.llm))
+  const model = hostModel(ctx.llm)
+  const inference = reuse(local, async (input, route, signal) => {
+    if (!local.study.reserve()) throw Error('budget')
+    return model(input, route, signal)
+  })
+  const history = new HistoryReader(local, ctx.sessionQuery, async (input, signal) => {
+    const selector = ctx.get?.('agentDefaultModel') as { currentSelection?: () => Route } | undefined
+    const route = selector?.currentSelection?.()
+    if (!route?.provider || !route.model) throw Error('No active model route')
+    return classifyTurn(ctx.llm, route, input, signal)
+  })
   const { extract } = inference
   const context = new Map<string, string>()
   const scoped = new Map<string, Selection | null>()
@@ -135,6 +166,7 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
     key,
     () => !closed && !missing.size,
     () => {
+      history.cancel()
       scoped.clear()
       context.clear()
       inference.clear()
@@ -163,10 +195,14 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
     await Promise.allSettled(catchingUp.values())
     if (!closed && !missing.size) void pump()
     if (idle() && local.autoExtract) {
-      await local.drain(extract, undefined, idle, 1)
+      const remaining = local.study.remaining()
+      if (remaining) await local.drain(extract, undefined, idle, 1)
+      if (idle() && local.autoExtract && remaining === local.study.remaining() && (await history.tick(idle)))
+        schedule(500)
       if (
         idle() &&
         local.autoExtract &&
+        local.study.available() &&
         local.get(
           'SELECT 1 FROM issues i JOIN ownership w ON i.s=w.s WHERE w.library=? AND upto>done AND retry<=? LIMIT 1',
           local.library,
@@ -235,6 +271,7 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
     catchingUp.set(id, pending)
   }
   ctx.on('session/created', (s: Session) => {
+    history.wake(s.id)
     register(s, s.seq)
     recover(s.id, s.seq - 1)
   })
@@ -246,15 +283,18 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
       if (missing.has(s.id) || e.seq > local.seq(s.id)! + 1) recover(s.id, e.seq)
       else local.ingest(s.id, e, route ? { provider: route.provider, model: route.model } : undefined)
       if (local.privateMode(s.id)) {
+        history.cancel()
         scoped.delete(s.id)
         context.delete(s.id)
         inference.clear()
       }
       if (e.type === 'turn/start') {
+        history.cancel()
         active.add(s.id)
         local.cancelExtraction()
       }
       if (e.type === 'turn/end') {
+        history.wake(s.id)
         active.delete(s.id)
         scoped.delete(s.id)
         context.delete(s.id)
@@ -416,6 +456,7 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
           .map(messageText)
           .join('\n')
         if (text) {
+          history.wake(s.id)
           register(s, s.seq)
           if (local.legacy(s.id) && privateText(text)) local.protect(s.id)
           if (!local.privateMode(s.id) && !secret(text) && !/#synap-[a-f0-9]{8}-[AB]\b/.test(text)) {
@@ -537,6 +578,7 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
           } else consent(local, ref)
         }
         if (a.op === 'autoExtract') {
+          history.cancel()
           local.setAutoExtract(a.enabled)
           inference.clear()
           if (!a.enabled) {
@@ -569,6 +611,7 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
   schedule(30)
   return async () => {
     closed = true
+    history.cancel()
     clearTimeout(timer)
     local.cancelExtraction()
     clearInterval(network)

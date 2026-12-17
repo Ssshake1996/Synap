@@ -1,4 +1,5 @@
 import { extractClaims, learnArgs, reviewable } from '../shared/claims.js'
+import { Study, pendingStudy } from './study.js'
 import { LocalClaims } from './claims.js'
 import { decodeFrame, intents } from './frame.js'
 import { windows } from './comparison.js'
@@ -91,6 +92,7 @@ export class Personal {
   db: DatabaseSync
   readonly installation: string
   readonly claims: LocalClaims
+  readonly study: Study
   private reading = new Map<string, unknown>()
   private latest = new Map<string, string>()
   // At most the immediately preceding completed user turn, for explicit
@@ -200,6 +202,7 @@ export class Personal {
       }
     })
     this.claims = new LocalClaims(this)
+    this.study = new Study(this)
     this.installation = this.value('installation') || randomUUID()
     this.set('installation', this.installation)
   }
@@ -518,6 +521,11 @@ export class Personal {
         const completed = (d.reason?.kind ?? d.reason) === 'completed'
         const finished = !p.skipped && !p.marker && !p.ambiguous && completed && !Object.keys(p.calls).length
         this.reading.delete(s)
+        if (!this.privateMode(s)) {
+          if (p.skipped) this.study.handled(s, e.seq, 'paused')
+          else if (finished && this.get("SELECT 1 FROM scope_queue WHERE s=? AND state='staged'", s))
+            this.study.handled(s, e.seq)
+        }
         this.claims.finish(s, finished)
         const message = this.latest.get(s)
         this.prior.delete(s)
@@ -910,6 +918,7 @@ export class Personal {
             this.count('extractions')
             if (result.op === 'none' || result.op === 'support')
               return record(this, result.op === 'none' ? 'noMethod' : 'supported', s, topic)
+            this.study.handled(s, upto)
             const priorHash = j.hash || anchor?.hash
             if (result.op === 'withdraw') {
               record(this, 'withdrawn', s, topic)
@@ -1084,7 +1093,7 @@ export class Personal {
     const topic = (code: string) => problems[realTopic(code)] ?? '待核对'
     const matches = matchesQuery(query)
     const search = (rows: any[]) => rows.filter(matches).slice(0, limit)
-    const pending = search(
+    const activeIssues = search(
       this.rows(
         `SELECT i.s,group_concat(DISTINCT i.topic) topics,max(i.retry) retry,max(i.attempts) attempts ` +
           grouped +
@@ -1096,6 +1105,9 @@ export class Personal {
         attempts: r.attempts,
       })),
     )
+    const pending = [
+      ...new Map([...activeIssues, ...this.study.pending().filter(matches)].map((r) => [r.code, r])).values(),
+    ].slice(0, limit)
     const sending = search(
       this.rows(
         'SELECT o.topic,o.hash,o.body,min(o.created) created ' +
@@ -1145,6 +1157,7 @@ export class Personal {
       detail: details.get(hash),
     }))
     const scoped = this.claims.panel(matches, limit, !!query)
+    const studied = this.study.panel(limit, matches, !!query)
     const { team: omitted, stats, ...own } = base
     const { team: cached, states, jobs, queued: allJobs, ...counters } = stats
     const count = (key: string, from: string) => this.get('SELECT count(distinct ' + key + ') n ' + from).n
@@ -1152,6 +1165,7 @@ export class Personal {
       ...own,
       autoExtract: this.autoExtract,
       activity: recent(this),
+      history: studied.history,
       lastTrial:
         this.get(
           "SELECT o.created,o.state FROM outbox o JOIN sessions s ON o.s=s.s JOIN destination d ON d.request=o.request WHERE o.kind='trial' AND d.library=? AND s.private=0 ORDER BY o.created DESC LIMIT 1",
@@ -1161,16 +1175,16 @@ export class Personal {
       sending: [...scoped.sending.entries, ...sending].sort((a, b) => a.created - b.created).slice(0, limit),
       sent: [...scoped.sent.entries, ...sent].sort((a, b) => b.created - a.created).slice(0, limit),
       personal: Array.from(
-        { length: Math.max(scoped.personal.entries.length, own.personal.length) },
-        (_, i) => [scoped.personal.entries[i], own.personal[i]],
+        { length: Math.max(scoped.personal.entries.length, own.personal.length, studied.entries.length) },
+        (_, i) => [scoped.personal.entries[i], own.personal[i], studied.entries[i]],
       )
         .flat()
         .filter(Boolean)
         .slice(0, limit),
       stats: {
         ...counters,
-        personal: counters.personal + scoped.personal.total,
-        pending: count('i.s', grouped),
+        personal: counters.personal + scoped.personal.total + studied.total,
+        pending: this.get('SELECT count(*) n FROM (SELECT i.s ' + grouped + ' UNION ' + pendingStudy + ')').n,
         sending: count('o.hash', queued) + scoped.sending.total,
         sent: count('o.hash', posted) + scoped.sent.total,
       },

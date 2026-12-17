@@ -1,14 +1,16 @@
-# Synap 1.2.0-rc.3 · 内网团队知识库
+# Synap 1.2.0-rc.4 · 内网团队知识库
 
 **同样的模型、工具、权限和预算，团队用得越久，Agent 能否独立解决更多陌生问题，让已经会做的任务更快通过验收？** 这是 Synap 要用实际工作验证的目标。
 
 **[整体方案与知识更新图](DESIGN.md)**　从日常开发和测试学习，不要求先建项目表或领域分类。端侧提取，服务端巡检、纠错和比较更优办法。原始证据和个人环境事实留在本机。团队服务独立提供 MCP，DSH 是首个客户端。默认空库。
 
-[下载 1.2.0-rc.3](https://github.com/Ssshake1996/Synap/releases/tag/v1.2.0-rc.3) · [稳定版 1.0.0](https://github.com/Ssshake1996/Synap/releases/tag/v1.0.0) · [架构与数据流](ARCHITECTURE.md) · [验收范围](ACCEPTANCE.md) · [版本记录](CHANGELOG.md)
+[下载 1.2.0-rc.4](https://github.com/Ssshake1996/Synap/releases/tag/v1.2.0-rc.4) · [稳定版 1.0.0](https://github.com/Ssshake1996/Synap/releases/tag/v1.0.0) · [架构与数据流](ARCHITECTURE.md) · [验收范围](ACCEPTANCE.md) · [版本记录](CHANGELOG.md)
 
 **[中文部署与运维指南](DEPLOY.zh-CN.md)**　给运维或 Agent 从这里开始。团队长期使用建议选外置 PostgreSQL + pgvector。指南按场景列出配置、检查命令、预期结果、失败处理和恢复顺序。服务包解压后即可阅读。
 
-**1.2.0-rc.3 候选版**　[口语、陌生项目与组合实测](evals/CONVERSATIONS.md)涵盖提取、同步回放、来源撤回与误导。DSH 主 Agent 可以复核非标准说法，从共享操作名中寻找相关方法。跨来源组合会标为待验证。DSH 可以从混合语言会话中记录声明，关联相邻轮次，在新问题中区分团队要求、实际观测和待验证的假设。服务端沿修订依赖传播撤回。遇到反例、耗时上升、新能力时优先比较，平时在既有预算内少量抽检。建议只供参考，不自动运行命令。实测见[演化验收](ACCEPTANCE.md)和[项目知识实验](evals/LEARNING-C.md)。
+**1.2.0-rc.4 候选版**　重启后，插件在空闲时用 DSH 默认模型分析已完成会话的脱敏摘要。打开「我的处理记录」查看最近会话、跳过原因、剩余额度及重试状态。历史候选只在个人库展示，命令返回成功不会自动成为已验证方法。详见[新旧版本对照和真实样本限制](evals/IDLE.md)。
+
+[口语、陌生项目与组合实测](evals/CONVERSATIONS.md)涵盖提取、同步回放、来源撤回与误导。DSH 主 Agent 可以复核非标准说法，从共享操作名中寻找相关方法。跨来源组合会标为待验证。DSH 可以从混合语言会话中记录声明，关联相邻轮次，在新问题中区分团队要求、实际观测和待验证的假设。服务端沿修订依赖传播撤回。遇到反例、耗时上升、新能力时优先比较，平时在既有预算内少量抽检。建议只供参考，不自动运行命令。实测见[演化验收](ACCEPTANCE.md)和[项目知识实验](evals/LEARNING-C.md)。
 
 本版供内网试用。新协议仅提供 `/v2`。请把插件、服务端和反向代理作为一次升级处理。首次跨协议升级应准备离线插件包，详见[切换步骤](DEPLOY.zh-CN.md)。新机制依赖支持对照协议的工具。缺少可验证的独立读回时会停止提炼。模型可能遗漏观察或不给出有效参数，见[实测与局限](ACCEPTANCE.md)。
 
@@ -57,12 +59,12 @@ npm run accept
 
 | 拿到的文件 | 使用者 | 内容 |
 | --- | --- | --- |
-| `synap-server-1.2.0-rc.3.zip` | 运维 | 编译好的服务端、运行依赖、启动器、管理控制台、CLI、中文部署指南、自检、冷备份工具、反代示例。需安装 Node.js 24.11 或兼容的 24.x |
-| `dsh-synap-1.2.0-rc.3.tgz` | 成员 | DSH 适配器、客户端引擎、界面及默认服务地址 `https://synap.internal` |
-| `synap-source-1.2.0-rc.3.zip` | 开发与验收 | 源码、锁文件、测试、构建脚本和验收说明 |
-| `synap-pilot-1.2.0-rc.3.zip` | 试用评审 | 可离线运行的采集、验收和跨项目配对评分工具 |
+| `synap-server-1.2.0-rc.4.zip` | 运维 | 编译好的服务端、运行依赖、启动器、管理控制台、CLI、中文部署指南、自检、冷备份工具、反代示例。需安装 Node.js 24.11 或兼容的 24.x |
+| `dsh-synap-1.2.0-rc.4.tgz` | 成员 | DSH 适配器、客户端引擎、界面及默认服务地址 `https://synap.internal` |
+| `synap-source-1.2.0-rc.4.zip` | 开发与验收 | 源码、锁文件、测试、构建脚本和验收说明 |
+| `synap-pilot-1.2.0-rc.4.zip` | 试用评审 | 可离线运行的采集、验收和跨项目配对评分工具 |
 | `SHA256SUMS.txt` | 分发人员 | 对照可信交付渠道核验以上四个文件 |
-| `synap-updates-1.2.0-rc.3.zip` | 运维按需使用 | 同一入口分发的签名插件更新，部署后用 `doctor.js --updates` 检查 |
+| `synap-updates-1.2.0-rc.4.zip` | 运维按需使用 | 同一入口分发的签名插件更新，部署后用 `doctor.js --updates` 检查 |
 
 ## 在回环地址快速试用
 
@@ -116,7 +118,7 @@ node ops/supervise.mjs
 ```powershell
 $cli = Join-Path $env:LOCALAPPDATA 'Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
 if (!(Test-Path -LiteralPath $cli)) { throw '请先确认桌面版 DSH 实际安装目录' }
-$pkg = (Resolve-Path -LiteralPath '.\dsh-synap-1.2.0-rc.3.tgz' -ErrorAction Stop).Path
+$pkg = (Resolve-Path -LiteralPath '.\dsh-synap-1.2.0-rc.4.tgz' -ErrorAction Stop).Path
 & $cli plugin --profile desktop add $pkg --offline
 if ($LASTEXITCODE -ne 0) { throw '插件安装失败，请按部署指南第 7 节排查' }
 ```
