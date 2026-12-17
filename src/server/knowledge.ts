@@ -1,3 +1,4 @@
+import { LeadPatrol, leadDDL, editLead } from './leads.js'
 import { ClaimPatrol } from './claim-patrol.js'
 import { transferable } from './transfer.js'
 import { Exploration, exploreDDL, retireDependencies } from './explore.js'
@@ -9,6 +10,10 @@ import type { Embedding } from './embedding.js'
 import { sha } from '../shared/method.js'
 import {
   canonicalClaim,
+  sendSuggestion,
+  suggestion,
+  suggestionKey,
+  leadRefs,
   claimKey,
   claimSchema,
   describeClaim,
@@ -32,6 +37,7 @@ CREATE TABLE IF NOT EXISTS knowledge(
  project text NOT NULL, edition text NOT NULL, subject text NOT NULL,
  slot text NOT NULL,digest text UNIQUE NOT NULL,state text NOT NULL,source text NOT NULL,
  body jsonb,words text[] NOT NULL,refs text[] NOT NULL,space text,embedding vector);
+${leadDDL}
 CREATE INDEX IF NOT EXISTS knowledge_lookup ON knowledge(project,edition,subject);
 CREATE INDEX IF NOT EXISTS knowledge_search ON knowledge USING gin(words) WHERE state='active';
 CREATE INDEX IF NOT EXISTS knowledge_refs ON knowledge USING gin(refs) WHERE state='active';
@@ -57,6 +63,7 @@ export const moderation = z.strictObject({
   rev: z.int().positive(),
   action: z.enum(['keep', 'hide', 'delete', 'revise']),
   replacement: claimSchema.optional(),
+  lead: suggestion.optional(),
 })
 const archiveRow = z.strictObject({
   event: z.uuid(),
@@ -161,6 +168,7 @@ async function erase(q: Sql, row: Archived) {
 export class Knowledge {
   readonly explore: Exploration
   readonly patrol: ClaimPatrol
+  readonly leads: LeadPatrol
   constructor(
     private db: Store,
     private archive: string,
@@ -168,6 +176,7 @@ export class Knowledge {
   ) {
     this.explore = new Exploration(db)
     this.patrol = new ClaimPatrol(db)
+    this.leads = new LeadPatrol(db)
   }
   async recover(restoring: boolean) {
     if (!existsSync(this.archive)) {
@@ -194,23 +203,50 @@ export class Knowledge {
     )
     return stampSchema.parse(s)
   }
-  async changes(after: number) {
+  async recallLeads(raw: unknown) {
+    const { refs } = leadRefs.parse(raw)
+    const stamp = await this.stamp()
+    const pending = await this.leads.select(refs)
+    const latest = await this.stamp()
+    return {
+      ...stamp,
+      pending: latest.epoch === stamp.epoch && latest.sequence === stamp.sequence ? pending : [],
+    }
+  }
+  async changes(after: number, includeLeads = false) {
     const stamp = await this.stamp()
     const changes = await this.db.read(
-      `SELECT id,rev,seq::float8 AS seq,CASE WHEN state='active' THEN body END AS claim FROM knowledge
+      `SELECT id,rev,seq::float8 AS seq,CASE WHEN state='active' THEN body END AS claim,
+ CASE WHEN state='pending' AND source='idle' THEN body END AS lead FROM knowledge
    WHERE seq>$1 AND seq<=$2 ORDER BY seq LIMIT 128`,
       [after, stamp.sequence],
     )
-    return { ...stamp, changes }
+    return { ...stamp, changes: changes.map(({ lead, ...c }) => (includeLeads && lead ? { ...c, lead } : c)) }
   }
   async submit(raw: unknown) {
-    const a = submission.parse(raw),
-      c = canonicalClaim(a.claim),
-      digest = claimKey(c)
+    return this.storeEntry(submission.parse(raw))
+  }
+  async submitLead(raw: unknown) {
+    return this.storeEntry(sendSuggestion.parse(raw))
+  }
+  private async storeEntry(a: z.infer<typeof submission> | z.infer<typeof sendSuggestion>) {
+    const c = 'claim' in a ? canonicalClaim(a.claim) : null
+    const digest = 'lead' in a ? suggestionKey(a.lead) : claimKey(c!)
     return this.db.write(async (q) => {
       const [old] = await q('SELECT * FROM knowledge_receipts WHERE request=$1', [a.request])
       if (old) {
         if (old.origin !== a.origin || old.digest !== digest) return { status: 'invalid' }
+        if (
+          'lead' in a &&
+          old.node &&
+          !(
+            await q("SELECT 1 FROM knowledge WHERE id=$1 AND digest=$2 AND state='pending'", [
+              old.node,
+              digest,
+            ])
+          ).length
+        )
+          return { status: 'held', id: null }
         return { status: old.status, id: old.node }
       }
       const receipt = async (status: string, id: string | null) => {
@@ -225,13 +261,27 @@ export class Knowledge {
       }
       const [held] = await q('SELECT until_ms FROM knowledge_retired WHERE digest=$1', [digest])
       if (
-        a.at > Date.now() + 60000 ||
-        (held && (a.at <= Number(held.until_ms) || Date.now() <= Number(held.until_ms)))
+        (a.at ?? 0) > Date.now() + 60000 ||
+        (held && (a.at === null || a.at <= Number(held.until_ms) || Date.now() <= Number(held.until_ms)))
       )
         return receipt('held', null)
       const [exists] = await q('SELECT id,state FROM knowledge WHERE digest=$1', [digest])
-      if (exists) return receipt(exists.state === 'active' ? 'exists' : 'held', exists.id)
+      if (exists)
+        return receipt(exists.state === ('lead' in a ? 'pending' : 'active') ? 'exists' : 'held', exists.id)
       const id = randomUUID()
+      if ('lead' in a) {
+        await q(
+          `INSERT INTO knowledge(project,edition,subject,slot,digest,body,words,refs,id,rev,source,state)
+        VALUES('','','','',$1,$2,$3,'{}',$4,1,'idle','pending')`,
+          [digest, JSON.stringify(a.lead), lexemes([a.lead.summary]), id],
+        )
+        await q("INSERT INTO knowledge_history(id,rev,body,event) VALUES($1,1,$2,'candidate')", [
+          id,
+          JSON.stringify(a.lead),
+        ])
+        return receipt('published', id)
+      }
+      if (!c) throw Error('invalid claim')
       await q(
         `INSERT INTO knowledge(project,edition,subject,slot,digest,body,words,refs,id,rev,source,state)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,1,'declaration','active')`,
@@ -247,7 +297,7 @@ export class Knowledge {
     })
   }
   async govern(raw: unknown) {
-    const { id, rev, action, replacement } = moderation.parse(raw)
+    const { id, rev, action, replacement, lead } = moderation.parse(raw)
     return this.db.write(async (q) => {
       const [old] = await q("SELECT * FROM knowledge WHERE id=$1 AND rev=$2 AND state<>'deleted'", [id, rev])
       if (!old) throw Error('stale knowledge revision')
@@ -257,11 +307,24 @@ export class Knowledge {
           event: randomUUID(),
           at: Date.now(),
           id,
-          digests: [...new Set(history.map((r) => claimKey(canonicalClaim(r.body))))],
+          digests: [
+            ...new Set(
+              history.map((r) =>
+                old.source === 'idle'
+                  ? suggestionKey(suggestion.parse(r.body))
+                  : claimKey(canonicalClaim(r.body)),
+              ),
+            ),
+          ],
         })
         appendFileSync(this.archive, JSON.stringify(row) + '\n', { flush: true, mode: 0o600 })
         await erase(q, row)
+      } else if (old.source === 'idle') {
+        if (replacement || (action === 'revise') !== !!lead)
+          throw Error('expected abstract candidate revision')
+        await editLead(q, old, action, lead)
       } else {
+        if (lead) throw Error('unexpected candidate')
         if ((action === 'revise') !== !!replacement) throw Error('replacement required only for revision')
         await retireDependencies(q, id)
         const c = canonicalClaim(replacement ?? old.body)
@@ -306,6 +369,18 @@ export class Knowledge {
     })
   }
   async lookup(input: unknown, mode: 'flat' | 'graph' = 'graph'): Promise<KnowledgeResult> {
+    const a = querySchema.parse(input)
+    const found = await this.lookupClaims(a, mode)
+    if (a.transferOnly || ['stale', 'conflict'].includes(found.state)) return found
+    const pending = await this.leads.search(a.terms)
+    if (!pending.length) return found
+    const current = await this.stamp()
+    if (current.sequence !== found.sequence || current.epoch !== found.epoch)
+      return { ...current, state: 'stale', items: [], candidates: [], hypotheses: [], adviceOnly: true }
+    while (pending.length && Buffer.byteLength(JSON.stringify({ ...found, pending })) > 2800) pending.pop()
+    return pending.length ? { ...found, pending } : found
+  }
+  private async lookupClaims(input: unknown, mode: 'flat' | 'graph'): Promise<KnowledgeResult> {
     const a = querySchema.parse(input),
       stamp = await this.stamp()
     const result = (

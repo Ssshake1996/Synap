@@ -8,7 +8,7 @@ import { goals, searchRequest } from '../shared/plan.js'
 import { serviceMeta, Sync } from '../client/sync.js'
 import type { Personal } from '../client/local.js'
 
-export const pluginVersion = '1.2.0-rc.4'
+export const pluginVersion = '1.2.0-rc.5'
 export function serviceRoot(input: string) {
   const raw = input.trim()
   if (
@@ -29,7 +29,7 @@ const id = z.uuid(),
   revision = z.int().positive()
 const schema: Record<string, z.ZodType> = {
   knowledge_scoped: querySchema,
-  knowledge_search: searchRequest,
+  knowledge_search: searchRequest.extend({ terms: querySchema.shape.terms.optional() }),
   knowledge_get: z.strictObject({ id, revision: revision.optional() }),
   knowledge_related: z.strictObject({ id }),
   knowledge_plan: goals,

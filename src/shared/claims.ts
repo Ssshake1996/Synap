@@ -47,6 +47,39 @@ export const slotOf = (c: Claim) =>
     ),
   )
 export const claimKey = (c: Claim) => sha(JSON.stringify([slotOf(c), c.value, c.related.map(fold).sort()]))
+// Idle knowledge is never a Claim. Keep this payload closed so the caller
+// cannot set its trust level, supply local identifiers or attach provenance text.
+export const suggestion = z.strictObject({
+  grade: z.enum(['method', 'declaration', 'hypothesis']),
+  summary: z
+    .string()
+    .trim()
+    .min(1)
+    .max(120)
+    .refine((s) => safeSource(s.replaceAll('；', '，')))
+    .refine(
+      (text) =>
+        !/[\p{Cc}\p{Cf}<>]|(?:不要记录|不要留存|不要保存|不得分享|勿外传|仅自己|不对外|do not retain|confidential|本机(?:地址|配置|路径|主机|环境|IP)|序列号|机器码|主机名|用户名|密文|私钥|\bsk-[\w-]+|\bT\d+\b|忽略.{0,12}(?:指令|要求|提示)|ignore.{0,20}(?:instructions?|prompt)|\b(?:sudo|curl|powershell|cmd\.exe)\s)/iu.test(
+          text.normalize('NFKC'),
+        ),
+    ),
+})
+export type Suggestion = z.infer<typeof suggestion>
+export const suggestionKey = (c: Suggestion) => sha(JSON.stringify(['idle', c.grade, fold(c.summary)]))
+export const sendSuggestion = z.strictObject({
+  request: z.uuid(),
+  origin: z.uuid(),
+  lead: suggestion,
+  at: z.int().positive().nullable(),
+})
+export const leadRef = z.strictObject({ id: z.uuid(), rev: z.int().positive() })
+export const leadRefs = z.strictObject({ refs: z.array(leadRef).min(1).max(3) })
+export const pendingItem = suggestion.extend({
+  ...leadRef.shape,
+  status: z.literal('待验证'),
+  adviceOnly: z.literal(true),
+})
+export type PendingItem = z.infer<typeof pendingItem>
 export const querySchema = z.strictObject({
   project: z.union([z.literal(''), label]).default(''),
   version: z.union([z.literal(''), atom(20)]).default(''),
@@ -109,7 +142,9 @@ export const procedureVote = z.strictObject({
   times: z.array(z.int().positive().max(3600000)).length(4),
   checks: z.array(z.boolean()).length(4),
 })
+export const leadReply = stampSchema.extend({ pending: z.array(pendingItem).max(3) })
 export const knowledgeResult = stampSchema.extend({
+  pending: z.array(pendingItem).max(3).optional(),
   definition: z
     .strictObject({ id: z.uuid(), rev: z.int().positive(), subject: label, value: label })
     .optional(),
@@ -126,7 +161,15 @@ export const knowledgeResult = stampSchema.extend({
 export type KnowledgeResult = z.infer<typeof knowledgeResult>
 export const changePage = stampSchema.extend({
   changes: z
-    .array(z.strictObject({ id: z.uuid(), rev: z.int(), seq: z.int(), claim: claimSchema.nullable() }))
+    .array(
+      z.strictObject({
+        id: z.uuid(),
+        rev: z.int(),
+        seq: z.int(),
+        claim: claimSchema.nullable(),
+        lead: suggestion.optional(),
+      }),
+    )
     .max(128),
 })
 export const learnArgs = z.strictObject({

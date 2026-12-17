@@ -101,6 +101,7 @@ export class LocalClaims {
       "UPDATE scope_queue SET state='unverified' WHERE library=? AND state IN('published','exists')",
       this.l.library,
     )
+    this.l.leads.reset()
     this.l.run('DELETE FROM scope_cache WHERE library=?', this.l.library)
     this.l.set('scoped:' + this.l.library, '0')
   }
@@ -118,6 +119,8 @@ export class LocalClaims {
       for (const r of batch.changes) {
         if (r.seq <= n || r.seq > batch.sequence) throw Error('invalid change')
         n = r.seq
+        if (r.claim && r.lead) throw Error('ambiguous knowledge')
+        this.l.leads.apply(r.id, r.rev, r.lead)
         const c = r.claim
         const previous = this.l.get('SELECT digest FROM scope_cache WHERE library=? AND id=?', lib, r.id)
         if (previous && (!c || previous.digest !== claimKey(c)))

@@ -1,6 +1,10 @@
 import {
   fold,
   knowledgeResult,
+  leadReply,
+  leadRefs,
+  sendSuggestion,
+  type PendingItem,
   procedureVote,
   querySchema,
   submission,
@@ -50,6 +54,7 @@ export const serviceMeta = z
     dictVersion: z.string().min(1),
     protocol: z.literal(2),
     scopedKnowledge: z.boolean().optional(),
+    idleLeads: z.boolean().optional(),
     catalogCursor: z.int().nonnegative().default(0),
     timedBans: z.boolean().optional(),
     directPublication: z.boolean().optional(),
@@ -62,6 +67,7 @@ export class Sync {
   private readonly recent = new Map<string, { key: string; until: number }>()
   private timed = false
   scoped = false
+  idleLeads = false
   directPublication?: boolean
   private busy?: Promise<void>
   private controller = new AbortController()
@@ -109,6 +115,13 @@ export class Sync {
     this.directPublication = !!meta.directPublication
     this.timed = !!meta.timedBans
     this.scoped = !!meta.scopedKnowledge
+    this.idleLeads = !!meta.idleLeads
+    if (this.idleLeads && !l.value('leads:' + l.library)) {
+      l.tx(() => {
+        l.claims.reset()
+        l.set('leads:' + l.library, '1')
+      })
+    }
     if (this.timed) l.timedSnapshot()
     l.expireCooldowns()
     let reset = l.value('epoch') !== meta.epoch || Number(l.value('through')) > meta.cursor
@@ -310,7 +323,9 @@ export class Sync {
       library = l.library
     const pull = async () => {
       for (let page = 0; page < 16; page++) {
-        const data = await this.request('knowledge?after=' + l.claims.cursor)
+        const data = await this.request(
+          'knowledge?after=' + l.claims.cursor + (this.idleLeads ? '&leads=1' : ''),
+        )
         if (l.library !== library || l.claims.apply(data, l.value('epoch'))) break
       }
     }
@@ -341,7 +356,102 @@ export class Sync {
       )
       changed = true
     }
+    if (this.idleLeads)
+      for (const row of l.leads.pending()) {
+        if (
+          this.controller.signal.aborted ||
+          l.library !== library ||
+          !l.belongs(row.s) ||
+          l.privateMode(row.s)
+        )
+          continue
+        if (!l.get("SELECT 1 FROM lead_queue WHERE request=? AND state='queued'", row.request)) continue
+        const data = sendSuggestion.parse({
+          request: row.request,
+          origin: l.origin,
+          at: row.at,
+          lead: { summary: row.summary, grade: row.grade },
+        })
+        const reply = z
+          .strictObject({
+            status: z.enum(['published', 'exists', 'held', 'invalid']),
+            id: z.uuid().nullable().optional(),
+          })
+          .parse(await this.request('leads', data))
+        if (l.library !== library || l.privateMode(row.s) || this.controller.signal.aborted) return
+        if (!reply.id && ['published', 'exists'].includes(reply.status)) throw Error('missing lead id')
+        l.run(
+          "UPDATE lead_queue SET state=?,node=? WHERE request=? AND state='queued'",
+          reply.status,
+          reply.id ?? null,
+          row.request,
+        )
+        if (reply.id && ['published', 'exists'].includes(reply.status))
+          l.run(
+            "UPDATE lead_queue SET state='exists',node=? WHERE digest=? AND state='queued' AND s IN(SELECT s FROM ownership WHERE library=?)",
+            reply.id,
+            row.digest,
+            library,
+          )
+        changed = true
+      }
     if (changed) await pull()
+  }
+  // Refresh one page before the first step. Apply only if a parallel sync
+  // hasn't advanced or reset the feed while the response was in flight.
+  async refreshLeads(s: string) {
+    const l = this.local,
+      team = l.library,
+      epoch = l.value('epoch'),
+      after = l.claims.cursor
+    if (!this.idleLeads || !this.online || !team || !epoch || !l.belongs(s) || l.privateMode(s)) return
+    try {
+      const page = await this.request('knowledge?after=' + after + '&leads=1', undefined, 500)
+      if (
+        !this.controller.signal.aborted &&
+        l.library === team &&
+        epoch === l.value('epoch') &&
+        l.claims.cursor === after &&
+        page?.sequence > after
+      )
+        l.claims.apply(page, epoch)
+    } catch {
+      /* Offline selection never authorizes injection. */
+    }
+  }
+  async recallLeads(
+    s: string,
+    refs: { id: string; rev: number }[],
+    signal?: AbortSignal,
+  ): Promise<PendingItem[]> {
+    const l = this.local,
+      team = l.library
+    const safe = () =>
+      !!team &&
+      team === l.library &&
+      l.belongs(s) &&
+      !l.privateMode(s) &&
+      !this.mismatch &&
+      !signal?.aborted &&
+      !this.controller.signal.aborted
+    if (!this.idleLeads || !refs.length || !safe()) return []
+    try {
+      const input = leadRefs.parse({ refs })
+      const { epoch, sequence, pending } = leadReply.parse(
+        await this.request('leads/recall', input, 650, signal),
+      )
+      if (
+        !safe() ||
+        epoch !== l.value('epoch') ||
+        pending.some((t) => !refs.some((r) => r.id === t.id && r.rev === t.rev))
+      )
+        return []
+      if ((await this.request('validate', { epoch, sequence }, 400, signal))?.current !== true || !safe())
+        return []
+      return pending
+    } catch {
+      return []
+    }
   }
   async knowledge(s: string, query: KnowledgeQuery, signal?: AbortSignal): Promise<KnowledgeResult> {
     const l = this.local,

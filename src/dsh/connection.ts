@@ -51,6 +51,7 @@ export class Connection {
   status() {
     return {
       url: this.sync.endpoint,
+      idleLeads: this.sync.idleLeads,
       preset: this.preset,
       custom: !!this.local.value('service'),
       version: pluginVersion,

@@ -30,7 +30,8 @@ window.__ModuleLoader__.load({
       scanSessions: '近期会话',
       scanTitle: '最近会话分析',
       scanBudget: '近 24 小时可用调用',
-      scanNote: '仅本机可见。按会话展示最近一轮的判断，候选不自动共享。',
+      oldTeam: '当前服务未启用待验证知识同步，候选已留在本机排队。请联系管理员升级团队服务。',
+      scanNote: '处理记录仅本机可见。合规候选同步到团队库，标为待验证，由服务端巡检。',
       scanEmpty: '还没有可分析的完整对话',
       scanError: '部分历史读取失败，稍后自动重试。',
       scanRounds: '已分析轮次',
@@ -196,7 +197,7 @@ window.__ModuleLoader__.load({
       enter: '搜索个人知识或本机事实',
       search: '搜索',
       autoExtract: '自动提取知识',
-      extractOn: '空闲时用 DSH 模型分析新旧会话的脱敏摘要。历史候选仅存本机。',
+      extractOn: '空闲时用 DSH 模型分析新旧会话的脱敏摘要。合规候选自动共享，标为待验证。',
       extractOff: '已暂停。保留原有任务，暂停期间的内容不会补提。',
       last: '上次同步',
       jobs: '等待分析',
@@ -250,6 +251,7 @@ window.__ModuleLoader__.load({
       tip2: '有对照和验证结果的对话更有助于提取方法。',
       tip3: '只统计已收到回执的个人提交，查重跳过的不计入。',
       ref: '验证编号与修订（ID@版本）',
+      inbox_unverified: '待验证',
       inbox_pending: '旧版处理中',
       inbox_hold: '旧版处理中',
       inbox_published: '已发布',
@@ -289,7 +291,9 @@ window.__ModuleLoader__.load({
       scanSessions: 'Recent chats',
       scanTitle: 'Recent session analysis',
       scanBudget: 'Calls left in 24h',
-      scanNote: 'Local only. Last decision per chat. Candidates are not shared automatically.',
+      oldTeam:
+        'This service cannot sync unverified knowledge yet. Candidates stay queued locally. Ask the administrator to upgrade the service.',
+      scanNote: 'Receipts stay local. Eligible candidates sync as unverified for server review.',
       scanEmpty: 'No complete conversations to analyze yet',
       scanError: 'Some history could not be read. Retrying later.',
       scanRounds: 'Turns analyzed',
@@ -458,7 +462,7 @@ window.__ModuleLoader__.load({
       enter: 'Search personal methods or facts',
       search: 'Search',
       autoExtract: 'Auto-extract knowledge',
-      extractOn: 'Uses DSH when idle on sanitized summaries. Historical candidates stay local.',
+      extractOn: 'Uses DSH when idle on sanitized summaries. Eligible candidates are shared as unverified.',
       extractOff: 'Paused. Earlier tasks are saved. Content from the pause will be skipped.',
       last: 'Last sync',
       jobs: 'Pending analysis',
@@ -513,6 +517,7 @@ window.__ModuleLoader__.load({
       tip2: 'Try a controlled comparison and verify the result.',
       tip3: 'Only acknowledged contributions are counted.',
       ref: 'Trial reference (ID@revision)',
+      inbox_unverified: 'Unverified',
       inbox_pending: 'Legacy queue',
       inbox_hold: 'Legacy queue',
       inbox_published: 'Published',
@@ -1524,6 +1529,9 @@ window.__ModuleLoader__.load({
                   probe.changed && act('transfer', () => connect(true)),
                 ),
               ),
+            state.online &&
+              service.idleLeads === false &&
+              h('small', { className: 'sp-footnote' }, t('oldTeam')),
             h(Tools, { service, busy, online: state.online, reload: () => load({ op: 'refreshTools' }) }),
             h(
               'div',
@@ -1721,7 +1729,7 @@ window.__ModuleLoader__.load({
               : item.state
                 ? ['rejected', 'banned', 'stale'].includes(item.state)
                   ? 'red'
-                  : ['hold', 'pending'].includes(item.state)
+                  : ['hold', 'pending', 'unverified'].includes(item.state)
                     ? 'gold'
                     : 'teal'
                 : tab < 2

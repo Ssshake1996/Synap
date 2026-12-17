@@ -84,18 +84,18 @@ test('idle-declaration: user goal without tools, protected material cannot be pr
   await x.tick()
   const row = x.l.panel().personal[0]
   assert.equal('grade' in row && row.grade, labels['idle-declaration'][0])
-  assert.equal(x.l.panel('回执').stats.sending, 0)
+  assert.equal(x.l.panel('回执').stats.sending, 1)
   x.l.protect(x.session.id)
   assert.equal(x.l.panel().stats.personal, 0)
   x.l.close()
 })
-test('idle scan resumes at a distinct cursor, keeps one turn of context and never queues a historical upload', async () => {
+test('idle scan resumes at a distinct cursor, keeps one turn of context and queues a safe historical candidate once', async () => {
   const x = setup(turn(), async () => rule)
   x.l.register(x.session.id, x.events.length)
   await x.tick()
   assert.equal(x.calls(), 1)
   assert.equal(x.l.panel().stats.personal, 1)
-  assert.equal(x.l.panel().stats.sending, 0)
+  assert.equal(x.l.panel().stats.sending, 1)
   const other = new HistoryReader(x.l, x.api, async () => {
     throw Error('repeat')
   })

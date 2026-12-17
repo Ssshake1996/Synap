@@ -54,7 +54,12 @@ export async function execute(db: Catalog, input: unknown) {
   if (a.op === 'family') return db.concepts.decide(a.value)
   if (a.op === 'decision') return db.relations.decide(a.value)
   if (a.op === 'list') return db.queue()
-  if (a.op === 'patrol') return { ...(await db.claims.explore.stats()), ...(await db.claims.patrol.status()) }
+  if (a.op === 'patrol')
+    return {
+      ...(await db.claims.explore.stats()),
+      ...(await db.claims.patrol.status()),
+      leads: await db.claims.leads.status(),
+    }
   if (a.op === 'effort') return db.claims.explore.effort(a.value)
   if (a.op === 'stats') return db.stats()
   if (a.op === 'restore') return db.restore(a.id, a.revision, a.from)

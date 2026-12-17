@@ -265,6 +265,24 @@ test('DSH registers local learning and the team MCP, and rejects a deleted rule 
     return { agent, event, signal: AbortSignal.timeout(10000) }
   }
   await sync()
+  // The other contributor submits after this client has synchronized.
+  const summary = '缓存过期时独立检查回读版本。'
+  const lead = await db.claims.submitLead({
+    origin: randomUUID(),
+    request: randomUUID(),
+    lead: { grade: 'method', summary },
+    at: Date.now(),
+  })
+  const fresh = await start('为什么缓存过期时读到旧值？')
+  assert.ok(prompt.text(fresh).includes(summary))
+  assert.match(prompt.text(fresh), /【待验证】/)
+  const screen = await tools.get('mcp__synap__knowledge_search').execute({ terms: ['缓存过期'] }, fresh)
+  assert.equal(screen.pending[0].status, '待验证')
+  assert.equal(screen.methods.length, 0)
+  fresh.event('turn/end', { reason: 'completed' })
+  assert.ok(!prompt.text(await start('仅本地，缓存过期怎么办')).includes(summary))
+  await db.claims.govern({ id: lead.id, rev: 1, action: 'hide' })
+  assert.ok(!prompt.text(await start('缓存过期时读取版本？')).includes(summary))
   const multi = await start('雾桥 v3 讨论折页。\n回切时栅距应为七格。')
   assert.match(prompt.text(multi), /共 2 行/)
   assert.doesNotMatch(prompt.text(multi), /讨论折页|七格/)

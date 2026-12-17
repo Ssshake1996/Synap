@@ -1,4 +1,5 @@
 import { extractClaims, learnArgs, reviewable } from '../shared/claims.js'
+import { Leads } from './leads.js'
 import { Study, pendingStudy } from './study.js'
 import { LocalClaims } from './claims.js'
 import { decodeFrame, intents } from './frame.js'
@@ -93,6 +94,7 @@ export class Personal {
   readonly installation: string
   readonly claims: LocalClaims
   readonly study: Study
+  readonly leads: Leads
   private reading = new Map<string, unknown>()
   private latest = new Map<string, string>()
   // At most the immediately preceding completed user turn, for explicit
@@ -203,6 +205,7 @@ export class Personal {
     })
     this.claims = new LocalClaims(this)
     this.study = new Study(this)
+    this.leads = new Leads(this)
     this.installation = this.value('installation') || randomUUID()
     this.set('installation', this.installation)
   }
@@ -1158,6 +1161,7 @@ export class Personal {
     }))
     const scoped = this.claims.panel(matches, limit, !!query)
     const studied = this.study.panel(limit, matches, !!query)
+    const leads = this.leads.panel(matches, limit, !!query)
     const { team: omitted, stats, ...own } = base
     const { team: cached, states, jobs, queued: allJobs, ...counters } = stats
     const count = (key: string, from: string) => this.get('SELECT count(distinct ' + key + ') n ' + from).n
@@ -1172,8 +1176,12 @@ export class Personal {
           this.library,
         ) ?? null,
       pending,
-      sending: [...scoped.sending.entries, ...sending].sort((a, b) => a.created - b.created).slice(0, limit),
-      sent: [...scoped.sent.entries, ...sent].sort((a, b) => b.created - a.created).slice(0, limit),
+      sending: [...leads.sending.entries, ...scoped.sending.entries, ...sending]
+        .sort((a, b) => a.created - b.created)
+        .slice(0, limit),
+      sent: [...leads.sent.entries, ...scoped.sent.entries, ...sent]
+        .sort((a, b) => b.created - a.created)
+        .slice(0, limit),
       personal: Array.from(
         { length: Math.max(scoped.personal.entries.length, own.personal.length, studied.entries.length) },
         (_, i) => [scoped.personal.entries[i], own.personal[i], studied.entries[i]],
@@ -1185,8 +1193,8 @@ export class Personal {
         ...counters,
         personal: counters.personal + scoped.personal.total + studied.total,
         pending: this.get('SELECT count(*) n FROM (SELECT i.s ' + grouped + ' UNION ' + pendingStudy + ')').n,
-        sending: count('o.hash', queued) + scoped.sending.total,
-        sent: count('o.hash', posted) + scoped.sent.total,
+        sending: count('o.hash', queued) + scoped.sending.total + leads.sending.total,
+        sent: count('o.hash', posted) + scoped.sent.total + leads.sent.total,
       },
     }
   }

@@ -164,7 +164,7 @@ export class HistoryReader {
       request.throwIfAborted()
       if (!current()) return
       const r = decide(input, answer)
-      study.finish(id, p.cursor, t.end, r, r.reason, more)
+      study.finish(id, p.cursor, t.end, r, r.reason, more, t.events.at(-1)?.time)
     } catch (e) {
       if (!current()) return
       const reason = e instanceof Error && e.message === 'No active model route' ? 'route' : 'model'

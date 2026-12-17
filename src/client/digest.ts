@@ -201,6 +201,5 @@ export function decide(d: Digest, raw: unknown): Decision {
     /[\r\n<>@`\\/]|T\d+|[a-z\d_-]{14}/i.test(r.summary)
   )
     return abstain
-  if (r.kind === 'method' && !d.tools.length && !d.assistant.length) return abstain
   return { ...r, kind: r.kind, reason: reasons[r.kind] }
 }

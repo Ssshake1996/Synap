@@ -218,6 +218,7 @@ export class Catalog {
       protocol: 2,
       timedBans: true,
       scopedKnowledge: true,
+      idleLeads: true,
       directPublication: true,
     }
   }

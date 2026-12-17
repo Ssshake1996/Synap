@@ -13,7 +13,7 @@ const grades = {
 export const pendingStudy = `SELECT p.s FROM learning_progress p JOIN ownership w USING(s) JOIN sessions x USING(s)
  WHERE x.private=0 AND w.library=(SELECT v FROM kv WHERE k='library') AND p.state IN ('queued','retry','reading','budget')`
 
-// Records never enter outbox or the team cache. A progress row is also a short
+// Only a screened abstract note can be staged for the team. A progress row is also a short
 // lease, so another desktop cannot charge a second call for the same window.
 export class Study {
   constructor(private l: Personal) {
@@ -65,7 +65,15 @@ export class Study {
     this.l.register(s, n)
     this.l.run('INSERT OR IGNORE INTO learning_progress(s,updated) VALUES(?,?)', s, Date.now())
   }
-  finish(s: string, cursor: number, next: number, r: Decision | undefined, reason: string, more: boolean) {
+  finish(
+    s: string,
+    cursor: number,
+    next: number,
+    r: Decision | undefined,
+    reason: string,
+    more: boolean,
+    observedAt?: number,
+  ) {
     this.l.tx(() => {
       const updated = Date.now()
       const changed = this.l.run(
@@ -94,6 +102,12 @@ export class Study {
           r.summary,
           updated,
         )
+        this.l.leads.stage(
+          s,
+          id,
+          updated,
+          observedAt && Number.isSafeInteger(observedAt) && observedAt > 0 ? observedAt : null,
+        )
         if (!inserted.changes) {
           this.l.run("UPDATE learning_progress SET reason='repeat' WHERE s=?", s)
           this.l.run("UPDATE learning_receipts SET reason='repeat' WHERE s=? AND seq=?", s, next)
@@ -109,7 +123,7 @@ export class Study {
       .map((r) => ({ text: '会话分析', code: sha(r.s).slice(0, 8), retry: r.retry, attempts: r.attempts }))
   }
   panel(limit: number, matches: (r: { text: string }) => boolean, search: boolean) {
-    const from = ` FROM learning_notes n JOIN ownership w USING(s) JOIN sessions x USING(s) WHERE x.private=0 AND w.library=?`
+    const from = ` FROM learning_notes n JOIN ownership w USING(s) JOIN sessions x USING(s) WHERE x.private=0 AND w.library=? AND NOT EXISTS (SELECT 1 FROM lead_queue q WHERE q.s=n.s AND q.fingerprint=n.fingerprint AND q.state IN ('held','retired','invalid'))`
     const entries = this.l
       .rows(
         'SELECT n.fingerprint,n.grade,n.summary,max(n.created) created' +
