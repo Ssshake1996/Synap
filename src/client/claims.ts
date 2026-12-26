@@ -358,7 +358,7 @@ export class LocalClaims {
     if (!projects.size && pairs.some((r) => r.project === '')) projects.add('')
     if (projects.size !== 1) return
     const editions = pairs.filter((r) => projects.has(r.project) && r.edition && mentions(text, r.edition))
-    if (!editions.length && !/\b[vr]?\d+(?:\.\d+)*\b/i.test(text))
+    if (!editions.length && !/(?:\b[vr]\d+(?:\.\d+)*\b|\b\d+\.\d+\b|(?:版本|version)\s*\d+)/i.test(text))
       editions.push(...pairs.filter((r) => projects.has(r.project) && !r.edition))
     if (editions.length !== 1) return
     const { project, edition } = editions[0]
@@ -372,7 +372,20 @@ export class LocalClaims {
       .map((r): string => r.subject)
       .filter((k) => mentions(text, k))
       .sort((a, b) => b.length - a.length)
-    if (!terms.length || terms.length > 4) return
+    if (!terms.length) {
+      const reverse = this.l
+        .rows(
+          `SELECT DISTINCT subject,json_extract(body,'$.value') AS value FROM scope_cache WHERE library=? AND project=? AND edition=? AND json_extract(body,'$.kind')='definition'`,
+          lib,
+          project,
+          edition,
+        )
+        .filter((r) => mentions(text, fold(r.value)))
+      const names = [...new Set<string>(reverse.map((r) => r.subject))]
+      if (names.length !== 1) return
+      return { project, version: edition, terms: names, purpose: 'explain' }
+    }
+    if (terms.length > 4) return
     return { project, version: edition, terms }
   }
 }

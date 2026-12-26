@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { usage, chain, signature, describeUsage } from './usage.js'
 import { sha } from './method.js'
 
 // Labels denote shared concepts, never paths, account handles or user-supplied executable text.
@@ -31,8 +32,19 @@ export const claimSchema = z.strictObject({
 })
 export type Claim = z.infer<typeof claimSchema>
 export const fold = (s: string) => s.normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' ')
+export function deniedName(c: Claim) {
+  return (
+    c.kind === 'definition' &&
+    /^(?:不|非|未|否认|并非|并不|无关|never\b|not\b|no\b|(?:is|are|do|does|did) not\b)/iu.test(
+      fold(c.predicate),
+    )
+  )
+}
 export function canonicalClaim(input: unknown): Claim {
   const c = claimSchema.parse(input)
+  // A model should encode explicit denials as counterexamples. Guard direct
+  // clients supplying a negated alias predicate before computing any keys.
+  if (deniedName(c)) c.kind = 'counterexample'
   c.related = [
     ...new Map(c.related.filter((k) => fold(k) !== fold(c.subject)).map((k) => [fold(k), k])).values(),
   ].sort()
@@ -41,15 +53,21 @@ export function canonicalClaim(input: unknown): Claim {
 export const slotOf = (c: Claim) =>
   sha(
     JSON.stringify(
-      [c.project, c.version, c.subject, c.kind, c.kind === 'definition' ? '' : c.predicate, c.condition].map(
-        fold,
-      ),
+      [
+        c.project,
+        c.version,
+        c.subject,
+        deniedName(c) ? 'counterexample' : c.kind,
+        c.kind === 'definition' && !deniedName(c) ? '' : c.predicate,
+        c.condition,
+      ].map(fold),
     ),
   )
 export const claimKey = (c: Claim) => sha(JSON.stringify([slotOf(c), c.value, c.related.map(fold).sort()]))
 // Idle knowledge is never a Claim. Keep this payload closed so the caller
 // cannot set its trust level, supply local identifiers or attach provenance text.
 export const suggestion = z.strictObject({
+  usage: usage.optional(),
   grade: z.enum(['method', 'declaration', 'hypothesis']),
   summary: z
     .string()
@@ -65,11 +83,14 @@ export const suggestion = z.strictObject({
     ),
 })
 export type Suggestion = z.infer<typeof suggestion>
-export const suggestionKey = (c: Suggestion) => sha(JSON.stringify(['idle', c.grade, fold(c.summary)]))
+export const suggestionKey = (c: Suggestion) =>
+  sha(c.usage ? 'use:' + signature(c.usage) : JSON.stringify(['idle', c.grade, fold(c.summary)]))
 export const sendSuggestion = z.strictObject({
   request: z.uuid(),
   origin: z.uuid(),
-  lead: suggestion,
+  lead: suggestion.refine(
+    (s) => !s.usage || (s.grade === 'hypothesis' && s.summary === describeUsage(s.usage)),
+  ),
   at: z.int().positive().nullable(),
 })
 export const leadRef = z.strictObject({ id: z.uuid(), rev: z.int().positive() })
@@ -81,6 +102,7 @@ export const pendingItem = suggestion.extend({
 })
 export type PendingItem = z.infer<typeof pendingItem>
 export const querySchema = z.strictObject({
+  purpose: z.enum(['auto', 'explain', 'compare', 'diagnose']).optional(),
   project: z.union([z.literal(''), label]).default(''),
   version: z.union([z.literal(''), atom(20)]).default(''),
   given: z.array(atom(48)).max(6).optional(),
@@ -144,6 +166,24 @@ export const procedureVote = z.strictObject({
 })
 export const leadReply = stampSchema.extend({ pending: z.array(pendingItem).max(3) })
 export const knowledgeResult = stampSchema.extend({
+  explanation: z
+    .strictObject({
+      status: z.enum(['single', 'alternatives']),
+      entries: z
+        .array(
+          z.strictObject({
+            id: z.uuid(),
+            rev: z.int().positive(),
+            subject: label,
+            value: atom(64),
+            condition: claimSchema.shape.condition,
+          }),
+        )
+        .min(1)
+        .max(6),
+    })
+    .optional(),
+  chain: chain.optional(),
   pending: z.array(pendingItem).max(3).optional(),
   definition: z
     .strictObject({ id: z.uuid(), rev: z.int().positive(), subject: label, value: label })
@@ -199,7 +239,7 @@ export const learnInstruction = `提取用户明确声明的团队知识。保�
 每条按原文定位。line 从1开始。contextLine 本行填0。project、version 仅明确时填写，缺失填空字符串。subject 是讨论对象。predicate 为原文中连续的属性或关系词，不拼接分散的片段。value 取完整结论，保留数量、否定和阈值。condition 取完整适用条件，无则空字符串。related 仅填显式依赖，默认 []。
 逐项反查整条消息和后文，问句、被否定的说法、未定要求和事后撤回均不写入。不要把适用条件省略成通用规则。含多个限制时完整保留，不清楚就跳过。condition 不重复 subject，保留限定词，优先取条件本身。
 切分复查。subject 已标明对象时，condition 取整条声明中的限定短语，可能前置。predicate 只取受约束的名词，动词及其否定、数量单位都保留在 value。若 X 要求为 Y，属性取 X 要求。若要求 X 为 Y，属性只取 X。两者取值都从 Y 开始，不重复属性名、要求或系词。禁止截掉至少、不得等限定词。英语中 requires 表示约束，勿单独当成属性。跨行请在提取前检查末行有没有修正或撤回前面的内容。
-先判断信息用途。步骤和结果分开。下列示例只解释结构。
+明确否定某种词义用 counterexample 并保留否定，绝不作为肯定定义。先判断信息用途。步骤和结果分开。下列示例只解释结构。
 procedure 说明如何检查或处理。例“团队做法，交班在换班时核验方式为交叉复读记录”取 subject=交班，predicate=核验方式，value=交叉复读记录，condition=换班时，related=[]。
 rule 只写应达到的结果、限制或阈值。related 必须有明确的另一术语引用，步骤、属性、结果都不填入 related。
 definition 代号映射。例“X2 表示 到站确认”应取 subject=X2，predicate=表示，value=到站确认，related=["到站确认"]。value 只含目标术语。

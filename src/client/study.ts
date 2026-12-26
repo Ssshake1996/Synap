@@ -1,6 +1,8 @@
 import type { Personal } from './local.js'
 import { sha } from '../shared/method.js'
-import type { decide } from './digest.js'
+import { projection, type Digest, type decide } from './digest.js'
+import { initObjects, updateObjects, positions } from './objects.js'
+import { describeUsage, signature } from '../shared/usage.js'
 
 const day = 86400000
 const allowance = 60
@@ -36,6 +38,7 @@ export class Study {
  CREATE TRIGGER IF NOT EXISTS learning_private AFTER UPDATE OF private ON sessions
  WHEN new.private=1 BEGIN DELETE FROM learning_progress WHERE s=new.s; DELETE FROM learning_handled WHERE s=new.s; END;
  `)
+    initObjects(l)
   }
   remaining() {
     return Math.max(
@@ -65,6 +68,22 @@ export class Study {
     this.l.register(s, n)
     this.l.run('INSERT OR IGNORE INTO learning_progress(s,updated) VALUES(?,?)', s, Date.now())
   }
+  invalidate(s: string, upto: number) {
+    this.l.tx(() => {
+      const items = this.l.rows(
+        `SELECT q.request,q.fingerprint,q.node FROM usage_origin u JOIN lead_queue q USING(s,fingerprint)
+       WHERE s=? AND upto=? AND q.state NOT IN('retired','held','invalid')`,
+        s,
+        upto,
+      )
+      for (const item of items) {
+        this.l.run('INSERT OR IGNORE INTO usage_correction VALUES(?,?)', item.request, this.l.library)
+        this.l.run("UPDATE lead_queue SET state='retired' WHERE request=?", item.request)
+        if (item.node) this.l.leads.apply(item.node, 0)
+      }
+      this.l.run('DELETE FROM role_mention WHERE s=? AND seq=?', s, upto)
+    })
+  }
   finish(
     s: string,
     cursor: number,
@@ -73,6 +92,7 @@ export class Study {
     reason: string,
     more: boolean,
     observedAt?: number,
+    context?: { input: Digest; proof: string },
   ) {
     this.l.tx(() => {
       const updated = Date.now()
@@ -91,6 +111,62 @@ export class Study {
       if (next > cursor) this.l.run('INSERT OR IGNORE INTO learning_receipts VALUES(?,?,?)', s, next, reason)
       if (!r) return
       this.l.count('extractions')
+      const p = context && projection(context.input)
+      const bindings = p && positions(this.l, p)
+      if (p) updateObjects(this.l, p.snapshots)
+      if (r.patterns?.length && context && p) {
+        const spellings = new Map([...p.hidden].map(([k, v]) => [v, sha(JSON.stringify([k]))]))
+        const groups = r.patterns
+        for (const [i, key] of context.input.goal.entries()) {
+          const hash = spellings.get(key)
+          if (hash) {
+            const roles = groups.flatMap((x) =>
+              (x.pairs ?? []).flatMap(([a, b]) => [
+                ...(key === a ? [{ role: x.usage.role, peer: spellings.get(b), side: 'from' }] : []),
+                ...(key === b ? [{ role: x.usage.peer, peer: spellings.get(a), side: 'to' }] : []),
+              ]),
+            )
+            this.l.run(
+              'INSERT OR REPLACE INTO role_mention VALUES(?,?,?,?,?,?)',
+              s,
+              next,
+              i,
+              hash,
+              JSON.stringify(roles),
+              bindings?.refs.get(key) ?? null,
+            )
+          }
+        }
+        for (const { usage } of groups) {
+          const id = sha('use:' + signature(usage))
+          const summary = describeUsage(usage)
+          this.l.run(
+            "INSERT OR IGNORE INTO learning_notes VALUES(?,?,'hypothesis',?,?)",
+            s,
+            id,
+            summary,
+            updated,
+          )
+          this.l.run(
+            `INSERT INTO usage_origin VALUES(?,?,?,?,?) ON CONFLICT(s,fingerprint) DO UPDATE SET upto=excluded.upto,proof=excluded.proof,body=excluded.body
+            WHERE EXISTS(SELECT 1 FROM lead_queue WHERE s=? AND fingerprint=? AND state IN ('retired','held'))`,
+            s,
+            id,
+            next,
+            context.proof,
+            JSON.stringify(usage),
+            s,
+            id,
+          )
+          this.l.leads.stage(
+            s,
+            id,
+            updated,
+            observedAt && Number.isSafeInteger(observedAt) && observedAt > 0 ? observedAt : null,
+          )
+        }
+        return
+      }
       // An isolated test result belongs in the processing journal only.
       if (r.kind !== 'none' && r.kind !== 'verified') {
         const id = sha(JSON.stringify([r.kind, r.summary.normalize('NFKC').replace(/\s+/g, '')]))

@@ -259,6 +259,7 @@ export class Personal {
       if (!before) {
         this.run("UPDATE ownership SET library=? WHERE library=''", team)
         this.run("UPDATE scope_queue SET library=? WHERE library=''", team)
+        this.run("UPDATE usage_correction SET library=? WHERE library=''", team)
         this.run("UPDATE destination SET library=? WHERE library=''", team)
         this.run("UPDATE activity SET library=? WHERE library=''", team)
       } else {
@@ -361,6 +362,7 @@ export class Personal {
       this.run("DELETE FROM evidence WHERE s=? AND topic IN ('@tools','toolStatus')", row.s)
       this.run('DELETE FROM tool_patterns WHERE s=?', row.s)
       this.run('DELETE FROM proof_queue WHERE s=?', row.s)
+      this.run('DELETE FROM role_mention WHERE s=?', row.s)
       this.cancel.get(row.s)?.abort()
       this.run('UPDATE sessions SET private=1 WHERE s=?', row.s)
       this.run("DELETE FROM outbox WHERE s=? AND state='queued'", row.s)

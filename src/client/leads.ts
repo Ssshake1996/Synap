@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { fold, lexemes, safeSource, suggestion, suggestionKey, type Suggestion } from '../shared/claims.js'
 import type { Personal } from './local.js'
+import { orderCards, type Card } from '../shared/usage.js'
 
 const source = ` FROM lead_queue q JOIN ownership w USING(s) JOIN sessions x USING(s)
  JOIN learning_notes n ON n.s=q.s AND n.fingerprint=q.fingerprint
@@ -21,7 +22,9 @@ export class Leads {
  CREATE INDEX IF NOT EXISTS lead_digest ON lead_cache(library,digest);
  CREATE TABLE IF NOT EXISTS lead_words(library TEXT,word TEXT,id TEXT,
  PRIMARY KEY(library,word,id), FOREIGN KEY(library,id) REFERENCES lead_cache(library,id) ON DELETE CASCADE);
- CREATE INDEX IF NOT EXISTS lead_by_id ON lead_words(library,id);`)
+ CREATE INDEX IF NOT EXISTS lead_by_id ON lead_words(library,id);
+ CREATE TABLE IF NOT EXISTS usage_cache(library TEXT,id TEXT,body TEXT NOT NULL,
+ PRIMARY KEY(library,id),FOREIGN KEY(library,id) REFERENCES lead_cache(library,id) ON DELETE CASCADE);`)
     // RC4 recorded analysis time only. A null observation time can enter an
     // empty library, but can never satisfy a post-deletion freshness check.
     if (!l.value('leadMigration'))
@@ -40,7 +43,12 @@ export class Leads {
       fingerprint,
     )
     if (!n || l.privateMode(s)) return
-    const lead = suggestion.safeParse({ grade: n.grade, summary: n.summary })
+    const use = l.get('SELECT body FROM usage_origin WHERE s=? AND fingerprint=?', s, fingerprint)
+    const lead = suggestion.safeParse({
+      grade: n.grade,
+      summary: n.summary,
+      ...(use ? { usage: JSON.parse(use.body) } : {}),
+    })
     if (!lead.success) return
     const digest = suggestionKey(lead.data)
     const old = l.get('SELECT id FROM lead_cache WHERE library=? AND digest=?', n.library, digest)
@@ -58,11 +66,14 @@ export class Leads {
       old?.id ?? null,
     )
   }
-  pending() {
+  pending(structured = true) {
     return this.l.rows(
-      `SELECT q.request,q.s,q.at,q.digest,n.summary,n.grade` +
+      `SELECT q.request,q.s,q.at,q.digest,n.summary,n.grade,
+        (SELECT body FROM usage_origin u WHERE u.s=q.s AND u.fingerprint=q.fingerprint) AS pattern` +
         source +
-        " AND q.state='queued' ORDER BY q.created LIMIT 16",
+        " AND q.state='queued'" +
+        (structured ? '' : ' AND pattern IS NULL') +
+        ' ORDER BY q.created LIMIT 16',
       this.l.library,
     )
   }
@@ -80,6 +91,7 @@ export class Leads {
     if (prior) l.run('DELETE FROM lead_cache WHERE library=? AND id=?', lib, id)
     if (!lead) return
     l.run('INSERT INTO lead_cache VALUES(?,?,?,?)', lib, id, rev, digest)
+    if (lead.usage) l.run('INSERT INTO usage_cache VALUES(?,?,?)', lib, id, JSON.stringify(lead.usage))
     l.run(
       'INSERT OR IGNORE INTO lead_words SELECT ?,value,? FROM json_each(?)',
       lib,
@@ -101,17 +113,46 @@ export class Leads {
       this.l.library,
     )
   }
+  nominate(concepts: string[] = []) {
+    // Derive a query exclusively from team-issued labels, never raw model input.
+    if (!concepts.length || concepts.some((x) => !safeSource(x))) return
+    const known = this.l.rows(
+      `SELECT DISTINCT c.word FROM lead_words c JOIN usage_cache u USING(library,id)
+      WHERE library=? AND word IN (SELECT value FROM json_each(?)) LIMIT 4`,
+      this.l.library,
+      JSON.stringify(tokens(concepts.join(' '))),
+    )
+    if (!known.length) return
+    return {
+      project: '',
+      version: '',
+      purpose: 'diagnose' as const,
+      terms: known.map((x) => x.word as string),
+    }
+  }
   match(text: string): { id: string; rev: number }[] {
     if (!safeSource(text) || text.length > 2048) return []
     const keys = tokens(fold(text))
     if (!keys.length) return []
-    return this.l.rows(
-      `SELECT c.id,c.rev FROM lead_words w JOIN lead_cache c USING(library,id)
+    const results = this.l.rows(
+      `SELECT c.id,c.rev,u.body FROM lead_words w JOIN lead_cache c USING(library,id)
+ LEFT JOIN usage_cache u USING(library,id)
  WHERE w.library=? AND word IN (SELECT value FROM json_each(?))
- GROUP BY c.id,c.rev ORDER BY count(*) DESC,c.id LIMIT 3`,
+ GROUP BY c.id,c.rev ORDER BY count(*) DESC,c.id LIMIT 16`,
       this.l.library,
       JSON.stringify(keys),
     )
+    const choices: Card[] = results
+      .filter((r) => r.body)
+      .map((r) => ({ id: r.id, rev: r.rev, usage: JSON.parse(r.body) }))
+    const path = results[0]?.body ? orderCards(choices) : []
+    if (path.length === 2 && !path.some((x) => x.usage.negative)) {
+      const extra = choices.find(
+        (c) => !c.usage.negative && !path.some((x) => x.usage.offers === c.usage.offers),
+      )
+      if (extra) path.push(extra)
+    }
+    return (path.length >= 2 ? path : results.slice(0, 3)).map(({ id, rev }) => ({ id, rev }))
   }
   panel(matches: (r: { text: string }) => boolean, limit: number, search: boolean) {
     const l = this.l

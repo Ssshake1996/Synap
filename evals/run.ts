@@ -36,6 +36,10 @@ export async function evaluate(extract: Extract = offline) {
           'scope-version',
           'free-procedure',
           'split-rule',
+          'implicit-gloss',
+          'implicit-positions',
+          'implicit-trajectory',
+          'implicit-chain',
         ].includes(k),
     ),
   )

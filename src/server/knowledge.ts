@@ -1,4 +1,12 @@
 import { LeadPatrol, leadDDL, editLead } from './leads.js'
+import {
+  MissingDefinition,
+  connectUsage,
+  chainOf,
+  dependencies,
+  invalidateUsage,
+  retraction,
+} from './usage.js'
 import { ClaimPatrol } from './claim-patrol.js'
 import { transferable } from './transfer.js'
 import { Exploration, exploreDDL, retireDependencies } from './explore.js'
@@ -9,6 +17,7 @@ import type { Sql, Store } from './storage.js'
 import type { Embedding } from './embedding.js'
 import { sha } from '../shared/method.js'
 import {
+  deniedName,
   canonicalClaim,
   sendSuggestion,
   suggestion,
@@ -64,6 +73,7 @@ export const moderation = z.strictObject({
   action: z.enum(['keep', 'hide', 'delete', 'revise']),
   replacement: claimSchema.optional(),
   lead: suggestion.optional(),
+  requires: dependencies.optional(),
 })
 const archiveRow = z.strictObject({
   event: z.uuid(),
@@ -136,7 +146,10 @@ async function disputes(q: Sql, c: Claim, id: string) {
 }
 async function invalidateDisputed(q: Sql, c: Claim, id: string) {
   const conflicts = await disputes(q, c, id)
-  for (const row of conflicts) await retireDependencies(q, row.id)
+  for (const row of conflicts) {
+    await retireDependencies(q, row.id)
+    await invalidateUsage(q, row.id)
+  }
 }
 async function erase(q: Sql, row: Archived) {
   const written = await q(
@@ -160,6 +173,7 @@ async function erase(q: Sql, row: Archived) {
     [row.id, row.digests],
   )
   for (const r of rows) {
+    await invalidateUsage(q, r.id)
     await retireDependencies(q, r.id)
     await q('UPDATE knowledge_history SET body=NULL WHERE id=$1', [r.id])
     await q("INSERT INTO knowledge_history(id,rev,event) VALUES($1,$2,'delete')", [r.id, r.rev])
@@ -227,12 +241,40 @@ export class Knowledge {
     return this.storeEntry(submission.parse(raw))
   }
   async submitLead(raw: unknown) {
-    return this.storeEntry(sendSuggestion.parse(raw))
+    try {
+      return await this.storeEntry(sendSuggestion.parse(raw))
+    } catch (error) {
+      if (error instanceof MissingDefinition) return { status: 'held', id: null }
+      throw error
+    }
+  }
+  async retract(raw: unknown) {
+    const { correct, origin } = retraction.parse(raw)
+    return this.db.write(async (q) => {
+      const [receipt] = await q('SELECT * FROM knowledge_receipts WHERE request=$1', [correct])
+      if (receipt && receipt.origin !== origin) return { accepted: false }
+      await q('INSERT INTO usage_retractions VALUES($1,$2) ON CONFLICT DO NOTHING', [correct, origin])
+      if (receipt?.status === 'published') {
+        const [row] = await q(
+          `SELECT id,rev,body,digest FROM knowledge WHERE id=$1 AND state='pending' AND body ? 'usage'`,
+          [receipt.node],
+        )
+        if (row) await editLead(q, row, 'hide')
+      }
+      return { accepted: true }
+    })
   }
   private async storeEntry(a: z.infer<typeof submission> | z.infer<typeof sendSuggestion>) {
     const c = 'claim' in a ? canonicalClaim(a.claim) : null
     const digest = 'lead' in a ? suggestionKey(a.lead) : claimKey(c!)
     return this.db.write(async (q) => {
+      if (
+        'lead' in a &&
+        a.lead.usage &&
+        (await q('SELECT 1 FROM usage_retractions WHERE request=$1 AND origin=$2', [a.request, a.origin]))
+          .length
+      )
+        return { status: 'held', id: null }
       const [old] = await q('SELECT * FROM knowledge_receipts WHERE request=$1', [a.request])
       if (old) {
         if (old.origin !== a.origin || old.digest !== digest) return { status: 'invalid' }
@@ -279,6 +321,7 @@ export class Knowledge {
           id,
           JSON.stringify(a.lead),
         ])
+        if (a.lead.usage) await connectUsage(q, { id, rev: 1 }, a.lead.usage)
         return receipt('published', id)
       }
       if (!c) throw Error('invalid claim')
@@ -297,7 +340,8 @@ export class Knowledge {
     })
   }
   async govern(raw: unknown) {
-    const { id, rev, action, replacement, lead } = moderation.parse(raw)
+    const { id, rev, action, replacement, lead, requires } = moderation.parse(raw)
+    if (requires && (!lead?.usage || action !== 'revise')) throw Error('usage revision required')
     return this.db.write(async (q) => {
       const [old] = await q("SELECT * FROM knowledge WHERE id=$1 AND rev=$2 AND state<>'deleted'", [id, rev])
       if (!old) throw Error('stale knowledge revision')
@@ -322,11 +366,14 @@ export class Knowledge {
       } else if (old.source === 'idle') {
         if (replacement || (action === 'revise') !== !!lead)
           throw Error('expected abstract candidate revision')
-        await editLead(q, old, action, lead)
+        if (old.state === 'stale' && (action === 'keep' || (action === 'revise' && !requires)))
+          throw Error('missing independent basis')
+        await editLead(q, old, action, lead, requires)
       } else {
         if (lead) throw Error('unexpected candidate')
         if ((action === 'revise') !== !!replacement) throw Error('replacement required only for revision')
         await retireDependencies(q, id)
+        await invalidateUsage(q, id)
         const c = canonicalClaim(replacement ?? old.body)
         if (
           old.project !== fold(c.project) ||
@@ -372,11 +419,18 @@ export class Knowledge {
     const a = querySchema.parse(input)
     const found = await this.lookupClaims(a, mode)
     if (a.transferOnly || ['stale', 'conflict'].includes(found.state)) return found
-    const pending = await this.leads.search(a.terms)
+    const expand = mode === 'graph' && a.purpose !== 'explain'
+    if (found.explanation) return found
+    const pending = await this.leads.search(a.terms, expand)
     if (!pending.length) return found
     const current = await this.stamp()
     if (current.sequence !== found.sequence || current.epoch !== found.epoch)
       return { ...current, state: 'stale', items: [], candidates: [], hypotheses: [], adviceOnly: true }
+    const chain = expand ? chainOf(pending) : undefined
+    if (chain) {
+      const path = { ...found, pending, chain }
+      return Buffer.byteLength(JSON.stringify(path)) <= 2800 ? path : found
+    }
     while (pending.length && Buffer.byteLength(JSON.stringify({ ...found, pending })) > 2800) pending.pop()
     return pending.length ? { ...found, pending } : found
   }
@@ -410,6 +464,45 @@ export class Knowledge {
       return response
     }
     if (a.transferOnly) return suggest()
+    if (a.purpose === 'explain') {
+      // A definition is independently readable. Never follow a naming
+      // reference into a procedure or combine several readings as one fact.
+      if (keys.length !== 1) return result('insufficient')
+      const names = await this.db.read(
+        `SELECT DISTINCT subject FROM knowledge
+        WHERE project=$1 AND edition=$2 AND state='active' AND body->>'kind'='definition'
+        AND (subject=$3 OR lower(body->>'value')=$3) LIMIT 7`,
+        [project, version, keys[0]],
+      )
+      if (!names.length) return result('unknown')
+      if (names.length > 6) return result('insufficient')
+      const rows = await this.db.read(
+        `SELECT id,rev,body FROM knowledge WHERE project=$1 AND edition=$2 AND state='active'
+        AND subject=ANY($3::text[]) AND body->>'kind'='definition' ORDER BY subject,digest LIMIT 7`,
+        [project, version, names.map((x) => x.subject)],
+      )
+      if (rows.length > 6) return result('insufficient')
+      const entries: NonNullable<KnowledgeResult['explanation']>['entries'] = []
+      for (const row of rows) {
+        const c: Claim = row.body
+        if (c.condition && !given?.includes(fold(c.condition))) continue
+        if (deniedName(c)) return result('conflict')
+        if (c.related.some((x) => fold(x) !== fold(c.value))) return result('insufficient')
+        const blocked = await disputes(this.db.read, c, row.id)
+        if (blocked.some((x) => x.blocked || x.body.kind !== 'definition' || deniedName(x.body)))
+          return result('conflict')
+        entries.push({ id: row.id, rev: row.rev, subject: c.subject, value: c.value, condition: c.condition })
+      }
+      if (!entries.some((x) => [fold(x.subject), fold(x.value)].includes(keys[0])))
+        return result('insufficient')
+      const current = await this.stamp()
+      if (current.epoch !== stamp.epoch || current.sequence !== stamp.sequence) return result('stale')
+      const response = knowledgeResult.parse({
+        ...result(entries.length === 1 ? 'match' : 'insufficient'),
+        explanation: { status: entries.length === 1 ? 'single' : 'alternatives', entries },
+      })
+      return Buffer.byteLength(JSON.stringify(response)) <= 2800 ? response : result('insufficient')
+    }
     let vec: string | null = null
     if (this.vectors) {
       try {

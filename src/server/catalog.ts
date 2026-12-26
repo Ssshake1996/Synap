@@ -219,6 +219,7 @@ export class Catalog {
       timedBans: true,
       scopedKnowledge: true,
       idleLeads: true,
+      implicitUsage: true,
       directPublication: true,
     }
   }

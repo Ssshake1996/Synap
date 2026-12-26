@@ -1,7 +1,11 @@
-import { decide, digest, type Digest } from '../client/digest.js'
+import { deniedName } from '../shared/claims.js'
+import { decide, digest, projection, type Digest } from '../client/digest.js'
+import { positions } from '../client/objects.js'
+import { termName } from '../shared/usage.js'
 import type { Personal } from '../client/local.js'
 import { messageText, privateText, type Event } from '../client/observe.js'
 import { pendingStudy } from '../client/study.js'
+import { sha } from '../shared/method.js'
 
 type Header = {
   id: string
@@ -111,6 +115,29 @@ export class HistoryReader {
     const p = study.progress(id)
     if (!p || p.retry > Date.now()) return
     const turns = completed(events, l)
+    const proof = (i: number, list = turns) => {
+      const prior = list[i - 1],
+        t = list[i]
+      return sha(
+        JSON.stringify([
+          prior &&
+          !prior.skip &&
+          l.get('SELECT reason FROM learning_handled WHERE s=? AND seq=?', id, prior.end)?.reason !== 'paused'
+            ? prior.events
+            : null,
+          t.events,
+        ]),
+      )
+    }
+    const ends = new Map(turns.map((t, i) => [t.end, i]))
+    for (const row of l.rows(
+      `SELECT DISTINCT u.upto,u.proof FROM usage_origin u JOIN lead_queue q USING(s,fingerprint)
+      WHERE u.s=? AND q.state NOT IN('held','invalid','retired')`,
+      id,
+    )) {
+      const i = ends.get(row.upto)
+      if (i === undefined || turns[i].skip || proof(i) !== row.proof) study.invalidate(id, row.upto)
+    }
     const next = turns.findIndex((t) => t.end > p.cursor)
     if (next < 0) {
       if (p.state !== 'done') study.finish(id, p.cursor, p.cursor, undefined, 'unfinished', false)
@@ -127,11 +154,39 @@ export class HistoryReader {
       return
     }
     const previous = turns[next - 1]
-    const input = digest(
+    const input: Digest = digest(
       t.events,
       previous && !previous.skip && handled(previous.end) !== 'paused' ? previous.events : undefined,
     )
+    const projected = projection(input)!
+    const known: { slot: string; term: string }[] = []
+    for (const [word, slot] of projected.hidden) {
+      if (!input.goal.includes(slot) || !termName.safeParse(word).success || projected.blocked.has(word))
+        continue
+      const candidates = l.rows(
+        `SELECT body FROM scope_cache WHERE library=? AND project='' AND edition='' AND subject=? AND json_extract(body,'$.kind') IN('definition','counterexample') LIMIT 2`,
+        l.library,
+        word.toLowerCase(),
+      )
+      if (candidates.length === 1) {
+        const c = JSON.parse(candidates[0].body)
+        if (
+          c.kind === 'definition' &&
+          !deniedName(c) &&
+          !c.condition &&
+          !c.related.length &&
+          word === c.subject
+        )
+          known.push({ slot, term: c.subject })
+      }
+      if (known.length === 4) break
+    }
+    if (known.length) input.known = known
+    const { observations } = positions(l, projected)
+    if (observations.length) input.bindings = observations
+    while (Buffer.byteLength(JSON.stringify(input)) > 8192 && input.tools.length) input.tools.shift()
     if (Buffer.byteLength(JSON.stringify(input)) > 8192) throw Error('summary size')
+    const digestBefore = proof(next)
     const now = Date.now(),
       lease = now + 105000
     if (
@@ -163,8 +218,67 @@ export class HistoryReader {
       const answer = await this.infer(input, request)
       request.throwIfAborted()
       if (!current()) return
-      const r = decide(input, answer)
-      study.finish(id, p.cursor, t.end, r, r.reason, more, t.events.at(-1)?.time)
+      const attempted =
+        answer &&
+        typeof answer === 'object' &&
+        'uses' in answer &&
+        Array.isArray(answer.uses) &&
+        answer.uses.length > 0
+      const several = new Set(input.goal.filter((x) => /^T\d+$/.test(x))).size >= 2
+      let r: ReturnType<typeof decide> | undefined
+      try {
+        r = decide(input, answer)
+      } catch (e) {
+        if (!attempted && !several) throw e
+      }
+      // Spend at most one extra unit, on the same lease and deadline. Never
+      // retry an abstention or promote malformed text into a declaration.
+      if (
+        (attempted || (several && (!r || r.kind === 'method' || r.kind === 'hypothesis'))) &&
+        !r?.patterns?.length &&
+        current() &&
+        lease - Date.now() > 30000 &&
+        Buffer.byteLength(JSON.stringify(input)) < 8100 &&
+        study.reserve()
+      ) {
+        l.count('modelCalls')
+        try {
+          const candidate = await this.infer({ ...input, retry: true }, request)
+          request.throwIfAborted()
+          if (!current()) return
+          const repair = decide(input, candidate)
+          if (repair.patterns?.length) r = repair
+          else if (!r && repair.kind === 'none') r = repair
+        } catch (e) {
+          if (!r || request.aborted || !current()) throw e
+          // Preserve a previously screened summary if the optional structure call failed.
+        }
+      }
+      if (!r) throw Error('invalid usage response')
+      if (r.patterns?.length || projected.snapshots.length) {
+        const checked = await this.api.readSession!(id)
+        if (!current()) return
+        if (checked.events.length > 100000 || checked.events.some((e, i) => e.seq !== i))
+          throw Error('history format')
+        const list = completed(checked.events, l)
+        if (
+          checked.session.id !== id ||
+          restricted(checked.session) ||
+          protectedData(checked.session) ||
+          checked.inheritedEventCount ||
+          checked.events.some(blocked) ||
+          !list[next] ||
+          list[next].skip ||
+          digestBefore !== proof(next, list)
+        ) {
+          l.run("UPDATE learning_progress SET state='retry',retry=0 WHERE s=? AND retry=?", id, lease)
+          return
+        }
+      }
+      study.finish(id, p.cursor, t.end, r, r.reason, more, t.events.at(-1)?.time, {
+        input,
+        proof: digestBefore,
+      })
     } catch (e) {
       if (!current()) return
       const reason = e instanceof Error && e.message === 'No active model route' ? 'route' : 'model'

@@ -41,12 +41,12 @@ with tempfile.TemporaryDirectory(prefix="ship-",dir=work) as tmp:
     subprocess.run(cmd+["ci","--omit=dev","--ignore-scripts","--no-fund","--no-audit","--prefer-offline"],cwd=tmp,check=True)
     with archive(server) as z:
         include(z,Path(tmp)/"node_modules","node_modules")
-        for f in [*docs,"scripts/update-key.pub","plugin/README.md","dist/server","dist/shared","console","ops/backup.mjs","ops/supervise.mjs","ops/nginx.conf.example"]:
+        for f in [*docs,"DESIGN-0.12-CONCEPTS.zh-CN.md","DESIGN-0.13-IMPLICIT-LEARNING.zh-CN.md","evals/IMPLICIT.md","evals/implicit-results.json","scripts/update-key.pub","plugin/README.md","dist/server","dist/shared","console","ops/backup.mjs","ops/supervise.mjs","ops/nginx.conf.example"]:
             include(z,f,f)
         include(z,"ops/start.cmd","start.cmd")
 source = release / f"synap-source-{version}.zip"
 with archive(source) as z:
-    for f in [*docs,"AGENTS.md","RELEASE_NOTES.md",".github/workflows","console","src","tests","fixtures","evals","examples","scripts","ops","plugin","tsconfig.json","tsconfig.dev.json",".prettierrc.json",".gitignore"]:
+    for f in [*docs,"DESIGN-0.12-CONCEPTS.zh-CN.md","DESIGN-0.13-IMPLICIT-LEARNING.zh-CN.md","AGENTS.md","RELEASE_NOTES.md",".github/workflows","console","src","tests","fixtures","evals","examples","scripts","ops","plugin","tsconfig.json","tsconfig.dev.json",".prettierrc.json",".gitignore"]:
         include(z,f,f)
 kit = subprocess.check_output(["node","scripts/pack-pilot.mjs"],text=True,encoding="utf8")
 stage = Path(kit.strip().split()[-1]).resolve()

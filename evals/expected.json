@@ -31,5 +31,9 @@
   "rebind-device": ["state", null, "renewBinding"],
   "read-after-write": ["data", null, "applyValue"],
   "patch-target": ["tests", null, "patchTarget"],
-  "same-method-new-project": ["cache", "applyValue", "invalidateEntry"]
+  "same-method-new-project": ["cache", "applyValue", "invalidateEntry"],
+  "implicit-gloss": ["Logical Unit Number", "逻辑单元号"],
+  "implicit-positions": [4,16],
+  "implicit-trajectory": ["same","different","unknown"],
+  "implicit-chain": ["relation","scope","outcome"]
 }

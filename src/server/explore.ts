@@ -69,14 +69,22 @@ async function touch(q: Sql, id: string) {
   await q("UPDATE knowledge SET seq=nextval('knowledge_seq') WHERE id=$1 AND state='active'", [id])
 }
 // Invalidate all transitively dependent revisions in the same transaction.
-// Do not cap this closure at the two-hop retrieval depth.
+// Do not cap this closure at the two-hop retrieval depth. A direct naming
+// assertion remains independently explainable when a rule about its target
+// changes. The revision-pinned link still blocks use of the old rule, and
+// all indirect dependents are invalidated.
 export async function retireDependencies(q: Sql, id: string) {
   await q(
     `WITH RECURSIVE affected(id) AS (
  SELECT $1::uuid UNION SELECT l.src FROM affected d JOIN knowledge_links l ON l.dst=d.id
  JOIN knowledge k ON k.id=l.src AND l.src_rev=k.rev WHERE k.state='active')
  UPDATE knowledge SET state='stale',seq=nextval('knowledge_seq')
- WHERE id<>$1 AND state='active' AND id IN (SELECT id FROM affected)`,
+ WHERE id<>$1 AND state='active' AND id IN (SELECT id FROM affected)
+ AND NOT (
+   body->>'kind'='definition' AND cardinality(refs)=1 AND refs[1]=lower(body->>'value')
+   AND EXISTS (SELECT 1 FROM knowledge endpoint
+     WHERE endpoint.id=$1 AND endpoint.body->>'kind'='rule' AND endpoint.subject=knowledge.refs[1])
+ )`,
     [id],
   )
   await q('UPDATE explorations SET expires=now(),experiment=NULL WHERE a=$1 OR b=$1', [id])

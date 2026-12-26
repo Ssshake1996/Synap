@@ -55,6 +55,7 @@ export const serviceMeta = z
     protocol: z.literal(2),
     scopedKnowledge: z.boolean().optional(),
     idleLeads: z.boolean().optional(),
+    implicitUsage: z.boolean().optional(),
     catalogCursor: z.int().nonnegative().default(0),
     timedBans: z.boolean().optional(),
     directPublication: z.boolean().optional(),
@@ -68,6 +69,7 @@ export class Sync {
   private timed = false
   scoped = false
   idleLeads = false
+  implicitUsage = false
   directPublication?: boolean
   private busy?: Promise<void>
   private controller = new AbortController()
@@ -116,6 +118,7 @@ export class Sync {
     this.timed = !!meta.timedBans
     this.scoped = !!meta.scopedKnowledge
     this.idleLeads = !!meta.idleLeads
+    this.implicitUsage = !!meta.implicitUsage
     if (this.idleLeads && !l.value('leads:' + l.library)) {
       l.tx(() => {
         l.claims.reset()
@@ -331,6 +334,15 @@ export class Sync {
     }
     await pull()
     let changed = false
+    if (this.implicitUsage) {
+      for (const item of l.rows('SELECT request FROM usage_correction WHERE library=? LIMIT 16', library)) {
+        if (l.library !== library || this.controller.signal.aborted) return
+        const result = await this.request('contributions', { origin: l.origin, correct: item.request })
+        if (result?.accepted === true)
+          l.run('DELETE FROM usage_correction WHERE request=? AND library=?', item.request, library)
+        changed = true
+      }
+    }
     for (const row of l.claims.pending()) {
       if (
         this.controller.signal.aborted ||
@@ -357,7 +369,7 @@ export class Sync {
       changed = true
     }
     if (this.idleLeads)
-      for (const row of l.leads.pending()) {
+      for (const row of l.leads.pending(this.implicitUsage)) {
         if (
           this.controller.signal.aborted ||
           l.library !== library ||
@@ -370,14 +382,18 @@ export class Sync {
           request: row.request,
           origin: l.origin,
           at: row.at,
-          lead: { summary: row.summary, grade: row.grade },
+          lead: {
+            summary: row.summary,
+            grade: row.grade,
+            ...(row.pattern ? { usage: JSON.parse(row.pattern) } : {}),
+          },
         })
         const reply = z
           .strictObject({
             status: z.enum(['published', 'exists', 'held', 'invalid']),
             id: z.uuid().nullable().optional(),
           })
-          .parse(await this.request('leads', data))
+          .parse(await this.request(row.pattern ? 'contributions' : 'leads', data))
         if (l.library !== library || l.privateMode(row.s) || this.controller.signal.aborted) return
         if (!reply.id && ['published', 'exists'].includes(reply.status)) throw Error('missing lead id')
         l.run(
@@ -443,6 +459,7 @@ export class Sync {
       if (
         !safe() ||
         epoch !== l.value('epoch') ||
+        pending.length !== refs.length ||
         pending.some((t) => !refs.some((r) => r.id === t.id && r.rev === t.rev))
       )
         return []
@@ -486,6 +503,22 @@ export class Sync {
       )
         return empty
       if (result.state !== 'match' && result.items.length) return empty
+      if (result.explanation) {
+        const { entries, status } = result.explanation
+        const single = entries.length === 1
+        if (
+          q.transferOnly ||
+          q.purpose !== 'explain' ||
+          q.terms.length !== 1 ||
+          result.items.length ||
+          result.chain ||
+          single !== (status === 'single') ||
+          (single ? 'match' : 'insufficient') !== result.state ||
+          entries.some((e) => e.condition && !q.given?.map(fold).includes(fold(e.condition))) ||
+          !entries.some((e) => [fold(e.subject), fold(e.value)].includes(fold(q.terms[0])))
+        )
+          return empty
+      }
       if (
         result.definition &&
         (q.transferOnly ||

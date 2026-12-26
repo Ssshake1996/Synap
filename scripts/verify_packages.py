@@ -84,7 +84,9 @@ with zipfile.ZipFile(root / pilot) as z:
     for line in z.read("SHA256SUMS.txt").decode("utf8").splitlines():
         digest,name = line.split()
         require(hashlib.sha256(z.read(name)).hexdigest() == digest,name)
-required = {"DESIGN.md", "src/server/knowledge.ts", "src/shared/claims.ts", "src/client/claims.ts",
+required = {"DESIGN.md", "DESIGN-0.12-CONCEPTS.zh-CN.md", "DESIGN-0.13-IMPLICIT-LEARNING.zh-CN.md",
+            "src/client/objects.ts", "src/shared/usage.ts", "src/server/usage.ts", "tests/implicit.test.ts",
+            "evals/implicit-dsh.mjs", "evals/implicit-live.mjs", "evals/implicit-transfer.mjs", "evals/implicit-inputs.ts", "evals/IMPLICIT.md", "evals/implicit-results.json", "src/server/knowledge.ts", "src/shared/claims.ts", "src/client/claims.ts",
             "src/server/explore.ts", "tests/evolution.test.ts", "tests/scope.test.ts", "evals/LEARNING-C.md",
             "evals/evolution-model.mjs", "evals/learning-report.mjs", "scripts/project-env.ps1", "src/client/frame.ts", "src/client/comparison.ts","src/server/concepts.ts","src/shared/learning.ts","fixtures/recorded-frames.json","tests/open.test.ts","evals/mixed.json","evals/open-model.mjs","examples/open.ts","src/server/doctor.ts","tests/chinese.test.ts","src/shared/language.ts","fixtures/chinese.json","AGENTS.md","tests/publication.test.ts","src/server/agent.ts","src/shared/intranet.ts","scripts/sign-bundle.mjs","scripts/update-key.pub","evals/transfer.ts","tests/rc2.test.ts","tests/dashboard.test.ts","src/client/dashboard.ts","fixtures/continuations.json", ".github/workflows/ci.yml", ".github/workflows/release.yml",
             "fixtures/business.json", "fixtures/diagnosis.json", "examples/replay.ts",

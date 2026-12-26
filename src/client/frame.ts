@@ -83,12 +83,16 @@ const switches = [
   ...Array.from({ length: 32 }, (_, i) => 'fact:' + (i + 1)),
 ]
 export const toolArgs = z.strictObject({
+  purpose: z
+    .enum(['auto', 'explain', 'diagnose', 'compare'])
+    .optional()
+    .describe('只问词义填 explain，多种释义需消歧。排查填 diagnose，对照填 compare。'),
   concepts: z
     .array(z.string().trim().min(1).max(32))
     .max(4)
     .optional()
     .describe(
-      '当前实际目标的方法短名。二次选择时只允许与当前对象和目的相符的候选原名。相似的通用动作不足以证明相关，无匹配请填 []。',
+      '当前实际目标的方法短名或可迁移的抽象角色和检查动作。勿填实例、编号、路径和日志。二次选择时只允许与当前对象和目的相符的候选原名。相似的通用动作不足以证明相关，无匹配请填 []。',
     ),
   observations: z
     .array(z.strictObject({ role: assertion, condition: z.string().trim().min(1).max(48) }))

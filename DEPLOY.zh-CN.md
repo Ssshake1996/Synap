@@ -1,4 +1,4 @@
-# Synap 1.2.0-rc.5 部署与运维
+# Synap 1.2.0-rc.6 部署与运维
 
 ## 已有环境切换至 1.2
 
@@ -30,18 +30,18 @@
 
 ## 2. 准备发布文件
 
-1. 从 [1.2 候选版发布页](https://github.com/Ssshake1996/Synap/releases/tag/v1.2.0-rc.5) 获取文件，按公司流程送入内网。离线运行不访问 GitHub。
+1. 从 [1.2 候选版发布页](https://github.com/Ssshake1996/Synap/releases/tag/v1.2.0-rc.6) 获取文件，按公司流程送入内网。离线运行不访问 GitHub。
 2. 安装 Node.js 24.x，验收版本为 24.11.1。用 `node --version` 确认。数据库工具只在外置库运维时需要。
-3. 在同一下载目录对照 `SHA256SUMS.txt` 核对所用文件。四种文件都在时可执行 `sha256sum -c SHA256SUMS.txt`，Windows 可逐个用 `Get-FileHash -Algorithm SHA256 -LiteralPath .\synap-server-1.2.0-rc.5.zip`。签名更新包的核验见第 5 节。
+3. 在同一下载目录对照 `SHA256SUMS.txt` 核对所用文件。四种文件都在时可执行 `sha256sum -c SHA256SUMS.txt`，Windows 可逐个用 `Get-FileHash -Algorithm SHA256 -LiteralPath .\synap-server-1.2.0-rc.6.zip`。签名更新包的核验见第 5 节。
 4. 将服务包解压到**新版本目录**。以下命令均在该目录执行，先检查 `node dist/server/doctor.js --help`。应看到用法和 `--team`。服务包带生产依赖，不要在离线机重新执行 npm 安装。
 
 | 文件 | 放在哪里 |
 | --- | --- |
-| `synap-server-1.2.0-rc.5.zip` | 服务器。解压后应有 `dist/server/main.js`、`ops`、`console`、`node_modules` 和本指南 |
-| `dsh-synap-1.2.0-rc.5.tgz` | 成员安装的插件。首次分发保留 tgz |
-| `synap-updates-1.2.0-rc.5.zip` | 可选。反代的独立静态目录，仅含签名清单与哈希命名的 tgz |
-| `synap-source-1.2.0-rc.5.zip` | 开发者。源码构建与测试见 `AGENTS.md` |
-| `synap-pilot-1.2.0-rc.5.zip` | 可选试用评估。不得把真实会话放入分发目录 |
+| `synap-server-1.2.0-rc.6.zip` | 服务器。解压后应有 `dist/server/main.js`、`ops`、`console`、`node_modules` 和本指南 |
+| `dsh-synap-1.2.0-rc.6.tgz` | 成员安装的插件。首次分发保留 tgz |
+| `synap-updates-1.2.0-rc.6.zip` | 可选。反代的独立静态目录，仅含签名清单与哈希命名的 tgz |
+| `synap-source-1.2.0-rc.6.zip` | 开发者。源码构建与测试见 `AGENTS.md` |
+| `synap-pilot-1.2.0-rc.6.zip` | 可选试用评估。不得把真实会话放入分发目录 |
 
 下面的目录与域名均为示例。用服务账号创建和持有数据目录及归档目录，确保仅该账号和受信任管理员可读写。程序不需要写入自身版本目录。两种数据库路线都需要持久化这两个目录，保持归档独立于数据库备份。
 
@@ -135,24 +135,31 @@ node dist/server/doctor.js --url https://synap.internal --team 1234abcd --update
 ```powershell
 $cli = Join-Path $env:LOCALAPPDATA 'Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
 if (!(Test-Path -LiteralPath $cli)) { throw '请先确认桌面版 DSH 实际安装目录' }
-$pkg = (Resolve-Path -LiteralPath '.\dsh-synap-1.2.0-rc.5.tgz' -ErrorAction Stop).Path
+$pkg = (Resolve-Path -LiteralPath '.\dsh-synap-1.2.0-rc.6.tgz' -ErrorAction Stop).Path
 & $cli plugin --profile desktop add $pkg --offline
 if ($LASTEXITCODE -ne 0) { throw '插件安装失败，请按部署指南第 7 节排查' }
 ```
 
-安装命令退出 0 后重新打开桌面端，在插件管理中确认 `dsh-synap 1.2.0-rc.5`。升级或回退时使用相同入口和已校验的目标包。勿将 `web` 配置当作 `desktop` 使用。
+安装命令退出 0 后重新打开桌面端，在插件管理中确认 `dsh-synap 1.2.0-rc.6`。升级或回退时使用相同入口和已校验的目标包。勿将 `web` 配置当作 `desktop` 使用。
 
 6. 在“我的知识 → 团队服务”检查连接。如果公司配置的域名与包内预设不同，填一个内网 HTTPS 根地址，点击“测试连接”，核对库编号后“保存并应用”。已保存的地址优先于 `SYNAP_URL` 和包内预设。推送、回流、MCP、更新共用此地址。插件显示 6 个只读工具，必要时重新发现并开新会话。首次连接会补推符合条件的本机积压，切库或复制历史方法须由负责人决定。不要为通过检查更改库编号。
 7. 经授权后，在隔离试用库让 A 完成可验证的对照，检查已推送回执。在 B 新会话用中文同义表达提问，检查实际召回与步骤。无需读取个人对话的场景可只做第 3 步协议验收，记录“未验证真实提取与跨成员复用”。
 
-### 1.2.0-rc.5 空闲提取排查
+### 1.2.0-rc.6 空闲提取排查
 
 1. 插件升级后完全退出 DSH 再打开，核对插件版本与自动提取开关。在 DSH 确认可用的默认模型。站点负责指定允许使用的模型端点，纯内网安装应在 DSH 选择内网模型。此设置独立于知识服务地址。
 2. 结束一轮普通测试对话，等待宿主空闲。打开「我的处理记录 → 最近会话分析」并刷新。核对最近处理时间、轮次、跳过原因和近 24 小时可用调用。没有候选也应能看到符合范围的已处理会话。
 3. 若显示待重试，分别核对 DSH 历史读取和模型可用性。知识服务离线会影响同步与在线召回，不阻止本机提取。默认模型不可用时，已有个人库仍可搜索。暂停期间的轮次不回填。
 4. 个人队列和召回词项索引写入原 SQLite 库。回退前退出 DSH 并备份个人库和原配置。用旧包重新安装，保留个人库。旧插件不展示新增记录，之后重新升级可继续使用。
 
-### RC5 待验证知识上线顺序
+### RC6 匿名角色与跨方法学习
+
+1. 升级前在服务端备份团队库和删除档案，核对库编号。使用同一套数据库，升级服务进程后先检查 `/v2/bootstrap` 含 `implicitUsage=true`，再分发插件。反代需放行 `POST /v2/contributions`，保持已有安全边界、请求大小限制和写入限流。内置 PGlite 与 PostgreSQL 沿用首次启动的幂等建表。无需另装图数据库或向量服务。
+2. 成员机保留原插件配置、个人 SQLite 数据和安装编号。安装后重启 DSH。无需补录名词。先以合成会话检查待提取和待推送数。对没有显式类型声明的对象，可能只得到暂称和核验方法，匿名位置永不上行到团队。老服务不支持新结构时保留队列，不向它重发无条件摘要。
+3. 从 `knowledge_scoped` 提交 `{"terms":["映射","访问组"],"purpose":"diagnose"}`。`pending` 表示待验证，`chain` 表示可对照的路径或反例。没有合格条目时可返回空。服务端巡检通过 `node dist/server/admin.js patrol` 查看 `leads.relations` 和 `leads.comparisons`。比较结果是待授权验证的问题，不能据此运行命令。沿用 `SYNAP_LEAD_REVIEWS_DAILY` 和 `SYNAP_REVIEW_BATCH`。旧路由不可达时先检查反代、服务版本和实际库编号，不删除客户端队列。
+4. 维护员要把一个已有用法的有效性绑定到另一个用法时，从巡检列表取条目的 `id`、`rev`、`grade`、`summary`、`usage`。通过服务端本机 `knowledge` 命令用 `action=revise` 提交，`lead` 仅含 grade、summary、usage，`requires` 为一个到三个上游 `{id,rev}`。使用最新修订，撤回或更正上游会让依赖项失效。需要回退时先暂停写入并保留升级后备份，回退到同一时点的服务和库副本，核对删除档案再恢复。不要在旧服务直接打开写入过新结构的生产库。
+
+### 待验证知识上线顺序
 
 1. 按第 6 节先备份原库和删除档案，在副本演练。保持原团队库编号、数据目录和密钥配置。先换服务包再重启，启动时会加入 `idle_reviews` 和索引，不需单独建库。确认 `GET /v2/bootstrap` 返回原 `teamId` 且 `idleLeads` 为 `true`。若代理有路径白名单，允许 `POST /v2/leads`、`POST /v2/leads/recall`，保留 `GET /v2/knowledge` 的查询参数。
 2. 再升级客户端。历史合规摘要会自动补传，成员无需操作。未绑定时随首次连接绑定，已绑定时只发往所属库。离线或旧版服务保留队列。已有队列在关闭提取后仍可同步。不要用真实私密材料做连通测试。
@@ -167,7 +174,7 @@ if ($LASTEXITCODE -ne 0) { throw '插件安装失败，请按部署指南第 7 �
 - 语义检索需要 `SYNAP_EMBED_URL`、`SYNAP_EMBED_MODEL` 和实际维度 `SYNAP_EMBED_DIM`，可选 `SYNAP_EMBED_KEY`。选择支持中文技术语义的内网模型。保持名字更换权重时递增 `SYNAP_EMBED_VERSION`。首次启动会逐批建立索引，模型未就绪时仍保留关键词和显式关系。
 - 修改后重启服务，再做第 4 节。分别检查实际调用记录与向量索引状态，不能仅凭配置成功断言模型有效。模型服务只允许内网，限制服务进程的网络出口。
 
-### 1.2.0-rc.5 巡检与纠错
+### 1.2.0-rc.6 巡检与纠错
 
 RC3 增加声明复核记录和依赖查询。先升级备份副本并检查原库编号，随后升级服务和插件。`synap_review` 是 DSH 本地工具，MCP 仍有六个只读工具。未配置服务端模型时跳过语义巡检，结构冲突、撤回和基于现有声明生成候选仍可工作。
 
