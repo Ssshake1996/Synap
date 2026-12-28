@@ -6,6 +6,95 @@ window.__ModuleLoader__.load({
     const PANEL_ID = 'synap',
       NS = 'synap'
     const zh = {
+      sxMine: '我的知识',
+      sxGraph: '知识图谱',
+      sxSearch: '搜索概念、方法和核验条件',
+      sxFilter: '知识类型',
+      sxAll: '全部类型',
+      sxconcept: '概念',
+      sxusage: '用法',
+      sxmethod: '方法',
+      sxrule: '规则与声明',
+      sxdecision: '决策',
+      sxcounterexample: '反例',
+      sxhypothesis: '假设',
+      sxSource: '来源会话',
+      sxGraphOf: '查看图谱',
+      sxShow: '查看详情',
+      sxLink: '相关知识',
+      sxNext: '沿关系查看',
+      sxGoBack: '返回上一条',
+      sxconditional: '适用条件',
+      sxusageRole: '参与角色',
+      sxTarget: '目标角色',
+      sxTerm: '关联术语',
+      sxTrigger: '需要核实',
+      sxProvided: '可检查',
+      sxIntent: '来自用户意图',
+      sxStructure: '来自工具结构',
+      sxRead: '来自目标读回',
+      sxClaim: '声明内容',
+      sxSummary: '提取摘要',
+      sxWhen: '适用范围',
+      sxCheck: '核验方法',
+      sxGuard: '适用限制',
+      sxProof: '证据来源',
+      sxobserved: '有本轮观测',
+      sxdeclared: '用户声明',
+      sxpending: '待验证',
+      sxqueued: '待推送',
+      sxpublished: '已推送',
+      sxexists: '团队已有',
+      sxlocal: '本机留存',
+      sxOnly: '仅在本机显示',
+      sxCount: '条知识',
+      sxCards: '选择知识',
+      sxNone: '还没有沉淀知识',
+      sxWaiting: '有会话正在等待提取，空闲时会自动处理。',
+      sxDisabled: '自动提取已关闭。开启后会处理新完成的对话。',
+      sxIdle: '完成一轮对话后，Synap 会在空闲时分析其中的操作和结果。',
+      sxAnalyzed: '已分析的会话还没有形成可保留的知识。可在处理记录中查看原因。',
+      sxHidden: '当前会话受保护，个人知识不可见。',
+      sxJournal: '查看处理记录',
+      sxLost: '这条知识已不可用，请重新选择。',
+      sxNoRelations: '这条知识只有摘要，还没有可展示的关系。',
+      sxFindRelated: '查找有关系的知识',
+      sxConnected: '有关系的知识',
+      sxNotYet: '还没有可绘制的关系',
+      sxNoData: '有了明确的角色、引用或操作步骤，图谱会自动显示。',
+      sxLabels: '本机实例',
+      sxReveal: '查看本机称呼',
+      sxHide: '隐藏称呼',
+      sxUnknownName: '无法核对原会话，保留匿名位置。',
+      sxAlias: '对象',
+      sxUnbound: '仅根据本轮称呼配对，身份未核实',
+      sxBound: '该次快照中已核对身份',
+      sxRef: '引用概念',
+      sxIn: '被引用',
+      sxDefined: '释义',
+      sxopposes: '反例提示',
+      sxpossible: '候选衔接',
+      sxrefers: '明确引用',
+      sxnames: '术语用法',
+      sxidentity: '对象身份',
+      sxrelation: '对应关系',
+      sxscope: '成员范围',
+      sxversion: '版本',
+      sxstate: '局部状态',
+      sxoutcome: '实际结果',
+      sxGiven: '已记录',
+      sxProposed: '待验证关系',
+      sxExplore: '选择节点查看依据',
+      sxAdvice: '虚线表示待验证的关系，需逐项核实。',
+      sxNoOrder: '只能作为核验线索，不能据此确定操作顺序。',
+      sxPart: '操作步骤',
+      sxPreview: '本机关系',
+      sxRestart: '完全退出并重启 DSH 后即可查看知识图谱。',
+      sxMode: '知识视图',
+      sxBefore: '前提',
+      sxStop: '停止条件',
+      sxBranch: '观察分支',
+      sxSeeAlso: '查看关联知识',
       all: '全部',
       network: '网络',
       location: '路径',
@@ -115,7 +204,7 @@ window.__ModuleLoader__.load({
       midHint: '知识检索、组合规划与验证建议',
       sharing: '如需暂停提取，请在会话前关闭自动提取',
       legacyServer: '当前服务尚未启用直接发布，请升级团队服务。',
-      idleModel: '空闲时使用 DSH 模型提取方法。',
+      idleModel: '空闲时使用 DSH 模型提取知识。',
       mcp_ready: '已就绪',
       mcp_failed: '发现失败',
       mcp_offline: '离线',
@@ -240,7 +329,7 @@ window.__ModuleLoader__.load({
       sent: '已推送知识',
       a0: '等待分析',
       a1: '等待同步',
-      a2: '本机有效方法',
+      a2: '本机当前可见',
       a3: '已获接收回执',
       clear0: '当前没有待提取会话',
       clear1: '当前没有待推送知识',
@@ -267,6 +356,95 @@ window.__ModuleLoader__.load({
       invalid: '验证编号格式不正确',
     }
     const en = {
+      sxMine: 'My knowledge',
+      sxGraph: 'Knowledge graph',
+      sxSearch: 'Search concepts, methods and checks',
+      sxFilter: 'Knowledge type',
+      sxAll: 'All types',
+      sxconcept: 'Concept',
+      sxusage: 'Usage',
+      sxmethod: 'Method',
+      sxrule: 'Rules & claims',
+      sxdecision: 'Decision',
+      sxcounterexample: 'Counterexample',
+      sxhypothesis: 'Hypothesis',
+      sxSource: 'Source session',
+      sxGraphOf: 'View graph',
+      sxShow: 'View details',
+      sxLink: 'Related entries',
+      sxNext: 'Explore connection',
+      sxGoBack: 'Back',
+      sxconditional: 'Condition',
+      sxusageRole: 'Roles',
+      sxTarget: 'Target role',
+      sxTerm: 'Term',
+      sxTrigger: 'Needs',
+      sxProvided: 'Checks',
+      sxIntent: 'User intent',
+      sxStructure: 'Tool structure',
+      sxRead: 'Targeted readback',
+      sxClaim: 'Statement',
+      sxSummary: 'Extracted summary',
+      sxWhen: 'Scope',
+      sxCheck: 'Check',
+      sxGuard: 'Limit',
+      sxProof: 'Basis',
+      sxobserved: 'Observed in a turn',
+      sxdeclared: 'User declaration',
+      sxpending: 'Unverified',
+      sxqueued: 'Queued',
+      sxpublished: 'Pushed',
+      sxexists: 'Already shared',
+      sxlocal: 'Saved locally',
+      sxOnly: 'Shown on this device only',
+      sxCount: 'entries',
+      sxCards: 'Select an entry',
+      sxNone: 'No saved knowledge yet',
+      sxWaiting: 'Sessions are waiting for idle extraction.',
+      sxDisabled: 'Extraction is off. Enable it to process new turns.',
+      sxIdle: 'Once a turn finishes, Synap will review its actions and results when idle.',
+      sxAnalyzed: 'No eligible entries from the analyzed sessions. See processing history for details.',
+      sxHidden: 'Knowledge is hidden in protected mode.',
+      sxJournal: 'View processing history',
+      sxLost: 'This entry is no longer available. Select another.',
+      sxNoRelations: 'This entry has a summary only. No relationships to show yet.',
+      sxFindRelated: 'Find connected entries',
+      sxConnected: 'With relationships',
+      sxNotYet: 'No relationships yet',
+      sxNoData: 'The graph will appear when roles, references or steps are available.',
+      sxLabels: 'Local instances',
+      sxReveal: 'Show local names',
+      sxHide: 'Hide names',
+      sxUnknownName: 'Source unavailable or changed. Names remain hidden.',
+      sxAlias: 'Object',
+      sxUnbound: 'Paired by mention only. Identity unverified.',
+      sxBound: 'Identity matched in that snapshot',
+      sxRef: 'References',
+      sxIn: 'Referenced by',
+      sxDefined: 'Meaning',
+      sxopposes: 'Counterexample',
+      sxpossible: 'Possible link',
+      sxrefers: 'Explicit reference',
+      sxnames: 'Term usage',
+      sxidentity: 'Identity',
+      sxrelation: 'Relationship',
+      sxscope: 'Membership',
+      sxversion: 'Version',
+      sxstate: 'Local state',
+      sxoutcome: 'Outcome',
+      sxGiven: 'Recorded',
+      sxProposed: 'Tentative',
+      sxExplore: 'Select a node for details',
+      sxAdvice: 'Dashed connections require independent checks.',
+      sxNoOrder: 'Check each item independently. No sequence has been established.',
+      sxPart: 'Steps',
+      sxPreview: 'Local relationships',
+      sxRestart: 'Quit and restart DSH to load the knowledge graph.',
+      sxMode: 'Knowledge view',
+      sxBefore: 'Preconditions',
+      sxStop: 'Stop condition',
+      sxBranch: 'Branches',
+      sxSeeAlso: 'View related entry',
       all: 'All',
       network: 'Network',
       location: 'Paths',
@@ -377,7 +555,7 @@ window.__ModuleLoader__.load({
       midHint: 'Search, planning and verification',
       sharing: 'To pause new extraction, turn it off before starting a session.',
       legacyServer: 'Upgrade the team server to enable direct publication.',
-      idleModel: 'Extracts methods with the DSH model when idle.',
+      idleModel: 'Extracts knowledge with the DSH model when idle.',
       mcp_ready: 'Ready',
       mcp_failed: 'Discovery failed',
       mcp_offline: 'Offline',
@@ -709,8 +887,102 @@ window.__ModuleLoader__.load({
 .synap button.sp-toggle,.synap .synap-service .sp-toggle{row-gap:4px;column-gap:8px}
 }
 @container(max-width:370px){.synap .sp-toggle .sp-avatar{display:none}.synap .sp-toggle .sp-title strong{grid-column:2}.synap .sp-toggle{grid-template-columns:0 minmax(0,1fr) auto auto!important}.synap .sp-toggle .sp-title small{font-size:11.5px}.synap .sp-toggle .sp-badge svg{display:none}.synap .sp-empty{flex-wrap:wrap}}
+.synap .synap-wrap{max-width:1220px;padding-inline:clamp(15px,3.8cqw,46px)}
+.synap .synap-metrics{margin-block:19px 12px}
+.synap .synap-controls{margin-block:10px 19px}
+.synap .sx-nav,.synap .sx-button,.synap .sx-chip,.synap .sx-tags,.synap .sx-between,.synap .sx-meta,.synap .sx-filters,.synap .sx-selected,.synap .sx-pair{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.synap .sx-nav{border-bottom:1px solid var(--stroke);gap:22px;margin:6px 0 16px}
+.synap .sx-nav button.sx-button{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:5px 2px 10px;border:none;border-radius:0;color:var(--sub);font-weight:600}
+.synap .sx-nav button[aria-pressed=true]{box-shadow:0 2px var(--sp-green);color:var(--sp-green)}
+.synap .sx-nav button:hover{color:var(--sp-green);background:none}
+.synap .sx-explorer{min-width:0;margin-bottom:24px}
+.synap .sx-explorer h2{font-size:clamp(17px,2.2cqw,22px);line-height:1.45;letter-spacing:-.02em;font-weight:620;margin:14px 0 7px;text-wrap:pretty}
+.synap .sx-filters{margin-bottom:14px;gap:10px}
+.synap .sx-filters select{font-size:13px;height:39px;max-width:42%;background-color:var(--dsw-alias-background-base,Canvas)}
+.synap .sx-search{display:flex;align-items:center;flex:1 1 155px;min-width:0;border:1px solid var(--stroke);border-radius:9px;padding-left:12px;color:var(--sub)}
+.synap .sx-search input{height:37px;min-width:0;width:100%;border:0;padding:6px 10px;background:none;font-size:13px}
+.synap .sx-search:focus-within{border-color:var(--sp-green)}
+.synap .sx-between,.synap .sx-selected{justify-content:space-between}
+.synap .sx-work{display:grid;grid-template-columns:clamp(215px,27cqw,310px) minmax(0,1fr);gap:18px;align-items:start;min-height:250px}
+.synap .sx-rail{min-width:0}
+.synap .sx-choices{display:grid;gap:7px;max-height:558px;overflow:auto;scrollbar-width:thin;padding:3px;margin:-3px}
+.synap button.sx-item{display:grid;text-align:start;line-height:1.45;gap:6px;border:1px solid var(--stroke);padding:13px 14px;border-radius:12px;width:100%;min-width:0}
+.synap button.sx-item[aria-pressed=true]{border-color:color-mix(in srgb,var(--sp-green) 56%,transparent);background:color-mix(in srgb,var(--sp-green) 7%,transparent)}
+.synap .sx-item small{font-size:11px;font-variant-numeric:tabular-nums}
+.synap .sx-item strong,.synap .sx-preview,.synap .sx-node b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;min-width:0}
+.synap .sx-item strong{font-weight:600}
+.synap .sx-item .sx-preview{color:var(--sub);font-size:12px;-webkit-line-clamp:1}
+.synap .sx-content{container:sxView / inline-size;min-width:0;border:1px solid var(--stroke);border-radius:14px;overflow-wrap:anywhere;padding:clamp(14px,2cqw,24px);scroll-margin:14px}
+.synap button.sx-button,.synap button.sx-back{gap:6px;font-size:13px;font-weight:550;color:var(--sp-green);min-height:31px}
+.synap button.sx-back{border:0;padding-inline:0;margin-bottom:8px}
+.synap .sx-chip{font-size:12px;line-height:1.6;gap:5px;color:var(--leaf);font-weight:600}
+.synap .sx-concept,.synap .sx-decision{--leaf:light-dark(#3d5fa7,#abcaff)}
+.synap .sx-method,.synap .sx-rule{--leaf:light-dark(#84531e,#edc08d)}
+.synap .sx-usage{--leaf:var(--sp-green)}
+.synap .sx-hypothesis{--leaf:light-dark(#764491,#deb1fa)}
+.synap .sx-counterexample{--leaf:light-dark(#ae4133,#ffae9d)}
+.synap .sx-meta,.synap .sx-meta time{font-size:12px;color:var(--sub);gap:4px 16px;line-height:1.55}
+.synap .sx-fields{border-top:1px solid var(--sp-rule);padding-top:5px;margin-top:16px}
+.synap .sx-fields dl,.synap .sx-fields dd{margin:0}
+.synap .sx-field{display:grid;grid-template-columns:minmax(84px,25%) minmax(0,1fr);gap:12px;padding:12px 0;line-height:1.6}
+.synap .sx-field+.sx-field{border-top:1px solid var(--sp-rule)}
+.synap .sx-field dt{display:flex;gap:6px;align-items:baseline;color:var(--sub);font-size:13px}
+.synap .sx-fields .sp-method{padding:12px 0}
+.synap .sx-plain{padding:14px 0 6px;font-size:15px}
+.synap .sx-links,.synap .sx-pairs{display:grid;gap:9px;padding-top:15px;margin-top:13px;border-top:1px solid var(--sp-rule)}
+.synap .sx-links button{display:flex;align-items:center;gap:9px;font-size:13px;padding:9px 12px;text-align:start}
+.synap .sx-links button>span{flex:1}
+.synap .sx-links button small{font-size:12px;color:var(--sp-green)}
+.synap .sx-pairs strong{display:inline-flex;gap:7px;align-items:center}
+.synap .sx-pair{font-size:13px}
+.synap .sx-pair span{background:var(--sp-soft);border:1px solid var(--sp-rule);border-radius:7px;padding:5px 12px}
+.synap .sx-pairs small,.synap .sx-links small,.synap .sx-selected small{font-size:12px}
+.synap .sx-plot{margin-top:18px;border:1px solid var(--sp-rule);border-radius:12px;overflow:hidden}
+.synap .sx-legend{padding:11px 14px;font-size:13px;font-weight:550;border-bottom:1px solid var(--sp-rule)}
+.synap .sx-legend>span,.synap .sx-legend small{display:inline-flex;align-items:center;gap:7px}
+.synap .sx-legend small{font-size:12px;font-weight:400}
+.synap .sx-solid,.synap .sx-dashed{width:18px;border-top:2px solid var(--sub)}.synap .sx-dashed{border-top-style:dashed}
+.synap .sx-canvas{position:relative;background-color:light-dark(#f7faf9,#181f20);background-image:radial-gradient(color-mix(in srgb,currentColor 11%,transparent) .8px, transparent .9px);background-size:15px 15px}
+.synap .sx-canvas>svg{position:absolute;inset:0;width:100%;height:100%;color:light-dark(#8ca39f,#718784)}
+.synap .sx-canvas .is-active{color:var(--sp-green)}
+.synap .sx-canvas .sx-node,.synap .sx-edge{position:absolute;transform:translate(-50%,-50%)}
+.synap button.sx-node{border:1px solid color-mix(in srgb,var(--leaf) 34%,transparent);background:light-dark(#fff,#242b2e);border-radius:11px;line-height:1.45;display:grid;gap:5px;align-content:center;text-align:start;min-width:0;box-shadow:0 2px 4px #13384708,0 6px 15px #13384706;padding:10px 11px}
+.synap .sx-canvas .sx-node{width:25.2%;min-height:76px}
+.synap .sx-node span{display:flex;align-items:center;gap:5px;color:var(--leaf);font-size:11px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.synap .sx-node b{font-size:13px;line-height:1.4;font-weight:600}
+.synap .sx-node:hover,.synap .sx-node[aria-pressed=true]{border-color:var(--leaf);box-shadow:0 0 0 3px color-mix(in srgb,var(--leaf) 10%,transparent)}
+.synap button.sx-core{background:light-dark(#0b6456,#174e45);color:#fff;border-color:#106451;--leaf:#cbfbec}
+.synap .sx-canvas .sx-core{width:23.6%}
+.synap .sx-core b{font-size:15px}
+.synap .sx-edge{font-size:11px;line-height:1.25;color:light-dark(#496763,#bcd4cd);max-width:10.2%;padding:3px 4px;overflow:hidden;text-align:center;overflow-wrap:anywhere;border-radius:5px;background:light-dark(#f7faf9,#181f20);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.synap .sx-selected{border-top:1px solid var(--sp-rule);font-size:13px;padding:12px 15px;line-height:1.55}
+.synap .sx-selected>div{flex:1 1 185px}
+.synap .sx-selected strong{color:var(--sp-green);font-size:12px}
+.synap .sx-selected p{margin:3px 0}
+.synap .sx-tree{display:none}
+.synap .sx-explorer .synap-empty{padding:26px 16px;border:1px dashed var(--stroke);border-radius:12px;background:var(--sp-soft)}
+.synap .sx-explorer .synap-empty button{margin:13px auto 0}
+@container (max-width:785px){
+.synap .sx-work{grid-template-columns:minmax(0,1fr);gap:16px}
+.synap .sx-choices{grid-auto-flow:column;grid-auto-columns:minmax(184px,46%);scroll-snap-type:x proximity}
+.synap .sx-item{scroll-snap-align:start}
+.synap .sx-rail .sp-pages{margin-top:10px}
+.synap .sx-filters small{display:none}
+}
+@container sxView (max-width:505px){
+.synap .sx-canvas{display:none}
+.synap .sx-tree{display:grid;gap:8px;padding:14px;background:var(--sp-soft)}
+.synap .sx-tree>div{display:grid;grid-template-columns:30% minmax(0,1fr);align-items:center;gap:8px}
+.synap .sx-tree small{font-size:11px;color:var(--sp-green);padding:4px 0 4px 8px;border-left:2px solid var(--sp-green)}
+.synap .sx-tree .sx-tentative small{border-left-style:dashed}
+.synap .sx-tree .sx-core{width:100%}
+.synap .sx-field{gap:3px;grid-template-columns:minmax(0,1fr)}
+.synap .sx-node b{font-size:12px}
+}
 `
     const glyphs = {
+      graph:
+        'M12 3a3 3 0 1 1 0 6 3 3 0 0 1 0-6ZM5 15a3 3 0 1 1 0 6 3 3 0 0 1 0-6ZM19 15a3 3 0 1 1 0 6 3 3 0 0 1 0-6ZM10.5 8.5 6.5 15.5 M13.5 8.5 17.5 15.5M8 18H16',
       facts: 'M3 5h18v12H3z M8 21h8 M12 17v4 M7 9h6 M7 13h3',
       inspect: 'M3 11a9 9 0 1 1 2 7 M3 5v6h6 M12 7v5l3 2',
       lab: 'M9 3h6 M10 3v6l-6 10a1.4 1.4 0 0 0 1.2 2h13.6a1.4 1.4 0 0 0 1.2-2L14 9V3 M8 13h8 M10 17h.01 M14 18h.01',
@@ -853,7 +1125,7 @@ window.__ModuleLoader__.load({
           h('div', null, h('strong', null, t(title)), note && h('p', { className: 'synap-note' }, t(note))),
           action,
         )
-      function Fold({ id, icon, title, subtitle, tone, status, children }) {
+      function Fold({ id, icon, title, subtitle, tone, status, children, toggleRef }) {
         const [open, setOpen] = R.useState(() => sessionStorage.getItem('synap.open.' + id) === '1')
         const body = 'synap-fold-' + id
         return h(
@@ -864,6 +1136,7 @@ window.__ModuleLoader__.load({
             {
               type: 'button',
               className: 'sp-toggle',
+              ref: toggleRef,
               id: body + '-title',
               'aria-expanded': open,
               'aria-controls': body,
@@ -1358,10 +1631,633 @@ window.__ModuleLoader__.load({
         )
       }
 
+      const kinds = [
+        'all',
+        'concept',
+        'usage',
+        'method',
+        'rule',
+        'decision',
+        'hypothesis',
+        'counterexample',
+        'structured',
+      ]
+      const iconFor = {
+        concept: 'get',
+        usage: 'plan',
+        method: 'facts',
+        rule: 'scoped',
+        decision: 'check',
+        hypothesis: 'hypotheses',
+        counterexample: 'warn',
+      }
+      const kindName = (k) => t(k === 'all' ? 'sxAll' : k === 'structured' ? 'sxConnected' : 'sx' + k)
+      const chip = (k) =>
+        h('span', { className: 'sx-chip sx-' + k }, ic(iconFor[k] || 'related', 14), kindName(k))
+      const localRead = async (data, signal) => {
+        const response = await fetch('/api/synap/local', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-synap-panel': '1' },
+          body: JSON.stringify(data),
+          signal,
+        })
+        if (!response.ok) throw Error('unavailable')
+        return response.json()
+      }
+      const sxButton = (label, icon, fn, params = {}) =>
+        h(
+          'button',
+          { type: 'button', className: 'sx-button', onClick: fn, ...params },
+          icon && ic(icon, 16),
+          label,
+        )
+      function LocalPairs({ detail: d }) {
+        const [names, show] = R.useState(null),
+          [busy, loading] = R.useState(false)
+        const request = R.useRef(null)
+        R.useEffect(() => () => request.current?.abort(), [])
+        R.useEffect(() => {
+          if (!names?.length) return
+          const clear = () => show(null)
+          const timer = setTimeout(clear, 30000)
+          document.addEventListener('visibilitychange', clear)
+          return () => {
+            clearTimeout(timer)
+            document.removeEventListener('visibilitychange', clear)
+          }
+        }, [names])
+        if (!d.pairs.length) return null
+        const reveal = async () => {
+          if (names?.length) return show(null)
+          const ctl = new AbortController()
+          request.current?.abort()
+          request.current = ctl
+          loading(true)
+          try {
+            const data = await localRead({ op: 'localNames', selected: d.id }, ctl.signal)
+            if (!ctl.signal.aborted) show(data.names?.length === d.pairs.length ? data.names : [])
+          } catch {
+            if (!ctl.signal.aborted) show([])
+          } finally {
+            if (!ctl.signal.aborted) loading(false)
+          }
+        }
+        return h(
+          'div',
+          { className: 'sx-pairs' },
+          h(
+            'div',
+            { className: 'sx-between' },
+            h('strong', null, ic('lock', 14), t('sxLabels')),
+            sxButton(t(busy ? 'busy' : names?.length ? 'sxHide' : 'sxReveal'), null, reveal, {
+              disabled: busy,
+            }),
+          ),
+          d.pairs.map((pair, i) =>
+            h(
+              'div',
+              { className: 'sx-pair', key: i },
+              h('span', null, names?.[i]?.from || t('sxAlias') + ' ' + pair.from),
+              h('small', null, d.usage.action, ' →'),
+              h('span', null, names?.[i]?.to || t('sxAlias') + ' ' + pair.to),
+            ),
+          ),
+          h(
+            'small',
+            { role: 'status' },
+            t(
+              names?.length === 0
+                ? 'sxUnknownName'
+                : d.pairs.every((p) => p.confirmed)
+                  ? 'sxBound'
+                  : 'sxUnbound',
+            ),
+            ' · ',
+            t('sxOnly'),
+          ),
+        )
+      }
+      const linkName = (x) => t(x.relation === 'refers' && x.incoming ? 'sxIn' : 'sx' + x.relation)
+      const field = (key, value, icon) =>
+        value
+          ? h(
+              'div',
+              { className: 'sx-field' },
+              h('dt', null, icon && ic(icon, 15), t(key)),
+              h('dd', null, value),
+            )
+          : null
+      function Details({ detail: d, jump }) {
+        const u = d.usage,
+          c = d.claim
+        return h(
+          'div',
+          { className: 'sx-fields' },
+          d.method
+            ? h(Knowledge, { detail: d.method })
+            : c
+              ? h(
+                  'dl',
+                  null,
+                  field('sxWhen', [c.project, c.version].filter(Boolean).join(' · '), 'scoped'),
+                  field(
+                    c.kind === 'definition' ? 'sxDefined' : 'sxClaim',
+                    c.kind === 'definition' ? c.value : c.predicate + ' ' + c.value,
+                    'get',
+                  ),
+                  field('sxconditional', c.condition, 'inspect'),
+                  field('sxRef', c.related.filter((v) => v !== c.value).join(' · '), 'related'),
+                )
+              : u
+                ? h(
+                    'dl',
+                    null,
+                    field('sxusageRole', u.role + '  →  ' + u.peer, 'related'),
+                    field('sxTrigger', t('sx' + u.need), 'scoped'),
+                    field('sxProvided', t('sx' + u.offers), 'plan'),
+                    field('sxCheck', u.check, 'check'),
+                    field('sxGuard', u.guard, 'warn'),
+                    field(
+                      'sxProof',
+                      t(
+                        u.basis === 'bound_read'
+                          ? 'sxRead'
+                          : u.basis === 'structure'
+                            ? 'sxStructure'
+                            : 'sxIntent',
+                      ),
+                      'inspect',
+                    ),
+                  )
+                : h('div', { className: 'sx-plain' }, d.summary),
+          d.links.length > 0 &&
+            h(
+              'div',
+              { className: 'sx-links' },
+              h('strong', null, t('sxLink')),
+              d.links.map((x) =>
+                h(
+                  'button',
+                  { key: x.id, type: 'button', onClick: () => jump(x.id) },
+                  ic('related', 14),
+                  h('span', null, x.title),
+                  h('small', null, linkName(x), ' ↗'),
+                ),
+              ),
+              d.links.some((x) => x.relation === 'possible' || x.relation === 'opposes') &&
+                h('small', null, t('sxNoOrder')),
+            ),
+        )
+      }
+      function graphLeaves(d) {
+        const out = [],
+          u = d.usage,
+          c = d.claim,
+          m = d.method
+        const add = (
+          edge,
+          label,
+          value,
+          tone = 'concept',
+          pending = false,
+          incoming = false,
+          link = null,
+        ) => {
+          if (value) out.push({ edge, label, value, tone, pending, incoming, link })
+        }
+        if (u) {
+          if (u.term && !d.links.some((x) => x.relation === 'names'))
+            add(t('sxTerm'), t('sxTerm'), d.term, 'concept', true)
+          add(u.action, t('sxTarget'), u.peer, 'usage', true)
+          add(t('sxTrigger'), t('sxBefore'), t('sx' + u.need), 'concept', true, true)
+          add(t('sxCheck'), t('sx' + u.offers), u.check, 'method', true)
+          add(t('sxGuard'), t('sxGuard'), u.guard, 'counterexample', true)
+        } else if (c) {
+          add(c.predicate, c.kind === 'definition' ? t('sxDefined') : t('sxClaim'), c.value, 'concept')
+          add(t('sxconditional'), t('sxconditional'), c.condition, 'rule', false, true)
+          for (const term of c.related)
+            if (term !== c.value && !d.links.some((x) => x.title === term)) add(t('sxRef'), t('sxRef'), term)
+        } else if (m) {
+          add(t('sxBefore'), t('sxBefore'), m.requires.join(' · '), 'concept', false, true)
+          add(t('sxPart'), t('sxPart'), m.steps.join(' → '), 'method')
+          add(t('sxBranch'), t('sxBranch'), m.branches.join(' · '), 'usage')
+          add(t('verify'), t('verify'), m.verify, 'method')
+          add(t('sxStop'), t('sxStop'), m.stop, 'counterexample')
+          add(t('counter'), t('counter'), m.counterexample, 'counterexample')
+        }
+        for (const x of d.links)
+          add(linkName(x), kindName(x.kind), x.title, x.kind, x.relation !== 'refers', x.incoming, x.id)
+        return out
+      }
+      function Graph({ detail: d, jump, find }) {
+        const [active, pick] = R.useState(-1)
+        const leaves = graphLeaves(d),
+          n = leaves.length
+        if (!n) return empty('sxNoRelations', 'sxNoData', sxButton(t('sxFindRelated'), 'related', find))
+        const current = leaves[active]
+        const center = { label: kindName(d.kind), value: d.usage?.role || d.title, tone: d.kind }
+        const height = Math.max(252, Math.ceil(n / 2) * 104 + 30)
+        const positions = leaves.map((x, i) => {
+          const side = i % 2 === 0 ? 1 : -1,
+            count = side > 0 ? Math.ceil(n / 2) : Math.floor(n / 2)
+          const y = (height * (Math.floor(i / 2) + 0.5)) / count
+          return { x: 50 + side * 34.5, y, side, start: height / 2 + (y / height - 0.5) * 56 }
+        })
+        const pickNode = (node, index, style) =>
+          h(
+            'button',
+            {
+              key: index,
+              type: 'button',
+              className: 'sx-node sx-' + node.tone + (index === -1 ? ' sx-core' : ''),
+              style,
+              'aria-pressed': current ? active === index : index === -1,
+              onClick: () => pick(index),
+              title: node.value,
+            },
+            h('span', null, ic(iconFor[node.tone] || 'plan', 14), node.label, node.link && ' ↗'),
+            h('b', null, node.value),
+          )
+        const hasCandidates = leaves.some((x) => x.pending)
+        return h(
+          'div',
+          { className: 'sx-plot' },
+          h(
+            'div',
+            { className: 'sx-between sx-legend' },
+            h('span', null, ic('graph', 16), t('sxPreview'), ' · ', n),
+            h(
+              'small',
+              null,
+              leaves.some((x) => !x.pending) &&
+                h(R.Fragment, null, h('i', { className: 'sx-solid' }), t('sxGiven')),
+              hasCandidates && h(R.Fragment, null, h('i', { className: 'sx-dashed' }), t('sxProposed')),
+            ),
+          ),
+          h(
+            'div',
+            { className: 'sx-canvas', style: { height: height + 'px' } },
+            h(
+              'svg',
+              { viewBox: '0 0 1000 ' + height, preserveAspectRatio: 'none', 'aria-hidden': true },
+              leaves.map((leaf, i) => {
+                const { side, y, start } = positions[i],
+                  a = 500 + side * 118,
+                  b = 500 + side * 219,
+                  mid = (a + b) / 2
+                const path =
+                  'M' +
+                  a +
+                  ' ' +
+                  start +
+                  ' C ' +
+                  mid +
+                  ' ' +
+                  start +
+                  ', ' +
+                  mid +
+                  ' ' +
+                  y +
+                  ', ' +
+                  b +
+                  ' ' +
+                  y
+                const end = leaf.incoming ? a : b,
+                  dir = leaf.incoming ? -side : side,
+                  top = leaf.incoming ? start : y
+                return h(
+                  'g',
+                  { key: i, className: active === i ? 'is-active' : '' },
+                  h('path', {
+                    d: path,
+                    fill: 'none',
+                    stroke: 'currentColor',
+                    strokeWidth: 1.6,
+                    vectorEffect: 'non-scaling-stroke',
+                    strokeDasharray: leaf.pending ? '4 4' : undefined,
+                  }),
+                  h('path', { fill: 'currentColor', d: 'M' + end + ' ' + top + 'l' + -dir * 10 + ' -4v8z' }),
+                )
+              }),
+            ),
+            pickNode(center, -1, { left: '50%', top: '50%' }),
+            leaves.map((item, i) =>
+              h(
+                R.Fragment,
+                { key: i },
+                pickNode(item, i, { left: positions[i].x + '%', top: positions[i].y + 'px' }),
+                h(
+                  'span',
+                  {
+                    className: 'sx-edge',
+                    title: item.edge,
+                    style: {
+                      left: 50 + positions[i].side * 16.85 + '%',
+                      top: (positions[i].start + positions[i].y) / 2 + 'px',
+                    },
+                  },
+                  item.edge,
+                ),
+              ),
+            ),
+          ),
+          h(
+            'div',
+            { className: 'sx-tree' },
+            pickNode(center, -1),
+            leaves.map((leaf, i) =>
+              h(
+                'div',
+                { key: i, className: leaf.pending ? 'sx-tentative' : '' },
+                h('small', null, leaf.incoming ? '← ' : '→ ', leaf.edge),
+                pickNode(leaf, i),
+              ),
+            ),
+          ),
+          h(
+            'div',
+            { className: 'sx-selected', 'aria-live': 'polite' },
+            h(
+              'div',
+              null,
+              h('strong', null, current ? (current.incoming ? '← ' : '→ ') + current.edge : t('sxExplore')),
+              h('p', null, current?.value || d.summary),
+              current?.pending && h('small', null, t('sxAdvice')),
+            ),
+            current?.link && sxButton(t('sxNext'), 'related', () => jump(current.link)),
+          ),
+        )
+      }
+      function Explorer({ view, switchView, snapshot, inspect }) {
+        const [query, search] = R.useState(''),
+          [filter, chooseKind] = R.useState('all'),
+          [page, turn] = R.useState(0),
+          [selected, pick] = R.useState(null),
+          [back, trail] = R.useState([]),
+          [data, receive] = R.useState(null),
+          [err, fail] = R.useState(false),
+          [again, retry] = R.useState(0)
+        const box = R.useRef(null),
+          follow = R.useRef(false)
+        const requestKey = JSON.stringify({
+          op: 'library',
+          filter,
+          page,
+          q: query.trim(),
+          selected: selected || undefined,
+        })
+        const ready = data?.key === requestKey ? data : null
+        R.useEffect(() => {
+          const ctl = new AbortController()
+          const run = async () => {
+            try {
+              const result = await localRead(JSON.parse(requestKey), ctl.signal)
+              if (!ctl.signal.aborted) {
+                if (!Number.isInteger(result.total)) throw Error('bad response')
+                receive({ ...result, key: requestKey })
+                fail(false)
+              }
+            } catch {
+              if (!ctl.signal.aborted) {
+                fail(true)
+                receive(null)
+              }
+            }
+          }
+          const timer = setTimeout(run, query ? 180 : 0)
+          return () => {
+            clearTimeout(timer)
+            ctl.abort()
+          }
+        }, [snapshot, requestKey, again])
+        const d = ready?.detail
+        const fresh = (term = '', kind = 'all', n = 0) => {
+          chooseKind(kind)
+          turn(n)
+          search(term)
+          pick(null)
+          trail([])
+          fail(false)
+        }
+        R.useEffect(() => {
+          if (!ready || !box.current || !follow.current) return
+          follow.current = false
+          const el = box.current
+          if (el.clientWidth < 660 || el.getBoundingClientRect().top < 0)
+            el.scrollIntoView({ block: 'start', behavior: 'instant' })
+        }, [ready])
+        const focus = () => {
+          follow.current = true
+        }
+        function open(id) {
+          if (d?.id === id) {
+            box.current?.scrollIntoView({ block: 'start', behavior: 'instant' })
+            return
+          }
+          pick(id)
+          trail([])
+          focus()
+        }
+        function jump(id) {
+          if (!d) return
+          trail((x) => [...x.slice(-7), { id: d.id, query, filter, page: ready.page }])
+          pick(id)
+          search('')
+          chooseKind('all')
+          turn(0)
+          focus()
+        }
+        function previous() {
+          const old = back[back.length - 1]
+          if (!old) return
+          focus()
+          pick(old.id)
+          search(old.query)
+          chooseKind(old.filter)
+          turn(old.page)
+          trail((x) => x.slice(0, -1))
+        }
+        const noMatches = query || filter !== 'all'
+        const emptyNote = !snapshot.autoExtract
+          ? 'sxDisabled'
+          : snapshot.stats.pending
+            ? 'sxWaiting'
+            : snapshot.history?.rows?.some((x) => x.processed)
+              ? 'sxAnalyzed'
+              : 'sxIdle'
+        const graph = view === 'graph'
+        const name = t(graph ? 'sxMine' : 'sxGraphOf')
+        const list = ready?.items || []
+        const selectedId = d?.id
+        return h(
+          'div',
+          { className: 'sx-explorer' },
+          h(
+            'div',
+            { className: 'sx-filters' },
+            h(
+              'label',
+              { className: 'sx-search' },
+              ic('search', 17),
+              h('input', {
+                type: 'search',
+                value: query,
+                'aria-label': t('sxSearch'),
+                placeholder: t('sxSearch'),
+                maxLength: 100,
+                onChange: (e) => fresh(e.target.value, filter),
+              }),
+            ),
+            h(
+              'select',
+              { 'aria-label': t('sxFilter'), value: filter, onChange: (e) => fresh(query, e.target.value) },
+              kinds.map((k) => h('option', { value: k, key: k }, kindName(k))),
+            ),
+            ready && h('small', { 'aria-live': 'polite' }, ready.total, ' ', t('sxCount')),
+          ),
+          err
+            ? empty(
+                'error',
+                null,
+                sxButton(t('retry'), 'sync', () => {
+                  fail(false)
+                  retry((x) => x + 1)
+                }),
+              )
+            : ready && !ready.total
+              ? ready.hidden
+                ? empty('sxHidden')
+                : noMatches
+                  ? empty(
+                      filter === 'structured' && !query ? 'sxNotYet' : 'empty',
+                      filter === 'structured' && !query ? 'sxNoData' : 'noMatch',
+                      sxButton(t('resetFilter'), 'cross', () => fresh()),
+                    )
+                  : empty(
+                      graph ? 'sxNotYet' : 'sxNone',
+                      graph ? 'sxNoData' : emptyNote,
+                      sxButton(t('sxJournal'), 'inspect', inspect),
+                    )
+              : h(
+                  'div',
+                  { className: 'sx-work', 'aria-busy': !ready },
+                  h(
+                    'div',
+                    { className: 'sx-rail' },
+                    h(
+                      'div',
+                      { className: 'sx-choices', role: 'group', 'aria-label': t('sxCards') },
+                      list.map((x) =>
+                        h(
+                          'button',
+                          {
+                            type: 'button',
+                            key: x.id,
+                            className: 'sx-item',
+                            'aria-pressed': x.id === selectedId,
+                            onClick: () => open(x.id),
+                          },
+                          h(
+                            'span',
+                            { className: 'sx-between' },
+                            chip(x.kind),
+                            x.created && h('small', null, new Date(x.created).toLocaleDateString()),
+                          ),
+                          h('strong', null, x.title),
+                          x.summary !== x.title && h('span', { className: 'sx-preview' }, x.summary),
+                        ),
+                      ),
+                    ),
+                    ready && h(Pages, { ...ready, onChange: (n) => fresh(query, filter, n) }),
+                  ),
+                  h(
+                    'div',
+                    { className: 'sx-content', ref: box },
+                    !ready
+                      ? h('p', { role: 'status' }, t('busy'))
+                      : !d
+                        ? empty(
+                            'sxLost',
+                            null,
+                            sxButton(t('resetFilter'), 'sync', () => fresh()),
+                          )
+                        : h(
+                            R.Fragment,
+                            null,
+                            back.length > 0 &&
+                              sxButton('← ' + t('sxGoBack'), null, previous, { className: 'sx-back' }),
+                            h(
+                              'div',
+                              { className: 'sx-between' },
+                              h(
+                                'div',
+                                { className: 'sx-tags' },
+                                chip(d.kind),
+                                badge(
+                                  d.trust === 'observed' ? 'teal' : d.trust === 'declared' ? 'blue' : 'gold',
+                                  t('sx' + d.trust),
+                                ),
+                              ),
+                              sxButton(graph ? t('sxShow') : name, graph ? 'facts' : 'graph', () =>
+                                switchView(graph ? 'list' : 'graph'),
+                              ),
+                            ),
+                            h('h2', null, d.title),
+                            h(
+                              'div',
+                              { className: 'sx-meta' },
+                              h('span', null, t('sxSource') + ' · ' + d.source),
+                              stamp(d.created),
+                              h(
+                                'span',
+                                null,
+                                t(
+                                  ['published', 'queued', 'exists'].includes(d.state)
+                                    ? 'sx' + d.state
+                                    : 'sxlocal',
+                                ),
+                              ),
+                            ),
+                            graph
+                              ? h(Graph, {
+                                  key: d.id + JSON.stringify(d.links),
+                                  detail: d,
+                                  jump,
+                                  find: () => fresh('', 'structured'),
+                                })
+                              : h(Details, { detail: d, jump }),
+                            h(LocalPairs, {
+                              key: view + d.id + d.source + d.created + JSON.stringify(d.pairs),
+                              detail: d,
+                            }),
+                          ),
+                  ),
+                ),
+        )
+      }
+
       function Page() {
+        const [view, mode] = R.useState(() =>
+          sessionStorage.getItem('synap.view') === 'graph' ? 'graph' : 'list',
+        )
+        const journalButton = R.useRef(null),
+          views = R.useRef(null)
+        const inspect = () => {
+          const b = journalButton.current
+          if (!b) return
+          if (b.getAttribute('aria-expanded') !== 'true') b.click()
+          b.focus()
+          b.scrollIntoView({ block: 'start', behavior: 'instant' })
+        }
+        const switchView = (v) => {
+          mode(v)
+          sessionStorage.setItem('synap.view', v)
+          views.current?.scrollIntoView({ block: 'start', behavior: 'instant' })
+        }
+
         const [tab, select] = R.useState(() => {
           const i = tabs.indexOf(sessionStorage.getItem('synap.tab'))
-          return i < 0 ? 0 : i
+          return i < 0 ? 2 : i
         })
         const [settings, showSettings] = R.useState(() => sessionStorage.getItem('synap.settings') === '1'),
           [address, setAddress] = R.useState(''),
@@ -1561,10 +2457,10 @@ window.__ModuleLoader__.load({
             inflight.current?.abort()
           }
         }, [])
-        const choose = (i) => {
+        const choose = (i, focus = true) => {
           select(i)
           sessionStorage.setItem('synap.tab', tabs[i])
-          buttons.current[i]?.focus()
+          if (focus) buttons.current[i]?.focus()
           if (q || last.current) {
             edit('')
             void load({ op: 'read', q: '' })
@@ -1798,6 +2694,7 @@ window.__ModuleLoader__.load({
               Fold,
               {
                 id: 'inspect',
+                toggleRef: journalButton,
                 icon: 'inspect',
                 title: t('inspect'),
                 tone: 'blue',
@@ -1915,32 +2812,53 @@ window.__ModuleLoader__.load({
                 ),
             ),
 
-            h(
-              'form',
-              {
-                onSubmit: (e) => {
-                  e.preventDefault()
-                  load({ op: 'read', q: q.trim() })
-                },
-              },
+            state &&
               h(
-                'label',
-                { className: 'sp-search' },
-                ic('search'),
-                h('input', {
-                  type: 'search',
-                  value: q,
-                  maxLength: 100,
-                  'aria-label': t('listHint'),
-                  placeholder: t('listHint'),
-                  onChange: (e) => {
-                    edit(e.target.value)
-                    if (!e.target.value && last.current) void load({ op: 'read', q: '' })
-                  },
-                }),
+                'div',
+                { ref: views, className: 'sx-nav', role: 'group', 'aria-label': t('sxMode') },
+                ['list', 'graph'].map((v, i) =>
+                  sxButton(
+                    t(i ? 'sxGraph' : 'sxMine'),
+                    i ? 'graph' : 'get',
+                    () => {
+                      choose(2, false)
+                      switchView(v)
+                    },
+                    { key: v, 'aria-pressed': tab === 2 && view === v },
+                  ),
+                ),
               ),
-              h('button', { disabled: busy }, t('search')),
-            ),
+            tab === 2 &&
+              state &&
+              !state.explorer &&
+              h('p', { role: 'status', className: 'synap-warn' }, t('sxRestart')),
+            !(tab === 2 && state?.explorer) &&
+              h(
+                'form',
+                {
+                  onSubmit: (e) => {
+                    e.preventDefault()
+                    load({ op: 'read', q: q.trim() })
+                  },
+                },
+                h(
+                  'label',
+                  { className: 'sp-search' },
+                  ic('search'),
+                  h('input', {
+                    type: 'search',
+                    value: q,
+                    maxLength: 100,
+                    'aria-label': t('listHint'),
+                    placeholder: t('listHint'),
+                    onChange: (e) => {
+                      edit(e.target.value)
+                      if (!e.target.value && last.current) void load({ op: 'read', q: '' })
+                    },
+                  }),
+                ),
+                h('button', { disabled: busy }, t('search')),
+              ),
             h(
               'div',
               { 'aria-live': 'polite' },
@@ -1970,9 +2888,18 @@ window.__ModuleLoader__.load({
                 },
                 tab !== i || !state
                   ? null
-                  : rows.length
-                    ? h('div', null, rows.map(row), rows.length === 40 && h('small', null, t('more')))
-                    : empty(last.current ? 'empty' : 'clear' + i, last.current ? 'noMatch' : 'tip' + i),
+                  : i === 2 && state.explorer
+                    ? !error &&
+                      h(Explorer, {
+                        view,
+                        switchView,
+                        snapshot: state,
+                        inspect,
+                        key: service?.team || service?.url || 'personal',
+                      })
+                    : rows.length
+                      ? h('div', null, rows.map(row), rows.length === 40 && h('small', null, t('more')))
+                      : empty(last.current ? 'empty' : 'clear' + i, last.current ? 'noMatch' : 'tip' + i),
               )
             }),
             state?.problem && h('p', { role: 'alert', className: 'synap-warn' }, t('problem')),

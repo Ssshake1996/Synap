@@ -1,4 +1,4 @@
-# Synap 1.2.0-rc.6 部署与运维
+# Synap 1.2.0-rc.7 部署与运维
 
 ## 已有环境切换至 1.2
 
@@ -30,18 +30,18 @@
 
 ## 2. 准备发布文件
 
-1. 从 [1.2 候选版发布页](https://github.com/Ssshake1996/Synap/releases/tag/v1.2.0-rc.6) 获取文件，按公司流程送入内网。离线运行不访问 GitHub。
+1. 从 [1.2 候选版发布页](https://github.com/Ssshake1996/Synap/releases/tag/v1.2.0-rc.7) 获取文件，按公司流程送入内网。离线运行不访问 GitHub。
 2. 安装 Node.js 24.x，验收版本为 24.11.1。用 `node --version` 确认。数据库工具只在外置库运维时需要。
-3. 在同一下载目录对照 `SHA256SUMS.txt` 核对所用文件。四种文件都在时可执行 `sha256sum -c SHA256SUMS.txt`，Windows 可逐个用 `Get-FileHash -Algorithm SHA256 -LiteralPath .\synap-server-1.2.0-rc.6.zip`。签名更新包的核验见第 5 节。
+3. 在同一下载目录对照 `SHA256SUMS.txt` 核对所用文件。四种文件都在时可执行 `sha256sum -c SHA256SUMS.txt`，Windows 可逐个用 `Get-FileHash -Algorithm SHA256 -LiteralPath .\synap-server-1.2.0-rc.7.zip`。签名更新包的核验见第 5 节。
 4. 将服务包解压到**新版本目录**。以下命令均在该目录执行，先检查 `node dist/server/doctor.js --help`。应看到用法和 `--team`。服务包带生产依赖，不要在离线机重新执行 npm 安装。
 
 | 文件 | 放在哪里 |
 | --- | --- |
-| `synap-server-1.2.0-rc.6.zip` | 服务器。解压后应有 `dist/server/main.js`、`ops`、`console`、`node_modules` 和本指南 |
-| `dsh-synap-1.2.0-rc.6.tgz` | 成员安装的插件。首次分发保留 tgz |
-| `synap-updates-1.2.0-rc.6.zip` | 可选。反代的独立静态目录，仅含签名清单与哈希命名的 tgz |
-| `synap-source-1.2.0-rc.6.zip` | 开发者。源码构建与测试见 `AGENTS.md` |
-| `synap-pilot-1.2.0-rc.6.zip` | 可选试用评估。不得把真实会话放入分发目录 |
+| `synap-server-1.2.0-rc.7.zip` | 服务器。解压后应有 `dist/server/main.js`、`ops`、`console`、`node_modules` 和本指南 |
+| `dsh-synap-1.2.0-rc.7.tgz` | 成员安装的插件。首次分发保留 tgz |
+| `synap-updates-1.2.0-rc.7.zip` | 可选。反代的独立静态目录，仅含签名清单与哈希命名的 tgz |
+| `synap-source-1.2.0-rc.7.zip` | 开发者。源码构建与测试见 `AGENTS.md` |
+| `synap-pilot-1.2.0-rc.7.zip` | 可选试用评估。不得把真实会话放入分发目录 |
 
 下面的目录与域名均为示例。用服务账号创建和持有数据目录及归档目录，确保仅该账号和受信任管理员可读写。程序不需要写入自身版本目录。两种数据库路线都需要持久化这两个目录，保持归档独立于数据库备份。
 
@@ -135,17 +135,27 @@ node dist/server/doctor.js --url https://synap.internal --team 1234abcd --update
 ```powershell
 $cli = Join-Path $env:LOCALAPPDATA 'Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
 if (!(Test-Path -LiteralPath $cli)) { throw '请先确认桌面版 DSH 实际安装目录' }
-$pkg = (Resolve-Path -LiteralPath '.\dsh-synap-1.2.0-rc.6.tgz' -ErrorAction Stop).Path
+$pkg = (Resolve-Path -LiteralPath '.\dsh-synap-1.2.0-rc.7.tgz' -ErrorAction Stop).Path
 & $cli plugin --profile desktop add $pkg --offline
 if ($LASTEXITCODE -ne 0) { throw '插件安装失败，请按部署指南第 7 节排查' }
 ```
 
-安装命令退出 0 后重新打开桌面端，在插件管理中确认 `dsh-synap 1.2.0-rc.6`。升级或回退时使用相同入口和已校验的目标包。勿将 `web` 配置当作 `desktop` 使用。
+安装命令退出 0 后重新打开桌面端，在插件管理中确认 `dsh-synap 1.2.0-rc.7`。升级或回退时使用相同入口和已校验的目标包。勿将 `web` 配置当作 `desktop` 使用。
 
 6. 在“我的知识 → 团队服务”检查连接。如果公司配置的域名与包内预设不同，填一个内网 HTTPS 根地址，点击“测试连接”，核对库编号后“保存并应用”。已保存的地址优先于 `SYNAP_URL` 和包内预设。推送、回流、MCP、更新共用此地址。插件显示 6 个只读工具，必要时重新发现并开新会话。首次连接会补推符合条件的本机积压，切库或复制历史方法须由负责人决定。不要为通过检查更改库编号。
 7. 经授权后，在隔离试用库让 A 完成可验证的对照，检查已推送回执。在 B 新会话用中文同义表达提问，检查实际召回与步骤。无需读取个人对话的场景可只做第 3 步协议验收，记录“未验证真实提取与跨成员复用”。
 
-### 1.2.0-rc.6 空闲提取排查
+### RC7 查看个人知识与图谱
+
+**在 DSH 里查看提取结果**　打开 Synap，四张统计卡下方有「我的知识」和「知识图谱」。在「我的知识」搜索中英文术语或核验动作，按类型筛选并点选一条。切换到「知识图谱」查看它的概念、前提、操作、核验与反例。点选带 ↗ 的节点，再点「沿关系查看」可打开关联知识。返回时保留原筛选。
+
+图谱只显示当前知识库下本机沉淀的内容。实线表示记录中已有的结构或明确引用，虚线表示待核实的用法或关联。两者都不授予操作权限。实例默认显示为「对象 1」等编号。主动点「查看本机称呼」后，插件仅在原会话仍可核对时短暂显示对应称呼。团队服务离线也能浏览。
+
+升级后先完全退出并重新打开 DSH，检查两处入口。「已沉淀知识」为 0 时，点「查看处理记录」，先核对自动提取开关、是否有已完成轮次和最近的跳过或失败原因。有摘要但没有可画的关系时，可用「查找有关系的知识」筛选结构化记录。插件不会从摘要猜测连线。若已确认本机有数据却为空，先核对运行中的 DSH 配置与 `SYNAP_HOME` 指向的库，勿新建或清空个人库。
+
+本次浏览功能只依赖本地引擎，无需更改 MCP 或新增团队表。按原流程同版本分发即可。RC6 已有数据可直接阅读。更早版本若缺少可复核的对象配对，仍可阅读已有摘要。
+
+### 1.2.0-rc.7 空闲提取排查
 
 1. 插件升级后完全退出 DSH 再打开，核对插件版本与自动提取开关。在 DSH 确认可用的默认模型。站点负责指定允许使用的模型端点，纯内网安装应在 DSH 选择内网模型。此设置独立于知识服务地址。
 2. 结束一轮普通测试对话，等待宿主空闲。打开「我的处理记录 → 最近会话分析」并刷新。核对最近处理时间、轮次、跳过原因和近 24 小时可用调用。没有候选也应能看到符合范围的已处理会话。
@@ -174,7 +184,7 @@ if ($LASTEXITCODE -ne 0) { throw '插件安装失败，请按部署指南第 7 �
 - 语义检索需要 `SYNAP_EMBED_URL`、`SYNAP_EMBED_MODEL` 和实际维度 `SYNAP_EMBED_DIM`，可选 `SYNAP_EMBED_KEY`。选择支持中文技术语义的内网模型。保持名字更换权重时递增 `SYNAP_EMBED_VERSION`。首次启动会逐批建立索引，模型未就绪时仍保留关键词和显式关系。
 - 修改后重启服务，再做第 4 节。分别检查实际调用记录与向量索引状态，不能仅凭配置成功断言模型有效。模型服务只允许内网，限制服务进程的网络出口。
 
-### 1.2.0-rc.6 巡检与纠错
+### 1.2.0-rc.7 巡检与纠错
 
 RC3 增加声明复核记录和依赖查询。先升级备份副本并检查原库编号，随后升级服务和插件。`synap_review` 是 DSH 本地工具，MCP 仍有六个只读工具。未配置服务端模型时跳过语义巡检，结构冲突、撤回和基于现有声明生成候选仍可工作。
 

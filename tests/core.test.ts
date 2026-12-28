@@ -270,6 +270,18 @@ test('DSH panel gates idle calls, cancels delayed preparation and fences a late 
   }
   const busy = { id: 'active', seq: 0 }
   hooks['session/event'](busy, { seq: 0, type: 'turn/start', data: {} })
+  for (const args of [{ op: 'library' }, { op: 'localNames', selected: 'n' + 'a'.repeat(64) }]) {
+    assert.equal((await api(args, false)).status, 403)
+    const result = await api(args)
+    assert.equal(result.headers.get('cache-control'), 'no-store')
+    assert.equal(result.status, 200)
+    const page = await result.json()
+    if (args.op === 'library') assert.equal(page.total, 0)
+    else assert.deepEqual(page.names, [])
+  }
+  assert.equal((await api({ op: 'localNames', selected: 'private-id' })).status, 400)
+  assert.equal((await api({ op: 'library', page: -1 })).status, 400)
+  assert.equal((await read()).explorer, true)
   assert.equal((await api({ op: 'autoExtract', enabled: false }, false)).status, 403)
   assert.equal((await api({ op: 'autoExtract', enabled: 'false' })).status, 400)
   assert.equal((await read()).autoExtract, true)

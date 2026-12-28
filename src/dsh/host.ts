@@ -1,3 +1,4 @@
+import { explore, libraryRequest, namesRequest } from '../client/explorer.js'
 import {
   comparisonSchema,
   learnArgs,
@@ -589,6 +590,8 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
   })
   const request = z.discriminatedUnion('op', [
     ...commands,
+    libraryRequest,
+    namesRequest,
     z.strictObject({
       op: z.literal('read'),
       q: z.string().max(100),
@@ -615,6 +618,12 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
       try {
         if (closed || req.headers.get('x-synap-panel') !== '1') return new Response(null, { status: 403 })
         const a = request.parse(await req.json())
+        if (a.op === 'library')
+          return Response.json(explore(local, a), { headers: { 'Cache-Control': 'no-store' } })
+        if (a.op === 'localNames') {
+          const names = await history.explorerNames(a.selected, () => !closed && !req.signal.aborted)
+          return Response.json({ names }, { headers: { 'Cache-Control': 'no-store' } })
+        }
         if (a.op === 'facts')
           return Response.json(factPage(local, a.q, a.group, a.page), {
             headers: { 'Cache-Control': 'no-store' },
@@ -676,6 +685,7 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
         }
         return Response.json(
           {
+            explorer: true,
             service: connection.status(),
             tested,
             online: connection.sync.online,

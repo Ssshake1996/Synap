@@ -1,4 +1,5 @@
-import { deniedName } from '../shared/claims.js'
+import { localOrigin, localPairs } from '../client/explorer.js'
+import { deniedName, safeSource } from '../shared/claims.js'
 import { decide, digest, projection, type Digest } from '../client/digest.js'
 import { positions } from '../client/objects.js'
 import { termName } from '../shared/usage.js'
@@ -81,6 +82,14 @@ function completed(events: Event[], l: Personal) {
   }
   return turns
 }
+function priorWindow(l: Personal, id: string, turns: Turn[], i: number) {
+  const prior = turns[i - 1]
+  return prior &&
+    !prior.skip &&
+    l.get('SELECT reason FROM learning_handled WHERE s=? AND seq=?', id, prior.end)?.reason !== 'paused'
+    ? prior.events
+    : undefined
+}
 export class HistoryReader {
   private pending = new Set<string>()
   private listAt = 0
@@ -95,6 +104,54 @@ export class HistoryReader {
   }
   cancel() {
     this.controller?.abort()
+  }
+  // Explicit, local-only display. Never persist cleartext labels, resolve
+  // someone else's evidence, re-run a model, or return a session identifier.
+  async explorerNames(key: string, valid = () => true) {
+    const l = this.l,
+      library = l.library
+    const row = localOrigin(l, key)
+    if (!row || !this.api?.readSession || !valid()) return []
+    try {
+      const { session, events, inheritedEventCount } = await this.api.readSession(row.s)
+      if (
+        !valid() ||
+        library !== l.library ||
+        session.id !== row.s ||
+        restricted(session) ||
+        inheritedEventCount ||
+        protectedData(session) ||
+        events.length > 100000 ||
+        events.some((e, i) => e.seq !== i || blocked(e))
+      )
+        return []
+      const current = localOrigin(l, key)
+      if (!current || current.s !== row.s || current.upto !== row.upto || current.proof !== row.proof)
+        return []
+      const all = completed(events, l)
+      const i = all.findIndex((t) => t.end === row.upto)
+      if (i < 0 || all[i].skip) return []
+      const previous = priorWindow(l, row.s, all, i)
+      if (sha(JSON.stringify([previous ?? null, all[i].events])) !== row.proof) return []
+      const d = digest(all[i].events, previous)
+      const p = projection(d)!
+      const labels = new Map<string, string>()
+      for (const [value, slot] of p.hidden) {
+        if (
+          !d.goal.includes(slot) ||
+          !/^[\p{L}][\p{L}\p{N}_-]{0,23}$/u.test(value) ||
+          !safeSource(value) ||
+          protectedData(value)
+        )
+          continue
+        labels.set(sha(JSON.stringify([value])), value)
+      }
+      const pairs = localPairs(l, row)
+      if (pairs.some((x) => !labels.has(x.from) || !labels.has(x.to))) return []
+      return pairs.map((x) => ({ from: labels.get(x.from)!, to: labels.get(x.to)! }))
+    } catch {
+      return []
+    }
   }
   private async read(id: string, valid: () => boolean, signal: AbortSignal) {
     const { l } = this,
@@ -115,20 +172,8 @@ export class HistoryReader {
     const p = study.progress(id)
     if (!p || p.retry > Date.now()) return
     const turns = completed(events, l)
-    const proof = (i: number, list = turns) => {
-      const prior = list[i - 1],
-        t = list[i]
-      return sha(
-        JSON.stringify([
-          prior &&
-          !prior.skip &&
-          l.get('SELECT reason FROM learning_handled WHERE s=? AND seq=?', id, prior.end)?.reason !== 'paused'
-            ? prior.events
-            : null,
-          t.events,
-        ]),
-      )
-    }
+    const proof = (i: number, list = turns) =>
+      sha(JSON.stringify([priorWindow(l, id, list, i) ?? null, list[i].events]))
     const ends = new Map(turns.map((t, i) => [t.end, i]))
     for (const row of l.rows(
       `SELECT DISTINCT u.upto,u.proof FROM usage_origin u JOIN lead_queue q USING(s,fingerprint)

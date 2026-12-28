@@ -129,6 +129,9 @@ export class Personal {
   constructor(file: string) {
     if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
     this.db = new DatabaseSync(file)
+    this.db.function('synap_method', { deterministic: true }, (v) =>
+      render(methodSchema.parse(JSON.parse(String(v)))),
+    )
     this.db.function('synap_group', { deterministic: true }, (v) => groupFact(String(v)))
     this.db.function('synap_fold', { deterministic: true }, (v) => foldChinese(String(v)).toLowerCase())
     this.db.function('synap_words', { deterministic: true }, (v) => tokens(String(v)))
@@ -1219,7 +1222,7 @@ export class Personal {
           table +
           ' WHERE card IS NOT NULL ' +
           (table === 'issues'
-            ? 'AND blocked=0 GROUP BY hash ORDER BY max(rowid) DESC'
+            ? `AND blocked=0 AND hash NOT IN (SELECT hash FROM banned) AND s IN (SELECT x.s FROM sessions x JOIN ownership w USING(s) WHERE x.private=0 AND w.library=(SELECT v FROM kv WHERE k='library')) GROUP BY hash ORDER BY max(rowid) DESC`
             : "AND hash NOT IN(SELECT hash FROM issues JOIN ownership USING(s) WHERE library=(SELECT v FROM kv WHERE k='library') AND blocked=1 AND hash IS NOT NULL) ORDER BY seen DESC") +
           ' LIMIT ?',
         t ? 2048 : limit,
@@ -1244,8 +1247,9 @@ export class Personal {
       private: this.value('private') === '1',
       stats: {
         team: this.get('select count(*) n from team').n,
-        personal: this.get('SELECT count(DISTINCT hash) n FROM issues WHERE card IS NOT NULL AND blocked=0')
-          .n,
+        personal: this.get(
+          `SELECT count(DISTINCT i.hash) n FROM issues i JOIN sessions x USING(s) JOIN ownership w USING(s) WHERE i.card IS NOT NULL AND i.blocked=0 AND x.private=0 AND w.library=(SELECT v FROM kv WHERE k='library') AND i.hash NOT IN (SELECT hash FROM banned)`,
+        ).n,
         facts: this.get('select count(*) n from facts').n,
         jobs: this.get('select count(*) n from issues where done<upto').n,
         queued: this.get("select count(*) n from outbox where state='queued'").n,

@@ -122,8 +122,26 @@ export class Study {
           if (hash) {
             const roles = groups.flatMap((x) =>
               (x.pairs ?? []).flatMap(([a, b]) => [
-                ...(key === a ? [{ role: x.usage.role, peer: spellings.get(b), side: 'from' }] : []),
-                ...(key === b ? [{ role: x.usage.peer, peer: spellings.get(a), side: 'to' }] : []),
+                ...(key === a
+                  ? [
+                      {
+                        use: sha('use:' + signature(x.usage)),
+                        role: x.usage.role,
+                        peer: spellings.get(b),
+                        side: 'from',
+                      },
+                    ]
+                  : []),
+                ...(key === b
+                  ? [
+                      {
+                        use: sha('use:' + signature(x.usage)),
+                        role: x.usage.peer,
+                        peer: spellings.get(a),
+                        side: 'to',
+                      },
+                    ]
+                  : []),
               ]),
             )
             this.l.run(

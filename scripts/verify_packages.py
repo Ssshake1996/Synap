@@ -84,7 +84,8 @@ with zipfile.ZipFile(root / pilot) as z:
     for line in z.read("SHA256SUMS.txt").decode("utf8").splitlines():
         digest,name = line.split()
         require(hashlib.sha256(z.read(name)).hexdigest() == digest,name)
-required = {"DESIGN.md", "DESIGN-0.12-CONCEPTS.zh-CN.md", "DESIGN-0.13-IMPLICIT-LEARNING.zh-CN.md",
+required = {"src/client/explorer.ts", "tests/explorer.test.ts", "evals/EXPLORER.md",
+            "DESIGN.md", "DESIGN-0.12-CONCEPTS.zh-CN.md", "DESIGN-0.13-IMPLICIT-LEARNING.zh-CN.md",
             "src/client/objects.ts", "src/shared/usage.ts", "src/server/usage.ts", "tests/implicit.test.ts",
             "evals/implicit-dsh.mjs", "evals/implicit-live.mjs", "evals/implicit-transfer.mjs", "evals/implicit-inputs.ts", "evals/IMPLICIT.md", "evals/implicit-results.json", "src/server/knowledge.ts", "src/shared/claims.ts", "src/client/claims.ts",
             "src/server/explore.ts", "tests/evolution.test.ts", "tests/scope.test.ts", "evals/LEARNING-C.md",
