@@ -1,12 +1,13 @@
 import { z } from 'zod'
+import { publicSymbol, displayTerm, details, explainDetail } from './discovery.js'
 
 // These are kinds of checks, not domain types. Roles, predicates and constraints
 // are open phrases. A port connects questions; it never certifies an outcome.
 export const port = z.enum(['identity', 'scope', 'relation', 'version', 'state', 'outcome'])
-export const phrase = z
+const rolePhrase = z
   .string()
   .trim()
-  .min(2)
+  .min(1)
   .max(24)
   .regex(/^[\p{Script=Han}]+$/u)
   .refine(
@@ -15,51 +16,43 @@ export const phrase = z
         s,
       ),
   )
-export const technical = z.enum([
-  'lun',
-  'ipv4',
-  'ipv6',
-  'raid5',
-  'raid6',
-  'sql',
-  'http',
-  'https',
-  'api',
-  'tcp',
-  'json',
-  'postgresql',
-  'mysql',
-  'redis',
-  'kubernetes',
-  'docker',
-  'git',
-])
+export const phrase = rolePhrase.min(2)
+export const technical = publicSymbol
 // Only pre-approved generic spellings may be copied directly. Other names
 // require an unambiguous global definition checked again on the server.
 export const termName = z
   .string()
   .min(2)
   .max(20)
-  .regex(/^[\p{L}][\p{L}0-9+#-]*$/u)
+  .regex(/^[\p{L}][\p{L}0-9_+#-]*$/u)
 export const usage = z
   .strictObject({
-    role: phrase.max(12),
+    role: rolePhrase.max(12),
     action: phrase.max(10),
-    peer: phrase.max(12),
+    peer: rolePhrase.max(12),
     need: port,
     offers: port,
     check: phrase,
     guard: phrase,
     negative: z.boolean(),
     term: termName.optional(),
+    detail: details.optional(),
     basis: z.enum(['intent', 'structure', 'bound_read']),
   })
   .refine((x) => x.need !== x.offers && x.role !== x.peer)
 export type Usage = z.infer<typeof usage>
 export function describeUsage(u: Usage) {
+  if (u.detail)
+    return (
+      (u.negative ? '反例·' : '用法·') +
+      (u.term && !u.detail.terms.some((t) => t === u.term) ? displayTerm(u.term) + ' · ' : '') +
+      explainDetail(u.detail) +
+      '。限制·' +
+      u.guard
+    )
   return (
     (u.negative ? '反例·' : '用法·') +
-    (u.term ? (technical.safeParse(u.term).success ? u.term.toUpperCase() : u.term) + ' ' : '') +
+    (u.term ? displayTerm(u.term) + ' ' : '') +
     u.role +
     ' ' +
     u.action +
@@ -82,18 +75,16 @@ export function signature(u: Usage) {
     u.guard,
     u.negative,
     u.term ?? '',
+    ...(u.detail ? [u.detail.terms, u.detail.condition, u.detail.operation, u.detail.verify] : []),
   ])
 }
 export const uses = z
   .array(
     z
       .strictObject(usage.shape)
-      .omit({ basis: true })
+      .omit({ basis: true, detail: true })
       .extend({
-        mentions: z
-          .array(z.string().regex(/^T[1-9]\d?$/))
-          .min(1)
-          .max(16),
+        mentions: z.array(z.string().regex(/^T[1-9]\d?$/)).max(16),
         pairs: z
           .array(z.tuple([z.string(), z.string()]))
           .max(6)

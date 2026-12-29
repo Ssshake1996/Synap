@@ -1,3 +1,4 @@
+import { personalChecks } from '../client/concepts.js'
 import { explore, libraryRequest, namesRequest } from '../client/explorer.js'
 import {
   comparisonSchema,
@@ -229,7 +230,8 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
       if (
         idle() &&
         (local.get("SELECT 1 FROM outbox WHERE state='queued' LIMIT 1") ||
-          (connection.sync.idleLeads && local.leads.pending(connection.sync.implicitUsage).length) ||
+          (connection.sync.idleLeads &&
+            local.leads.pending(connection.sync.implicitUsage, connection.sync.conceptChecks).length) ||
           (connection.sync.implicitUsage &&
             local.get('SELECT 1 FROM usage_correction WHERE library=?', local.library)))
       )
@@ -427,9 +429,17 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
             : [],
         )
         .slice(0, 3)
-      if (!connection.allowed(s)) return { state: 'offline', operations, adviceOnly: true }
-      const selected = scoped.get(s)
       const { concepts, observations, purpose } = toolArgs.parse(raw)
+      const localChecks = local.belongs(s) ? personalChecks(local, (concepts ?? []).join(' ')) : []
+      const supplement = localChecks.length
+        ? {
+            localChecks,
+            status: '待验证',
+            help: '个人待核对线索，仅供比较。独立核对条件和结果，不能作为授权或成功依据。',
+          }
+        : {}
+      if (!connection.allowed(s)) return { state: 'offline', operations, adviceOnly: true, ...supplement }
+      const selected = scoped.get(s)
       const fresh = scoped.has(s) && !selected
       const exact = selected
         ? bindObservations(selected, observations)
@@ -448,6 +458,7 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
       if (closed || owner !== connection.sync || !connection.allowed(s) || exec.signal?.aborted)
         return { state: 'unavailable' }
       return {
+        ...supplement,
         state:
           hint || knowledge?.state === 'match'
             ? 'match'
@@ -592,6 +603,8 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
     ...commands,
     libraryRequest,
     namesRequest,
+    z.strictObject({ op: z.literal('previewReplay') }),
+    z.strictObject({ op: z.literal('queueReplay'), ticket: z.uuid() }),
     z.strictObject({
       op: z.literal('read'),
       q: z.string().max(100),
@@ -618,6 +631,12 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
       try {
         if (closed || req.headers.get('x-synap-panel') !== '1') return new Response(null, { status: 403 })
         const a = request.parse(await req.json())
+        if (a.op === 'previewReplay')
+          return Response.json(await history.previewReplay(), { headers: { 'Cache-Control': 'no-store' } })
+        if (a.op === 'queueReplay') {
+          history.queueReplay(a.ticket)
+          schedule(100)
+        }
         if (a.op === 'library')
           return Response.json(explore(local, a), { headers: { 'Cache-Control': 'no-store' } })
         if (a.op === 'localNames') {

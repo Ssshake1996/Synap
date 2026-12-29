@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { publicSymbol } from '../shared/discovery.js'
 import { sha } from '../shared/method.js'
 import type { Personal } from './local.js'
 import { messageText } from './observe.js'
@@ -13,7 +14,12 @@ const snapshot = scoped.extend({
 })
 export type Snapshot = { space: string; revision: number; rows: { name: string; id: string }[] }
 export type Shape = { columns: string[]; rows: string[][]; coverage: 'partial' | 'snapshot'; bound?: boolean }
-export type Projection = { hidden: Map<string, string>; snapshots: Snapshot[]; blocked: Set<string> }
+export type Projection = {
+  clauses?: string[][]
+  hidden: Map<string, string>
+  snapshots: Snapshot[]
+  blocked: Set<string>
+}
 const tag = (...args: unknown[]) => sha(JSON.stringify(args))
 // No inferred field, ID suffix or common spelling is an identity contract.
 function parse(v: any) {
@@ -116,7 +122,13 @@ export function shapeOf(
     'scope',
   ])
   const body = {
-    columns: cols.map((k) => (labels.has(k) ? k : token('field:' + k))),
+    columns: cols.map((k) =>
+      labels.has(k)
+        ? k
+        : publicSymbol.safeParse(k.toLowerCase()).success
+          ? k.toLowerCase()
+          : token('field:' + k),
+    ),
     rows: rows.map((r: any) => cols.map((k) => token(r[k]))),
     coverage: coverage === 'snapshot' && data.length > rows.length ? ('partial' as const) : coverage,
   }

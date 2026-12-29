@@ -164,7 +164,9 @@ export class LeadPatrol {
     const rows = await this.db.read(
       `SELECT id,rev,body FROM knowledge
    WHERE state='pending' AND words && $1::text[]
-   ORDER BY (SELECT count(*) FROM unnest(words) w WHERE w=ANY($1::text[])) DESC, seq DESC LIMIT 16`,
+   ORDER BY CASE WHEN lower(body->'usage'->>'term')=ANY($1::text[])
+     OR EXISTS(SELECT 1 FROM jsonb_array_elements_text(body->'usage'->'detail'->'terms') t WHERE t.value=ANY($1::text[])) THEN 1 ELSE 0 END DESC,
+     (SELECT count(*) FROM unnest(words) w WHERE w=ANY($1::text[])) DESC, seq DESC LIMIT 16`,
       [keys],
     )
     if (!expand || !rows[0]?.body.usage) return rows.slice(0, 3).map(present)

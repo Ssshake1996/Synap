@@ -1,4 +1,5 @@
 import type { Personal } from './local.js'
+import { initConcepts, saveDiscoveries, discoveryStats } from './concepts.js'
 import { sha } from '../shared/method.js'
 import { projection, type Digest, type decide } from './digest.js'
 import { initObjects, updateObjects, positions } from './objects.js'
@@ -39,6 +40,7 @@ export class Study {
  WHEN new.private=1 BEGIN DELETE FROM learning_progress WHERE s=new.s; DELETE FROM learning_handled WHERE s=new.s; END;
  `)
     initObjects(l)
+    initConcepts(l)
   }
   remaining() {
     return Math.max(
@@ -71,7 +73,8 @@ export class Study {
   invalidate(s: string, upto: number) {
     this.l.tx(() => {
       const items = this.l.rows(
-        `SELECT q.request,q.fingerprint,q.node FROM usage_origin u JOIN lead_queue q USING(s,fingerprint)
+        `SELECT DISTINCT q.request,q.fingerprint,q.node FROM
+       (SELECT s,fingerprint,upto FROM usage_origin UNION ALL SELECT s,fingerprint,seq FROM study_terms) u JOIN lead_queue q USING(s,fingerprint)
        WHERE s=? AND upto=? AND q.state NOT IN('retired','held','invalid')`,
         s,
         upto,
@@ -81,6 +84,18 @@ export class Study {
         this.l.run("UPDATE lead_queue SET state='retired' WHERE request=?", item.request)
         if (item.node) this.l.leads.apply(item.node, 0)
       }
+      this.l.run(
+        `DELETE FROM learning_notes WHERE s=? AND fingerprint IN
+       (SELECT fingerprint FROM study_terms WHERE s=? AND seq=?)
+       AND NOT EXISTS (SELECT 1 FROM lead_queue q WHERE q.s=learning_notes.s AND q.fingerprint=learning_notes.fingerprint)
+       AND NOT EXISTS (SELECT 1 FROM study_terms t WHERE t.s=learning_notes.s AND t.fingerprint=learning_notes.fingerprint AND seq<>?)`,
+        s,
+        s,
+        upto,
+        upto,
+      )
+      this.l.run('DELETE FROM study_clues WHERE s=? AND seq=?', s, upto)
+      this.l.run('DELETE FROM study_terms WHERE s=? AND seq=?', s, upto)
       this.l.run('DELETE FROM role_mention WHERE s=? AND seq=?', s, upto)
     })
   }
@@ -114,6 +129,20 @@ export class Study {
       const p = context && projection(context.input)
       const bindings = p && positions(this.l, p)
       if (p) updateObjects(this.l, p.snapshots)
+      const save = () => {
+        if (context && !r.discoveries)
+          this.l.run('INSERT OR IGNORE INTO study_metrics VALUES(?,?,0,0,0)', s, next)
+        if (context && r.discoveries)
+          saveDiscoveries(
+            this.l,
+            s,
+            next,
+            context.proof,
+            r.discoveries,
+            r.patterns ?? [],
+            observedAt && Number.isSafeInteger(observedAt) && observedAt > 0 ? observedAt : null,
+          )
+      }
       if (r.patterns?.length && context && p) {
         const spellings = new Map([...p.hidden].map(([k, v]) => [v, sha(JSON.stringify([k]))]))
         const groups = r.patterns
@@ -183,8 +212,10 @@ export class Study {
             observedAt && Number.isSafeInteger(observedAt) && observedAt > 0 ? observedAt : null,
           )
         }
+        save()
         return
       }
+      save()
       // An isolated test result belongs in the processing journal only.
       if (r.kind !== 'none' && r.kind !== 'verified') {
         const id = sha(JSON.stringify([r.kind, r.summary.normalize('NFKC').replace(/\s+/g, '')]))
@@ -256,7 +287,13 @@ export class Study {
     return {
       entries,
       total: this.l.get('SELECT count(distinct n.fingerprint) n' + from, this.l.library).n,
-      history: { rows, remaining: this.remaining(), allowance, scan: this.l.value('historyScan') },
+      history: {
+        rows,
+        discovery: discoveryStats(this.l),
+        remaining: this.remaining(),
+        allowance,
+        scan: this.l.value('historyScan'),
+      },
     }
   }
 }

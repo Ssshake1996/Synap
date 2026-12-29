@@ -1,7 +1,7 @@
 {
   "name": "synap-intranet",
   "description": "Synap 内网团队知识库，从中英文混合会话和工具轨迹中提炼、检索与组合可复用的方法。",
-  "version": "1.2.0-rc.7",
+  "version": "1.2.0-rc.8",
   "type": "module",
   "private": true,
   "engines": {
@@ -11,6 +11,9 @@
     "check": "tsc -p tsconfig.dev.json",
     "example": "tsx examples/replay.ts",
     "example:open": "tsx examples/open.ts",
+    "eval:discover": "node --import tsx/esm evals/discovery-live.mjs",
+    "eval:discover:score": "node --import tsx/esm evals/discovery-score.mjs",
+    "eval:discover:transfer": "node --import tsx/esm evals/discovery-transfer.mjs",
     "eval:implicit": "node --import tsx/esm evals/implicit-dsh.mjs",
     "eval:open": "node --import tsx/esm evals/open-model.mjs",
     "example:compose": "tsx examples/compose.ts",

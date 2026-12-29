@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import { saveDiscoveries } from '../client/concepts.js'
 import { localOrigin, localPairs } from '../client/explorer.js'
 import { deniedName, safeSource } from '../shared/claims.js'
 import { decide, digest, projection, type Digest } from '../client/digest.js'
@@ -90,6 +92,7 @@ function priorWindow(l: Personal, id: string, turns: Turn[], i: number) {
     ? prior.events
     : undefined
 }
+type Replay = { s: string; seq: number; proof: string; fingerprint: string }
 export class HistoryReader {
   private pending = new Set<string>()
   private listAt = 0
@@ -153,6 +156,153 @@ export class HistoryReader {
       return []
     }
   }
+  private preview?: { ticket: string; until: number; library: string; epoch: number; items: Replay[] }
+  private async replayInput(row: Replay) {
+    const { l } = this
+    if (
+      !this.api.readSession ||
+      !l.autoExtract ||
+      l.privateMode(row.s) ||
+      !l.belongs(row.s) ||
+      !l.get(
+        `SELECT 1 FROM usage_origin u JOIN lead_queue q USING(s,fingerprint)
+     JOIN sessions x USING(s) JOIN ownership w USING(s) WHERE u.s=? AND u.upto=? AND u.fingerprint=? AND u.proof=?
+     AND x.private=0 AND x.parent IS NULL AND w.library=? AND q.state IN ('queued','exists','published')`,
+        row.s,
+        row.seq,
+        row.fingerprint,
+        row.proof,
+        l.library,
+      )
+    )
+      return
+    const { session, events, inheritedEventCount } = await this.api.readSession(row.s)
+    if (
+      session.id !== row.s ||
+      restricted(session) ||
+      inheritedEventCount ||
+      protectedData(session) ||
+      events.length > 100000 ||
+      events.some((e, i) => e.seq !== i || blocked(e))
+    )
+      return
+    const turns = completed(events, l)
+    const i = turns.findIndex((t) => t.end === row.seq)
+    if (
+      i < 0 ||
+      turns[i].skip ||
+      l.get('SELECT reason FROM learning_handled WHERE s=? AND seq=?', row.s, row.seq)?.reason === 'paused'
+    )
+      return
+    const previous = priorWindow(l, row.s, turns, i)
+    if (sha(JSON.stringify([previous ?? null, turns[i].events])) !== row.proof) return
+    const d = digest(turns[i].events, previous)
+    if (d.candidates?.length && Buffer.byteLength(JSON.stringify(d)) <= 8192) return d
+  }
+  async previewReplay() {
+    const { l } = this
+    this.preview = undefined
+    const items: Replay[] = [],
+      library = l.library,
+      epoch = l.get('SELECT max(id) id FROM extraction_pauses').id
+    const valid = () =>
+      l.autoExtract &&
+      library === l.library &&
+      l.value('private') !== '1' &&
+      epoch === l.get('SELECT max(id) id FROM extraction_pauses').id
+    if (valid() && l.study.remaining()) {
+      const rows = l.rows(
+        `SELECT u.s,u.upto AS seq,u.proof,u.fingerprint FROM usage_origin u
+     JOIN ownership w USING(s) JOIN sessions x USING(s) JOIN lead_queue q USING(s,fingerprint)
+     WHERE w.library=? AND x.private=0 AND x.parent IS NULL AND q.state IN ('queued','exists','published')
+     AND NOT EXISTS (SELECT 1 FROM study_metrics m WHERE m.s=u.s AND m.seq=u.upto)
+     AND NOT EXISTS (SELECT 1 FROM study_replay r WHERE r.s=u.s AND r.seq=u.upto AND r.version=1 AND r.state<>'failed')
+     GROUP BY u.s,u.upto HAVING count(*)=1 ORDER BY max(q.created) DESC LIMIT 20`,
+        library,
+      )
+      for (const row of rows) {
+        if (!valid() || items.length >= Math.min(6, l.study.remaining())) break
+        try {
+          if (await this.replayInput(row)) items.push(row)
+        } catch {
+          /* unavailable evidence is never guessed */
+        }
+      }
+    }
+    if (!valid() || !items.length) return { count: 0 }
+    const ticket = randomUUID()
+    this.preview = { ticket, until: Date.now() + 120000, library, items, epoch }
+    return { count: items.length, ticket }
+  }
+  queueReplay(ticket: string) {
+    const p = this.preview,
+      l = this.l
+    if (
+      !p ||
+      p.ticket !== ticket ||
+      p.until < Date.now() ||
+      p.library !== l.library ||
+      !l.autoExtract ||
+      l.value('private') === '1' ||
+      p.epoch !== l.get('SELECT max(id) id FROM extraction_pauses').id
+    )
+      throw Error('expired preview')
+    this.preview = undefined
+    l.tx(() => {
+      for (const r of p.items)
+        l.run(
+          `INSERT INTO study_replay VALUES(?,?,?,1,'queued')
+     ON CONFLICT(s,seq,version) DO UPDATE SET state='queued' WHERE state='failed'`,
+          r.s,
+          r.seq,
+          r.proof,
+        )
+    })
+  }
+  private async replayOne(valid: () => boolean, signal: AbortSignal) {
+    const { l } = this
+    if (!l.study.available()) return false
+    const row = l.get(
+      `SELECT r.*,u.fingerprint FROM study_replay r JOIN usage_origin u ON u.s=r.s AND u.upto=r.seq AND u.proof=r.proof
+     JOIN ownership w ON w.s=r.s WHERE w.library=? AND r.state='queued' AND r.version=1 LIMIT 1`,
+      l.library,
+    )
+    if (
+      !row ||
+      !l.run(
+        "UPDATE study_replay SET state='running' WHERE s=? AND seq=? AND version=1 AND state='queued'",
+        row.s,
+        row.seq,
+      ).changes
+    )
+      return false
+    let state = 'failed'
+    try {
+      const input = await this.replayInput(row)
+      if (!input || !valid() || !l.study.reserve()) return true
+      l.count('modelCalls')
+      const deadline = AbortSignal.any([signal, AbortSignal.timeout(90000)])
+      const answer = await this.infer(input, deadline)
+      deadline.throwIfAborted()
+      if (!valid() || !(await this.replayInput(row)) || !valid()) return true
+      const decision = decide(input, answer)
+      if (decision.discoveries)
+        l.tx(() =>
+          saveDiscoveries(l, row.s, row.seq, row.proof, decision.discoveries!, [], null, row.fingerprint),
+        )
+      state = 'done'
+    } catch {
+      /* retry only after a new preview */
+    } finally {
+      l.run(
+        "UPDATE study_replay SET state=? WHERE s=? AND seq=? AND version=1 AND state='running'",
+        state,
+        row.s,
+        row.seq,
+      )
+    }
+    return true
+  }
   private async read(id: string, valid: () => boolean, signal: AbortSignal) {
     const { l } = this,
       study = l.study
@@ -177,7 +327,10 @@ export class HistoryReader {
     const ends = new Map(turns.map((t, i) => [t.end, i]))
     for (const row of l.rows(
       `SELECT DISTINCT u.upto,u.proof FROM usage_origin u JOIN lead_queue q USING(s,fingerprint)
-      WHERE u.s=? AND q.state NOT IN('held','invalid','retired')`,
+      WHERE u.s=? AND q.state NOT IN('held','invalid','retired')
+      UNION SELECT seq AS upto,proof FROM study_terms WHERE s=? UNION SELECT seq AS upto,proof FROM study_clues WHERE s=?`,
+      id,
+      id,
       id,
     )) {
       const i = ends.get(row.upto)
@@ -281,6 +434,8 @@ export class HistoryReader {
       if (
         (attempted || (several && (!r || r.kind === 'method' || r.kind === 'hypothesis'))) &&
         !r?.patterns?.length &&
+        !r?.discoveries?.concepts.length &&
+        !r?.discoveries?.checks.length &&
         current() &&
         lease - Date.now() > 30000 &&
         Buffer.byteLength(JSON.stringify(input)) < 8100 &&
@@ -300,7 +455,13 @@ export class HistoryReader {
         }
       }
       if (!r) throw Error('invalid usage response')
-      if (r.patterns?.length || projected.snapshots.length) {
+      if (
+        r.patterns?.length ||
+        r.discoveries?.concepts.length ||
+        r.discoveries?.checks.length ||
+        r.discoveries?.clues?.length ||
+        projected.snapshots.length
+      ) {
         const checked = await this.api.readSession!(id)
         if (!current()) return
         if (checked.events.length > 100000 || checked.events.some((e, i) => e.seq !== i))
@@ -378,7 +539,7 @@ export class HistoryReader {
         this.pending.delete(current)
         await this.read(current, valid, c.signal)
         if (!valid()) this.wake(current)
-      }
+      } else if (valid() && (await this.replayOne(valid, c.signal))) return true
     } catch {
       if (valid()) {
         l.set('historyScan', current ? 'read_error' : 'list_error')

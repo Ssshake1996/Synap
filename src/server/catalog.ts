@@ -220,6 +220,7 @@ export class Catalog {
       scopedKnowledge: true,
       idleLeads: true,
       implicitUsage: true,
+      conceptChecks: true,
       directPublication: true,
     }
   }

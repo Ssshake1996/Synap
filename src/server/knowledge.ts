@@ -227,7 +227,7 @@ export class Knowledge {
       pending: latest.epoch === stamp.epoch && latest.sequence === stamp.sequence ? pending : [],
     }
   }
-  async changes(after: number, includeLeads = false) {
+  async changes(after: number, includeLeads = false, checks = true) {
     const stamp = await this.stamp()
     const changes = await this.db.read(
       `SELECT id,rev,seq::float8 AS seq,CASE WHEN state='active' THEN body END AS claim,
@@ -235,7 +235,19 @@ export class Knowledge {
    WHERE seq>$1 AND seq<=$2 ORDER BY seq LIMIT 128`,
       [after, stamp.sequence],
     )
-    return { ...stamp, changes: changes.map(({ lead, ...c }) => (includeLeads && lead ? { ...c, lead } : c)) }
+    return {
+      ...stamp,
+      changes: changes.map(({ lead, ...c }) =>
+        includeLeads &&
+        lead &&
+        (checks ||
+          (!lead.usage?.detail &&
+            lead.summary.length <= 120 &&
+            (!lead.usage || (lead.usage.role.length >= 2 && lead.usage.peer.length >= 2))))
+          ? { ...c, lead }
+          : c,
+      ),
+    }
   }
   async submit(raw: unknown) {
     return this.storeEntry(submission.parse(raw))
@@ -256,8 +268,8 @@ export class Knowledge {
       await q('INSERT INTO usage_retractions VALUES($1,$2) ON CONFLICT DO NOTHING', [correct, origin])
       if (receipt?.status === 'published') {
         const [row] = await q(
-          `SELECT id,rev,body,digest FROM knowledge WHERE id=$1 AND state='pending' AND body ? 'usage'`,
-          [receipt.node],
+          `SELECT id,rev,body,digest FROM knowledge WHERE id=$1 AND state='pending' AND (body ? 'usage' OR digest=$2)`,
+          [receipt.node, receipt.digest],
         )
         if (row) await editLead(q, row, 'hide')
       }
@@ -270,7 +282,6 @@ export class Knowledge {
     return this.db.write(async (q) => {
       if (
         'lead' in a &&
-        a.lead.usage &&
         (await q('SELECT 1 FROM usage_retractions WHERE request=$1 AND origin=$2', [a.request, a.origin]))
           .length
       )

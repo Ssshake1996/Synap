@@ -10,6 +10,12 @@ import type { Extract } from '../src/client/observe.js'
 const labels: Record<string, [string, string | null, string]> = JSON.parse(
   readFileSync(new URL('./expected.json', import.meta.url), 'utf8'),
 )
+const discoveryIds = new Set(
+  ['discovery-inputs.json', 'discovery-held.json'].flatMap((name) => {
+    const inputs: { id: string }[] = JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'))
+    return inputs.map((input) => input.id)
+  }),
+)
 export async function evaluate(extract: Extract = offline) {
   const rows = []
   const published = new Map<string, Method>()
@@ -20,6 +26,7 @@ export async function evaluate(extract: Extract = offline) {
     Object.keys(labels).every(
       (k) =>
         ids.includes(k) ||
+        discoveryIds.has(k) ||
         ['casual', 'reordered', 'mixed', 'ellipsis', 'english', 'method', 'alias', 'correction'].some(
           (x) => k === 'talk-' + x,
         ) ||

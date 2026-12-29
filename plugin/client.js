@@ -12,6 +12,29 @@ window.__ModuleLoader__.load({
       sxFilter: '知识类型',
       sxAll: '全部类型',
       sxconcept: '概念',
+      sxsameName: '同名线索，需核对含义',
+      sxClues: '仅命名线索',
+      sxObserved: '从用法发现 · 尚无释义',
+      sxField: '从工具字段发现 · 行数据仅供本机核对',
+      sxMeaning: '有原文释义 · 待核对',
+      sxLabelLocal: '术语仅本机可见',
+      sxAction: '操作',
+      sxTrace: '概念提取',
+      sxTermProposed: '提出',
+      sxRetained: '保留',
+      sxDrop: '未通过',
+      sxVisible: '当前可见',
+      sxKnown: '团队已有',
+      sxReplayPreview: '预览历史补提',
+      sxReplayInfo:
+        '仅补充本机概念，不重推历史。适用于证据未变的旧用法，每次最多 6 个会话轮次，占用日常提取额度。',
+      sxReplayNone: '暂无可补提的旧用法，或本次提取额度不足。',
+      sxReplayGo: '确认空闲时补提',
+      sxQueued: '排队中',
+      sxDone: '已补提',
+      sxRetry: '未完成，可重新预览',
+      sxFailed: '操作未完成，请重新预览。',
+      sxAbort: '取消',
       sxusage: '用法',
       sxmethod: '方法',
       sxrule: '规则与声明',
@@ -362,6 +385,29 @@ window.__ModuleLoader__.load({
       sxFilter: 'Knowledge type',
       sxAll: 'All types',
       sxconcept: 'Concept',
+      sxsameName: 'Same spelling, verify meaning',
+      sxClues: 'Name clues only',
+      sxObserved: 'Discovered through use · No definition yet',
+      sxField: 'Observed in a tool column · Rows stay on this device',
+      sxMeaning: 'Source definition · Pending verification',
+      sxLabelLocal: 'Term visible on this device only',
+      sxAction: 'Operation',
+      sxTrace: 'Concept extraction',
+      sxTermProposed: 'Proposed',
+      sxRetained: 'Kept',
+      sxDrop: 'Rejected',
+      sxVisible: 'Visible',
+      sxKnown: 'Already shared',
+      sxReplayPreview: 'Preview earlier checks',
+      sxReplayInfo:
+        'Add local concepts to up to 6 unchanged earlier checks. Uses the regular daily quota. No resubmission.',
+      sxReplayNone: 'No eligible checks or remaining quota.',
+      sxReplayGo: 'Confirm idle review',
+      sxQueued: 'Queued',
+      sxDone: 'Reviewed',
+      sxRetry: 'Incomplete, preview again',
+      sxFailed: 'Could not proceed. Preview again.',
+      sxAbort: 'Cancel',
       sxusage: 'Usage',
       sxmethod: 'Method',
       sxrule: 'Rules & claims',
@@ -916,6 +962,11 @@ window.__ModuleLoader__.load({
 .synap button.sx-button,.synap button.sx-back{gap:6px;font-size:13px;font-weight:550;color:var(--sp-green);min-height:31px}
 .synap button.sx-back{border:0;padding-inline:0;margin-bottom:8px}
 .synap .sx-chip{font-size:12px;line-height:1.6;gap:5px;color:var(--leaf);font-weight:600}
+.synap .sx-audit{margin:8px 0 16px;padding:10px 12px;border:1px solid var(--sp-rule);border-radius:10px;line-height:1.6;font-size:13px}
+.synap .sx-audit summary{cursor:pointer;font-weight:600}
+.synap .sx-audit .sp-totals{margin-top:10px}
+.synap .sx-audit p{margin:8px 0}
+.synap .sx-replay{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
 .synap .sx-concept,.synap .sx-decision{--leaf:light-dark(#3d5fa7,#abcaff)}
 .synap .sx-method,.synap .sx-rule{--leaf:light-dark(#84531e,#edc08d)}
 .synap .sx-usage{--leaf:var(--sp-green)}
@@ -1348,7 +1399,81 @@ window.__ModuleLoader__.load({
         )
       }
       const logTone = { stored: 'teal', skipped: 'gray', duplicate: 'gold', pushed: 'blue', attention: 'red' }
-      function Analysis({ history }) {
+      function Discovery({ stats, refresh }) {
+        const [preview, setPreview] = R.useState(null)
+        const [waiting, setWait] = R.useState(false)
+        const task = R.useRef(null)
+        R.useEffect(() => () => task.current?.abort(), [])
+        const request = async () => {
+          task.current?.abort()
+          const controller = (task.current = new AbortController())
+          setWait(true)
+          try {
+            const result = await localRead(
+              preview?.ticket ? { op: 'queueReplay', ticket: preview.ticket } : { op: 'previewReplay' },
+              controller.signal,
+            )
+            if (controller.signal.aborted) return
+            if (preview?.ticket) {
+              setPreview(null)
+              refresh()
+            } else setPreview(result)
+          } catch {
+            if (!controller.signal.aborted) setPreview({ error: true })
+          } finally {
+            if (!controller.signal.aborted) setWait(false)
+          }
+        }
+        return h(
+          'details',
+          { className: 'sx-audit' },
+          h('summary', null, t('sxTrace'), ' · ', t('sxVisible'), ' ', stats.visible),
+          h(
+            'div',
+            { className: 'sp-totals' },
+            [
+              ['sxTermProposed', 'proposed'],
+              ['sxRetained', 'kept'],
+              ['sxDrop', 'invalid'],
+              ['sxKnown', 'known'],
+              ['sxClues', 'clues'],
+            ].map(([key, name]) =>
+              h('div', { key }, h('small', null, t(key)), h('strong', null, stats[name])),
+            ),
+          ),
+          h('p', null, t('sxReplayInfo')),
+          h(
+            'small',
+            null,
+            t('sxQueued'),
+            ' ',
+            stats.queued,
+            ' · ',
+            t('sxDone'),
+            ' ',
+            stats.completed,
+            ' · ',
+            t('sxRetry'),
+            ' ',
+            stats.failed,
+          ),
+          h(
+            'div',
+            { className: 'sx-replay' },
+            sxButton(
+              preview?.ticket ? t('sxReplayGo') + ' · ' + preview.count : t('sxReplayPreview'),
+              'inspect',
+              request,
+              { disabled: waiting || stats.queued > 0 },
+            ),
+            preview?.ticket && sxButton(t('sxAbort'), null, () => setPreview(null), { disabled: waiting }),
+            preview &&
+              !preview.ticket &&
+              h('small', { role: 'status' }, t(preview.error ? 'sxFailed' : 'sxReplayNone')),
+          ),
+        )
+      }
+      function Analysis({ history, refresh }) {
         const [page, go] = R.useState(0)
         const { rows, remaining, allowance, scan } = history
         const start = Math.max(0, Math.min(page, Math.ceil(rows.length / 5) - 1))
@@ -1361,6 +1486,7 @@ window.__ModuleLoader__.load({
             h('strong', { className: 'sp-subhead' }, t('scanTitle')),
             h('small', null, t('scanBudget') + ' ' + remaining + ' / ' + allowance),
           ),
+          history.discovery && h(Discovery, { stats: history.discovery, refresh }),
           scan?.endsWith('_error') && h('small', { role: 'status' }, t('scanError')),
           !rows.length
             ? h('small', { className: 'sp-footnote' }, t('scanEmpty'))
@@ -1454,7 +1580,7 @@ window.__ModuleLoader__.load({
               ),
             ),
           ),
-          history && h(Analysis, { history }),
+          history && h(Analysis, { history, refresh }),
           h('strong', { className: 'sp-subhead' }, t('journal')),
           filters(
             ['all', ...Object.keys(logTone)],
@@ -1753,43 +1879,67 @@ window.__ModuleLoader__.load({
         return h(
           'div',
           { className: 'sx-fields' },
-          d.method
-            ? h(Knowledge, { detail: d.method })
-            : c
-              ? h(
-                  'dl',
-                  null,
-                  field('sxWhen', [c.project, c.version].filter(Boolean).join(' · '), 'scoped'),
-                  field(
-                    c.kind === 'definition' ? 'sxDefined' : 'sxClaim',
-                    c.kind === 'definition' ? c.value : c.predicate + ' ' + c.value,
-                    'get',
+          d.discovery
+            ? h(
+                'dl',
+                null,
+                field(
+                  'sxProof',
+                  t(
+                    d.discovery.meaning
+                      ? 'sxMeaning'
+                      : d.discovery.via === 'field'
+                        ? 'sxField'
+                        : 'sxObserved',
                   ),
-                  field('sxconditional', c.condition, 'inspect'),
-                  field('sxRef', c.related.filter((v) => v !== c.value).join(' · '), 'related'),
-                )
-              : u
+                  'inspect',
+                ),
+                d.discovery.local && field('sxTerm', t('sxLabelLocal'), 'get'),
+                field('sxDefined', d.discovery.meaning, 'get'),
+                field('sxconditional', d.discovery.detail?.condition, 'scoped'),
+                field('sxAction', d.discovery.detail?.operation, 'plan'),
+                field('sxCheck', d.discovery.detail?.verify, 'check'),
+              )
+            : d.method
+              ? h(Knowledge, { detail: d.method })
+              : c
                 ? h(
                     'dl',
                     null,
-                    field('sxusageRole', u.role + '  →  ' + u.peer, 'related'),
-                    field('sxTrigger', t('sx' + u.need), 'scoped'),
-                    field('sxProvided', t('sx' + u.offers), 'plan'),
-                    field('sxCheck', u.check, 'check'),
-                    field('sxGuard', u.guard, 'warn'),
+                    field('sxWhen', [c.project, c.version].filter(Boolean).join(' · '), 'scoped'),
                     field(
-                      'sxProof',
-                      t(
-                        u.basis === 'bound_read'
-                          ? 'sxRead'
-                          : u.basis === 'structure'
-                            ? 'sxStructure'
-                            : 'sxIntent',
-                      ),
-                      'inspect',
+                      c.kind === 'definition' ? 'sxDefined' : 'sxClaim',
+                      c.kind === 'definition' ? c.value : c.predicate + ' ' + c.value,
+                      'get',
                     ),
+                    field('sxconditional', c.condition, 'inspect'),
+                    field('sxRef', c.related.filter((v) => v !== c.value).join(' · '), 'related'),
                   )
-                : h('div', { className: 'sx-plain' }, d.summary),
+                : u
+                  ? h(
+                      'dl',
+                      null,
+                      field('sxTerm', u.detail?.terms?.join(' · '), 'get'),
+                      field('sxconditional', u.detail?.condition, 'scoped'),
+                      field('sxAction', u.detail?.operation, 'plan'),
+                      field('sxusageRole', u.role + '  →  ' + u.peer, 'related'),
+                      field('sxTrigger', t('sx' + u.need), 'scoped'),
+                      field('sxProvided', t('sx' + u.offers), 'plan'),
+                      field('sxCheck', u.detail?.verify || u.check, 'check'),
+                      field('sxGuard', u.guard, 'warn'),
+                      field(
+                        'sxProof',
+                        t(
+                          u.basis === 'bound_read'
+                            ? 'sxRead'
+                            : u.basis === 'structure'
+                              ? 'sxStructure'
+                              : 'sxIntent',
+                        ),
+                        'inspect',
+                      ),
+                    )
+                  : h('div', { className: 'sx-plain' }, d.summary),
           d.links.length > 0 &&
             h(
               'div',
@@ -1825,7 +1975,13 @@ window.__ModuleLoader__.load({
         ) => {
           if (value) out.push({ edge, label, value, tone, pending, incoming, link })
         }
-        if (u) {
+        if (d.discovery) {
+          const item = d.discovery
+          add(t('sxDefined'), t('sxMeaning'), item.meaning, 'concept', true)
+          add(t('sxconditional'), t('sxconditional'), item.detail?.condition, 'rule', true, true)
+          add(t('sxAction'), t('sxAction'), item.detail?.operation, 'usage', true)
+          add(t('sxCheck'), t('sxCheck'), item.detail?.verify, 'method', true)
+        } else if (u) {
           if (u.term && !d.links.some((x) => x.relation === 'names'))
             add(t('sxTerm'), t('sxTerm'), d.term, 'concept', true)
           add(u.action, t('sxTarget'), u.peer, 'usage', true)

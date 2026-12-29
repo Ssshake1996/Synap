@@ -1,10 +1,12 @@
 import { z } from 'zod'
+import { activeTerms } from './concepts.js'
+import { displayTerm, explainDetail } from '../shared/discovery.js'
 import type { Personal } from './local.js'
 import { claimSchema, fold, type Claim } from '../shared/claims.js'
 import { describe, methodSchema, sha } from '../shared/method.js'
-import { compatible, contradicts, relatedRoles, technical, usage, type Usage } from '../shared/usage.js'
+import { compatible, contradicts, relatedRoles, usage, type Usage } from '../shared/usage.js'
 
-const key = z.string().regex(/^[mcn][0-9a-f]{64}$/)
+const key = z.string().regex(/^[mcnd][0-9a-f]{64}$/)
 export const libraryRequest = z.strictObject({
   op: z.literal('library'),
   q: z.string().max(100).default(''),
@@ -39,7 +41,7 @@ type Row = {
 }
 // The explorer can only enumerate my own current sources. Neither a team cache
 // hit nor an old delivery receipt authorizes showing a record in this library.
-const personal = `WITH current AS (
+const sourceSql = `WITH current AS (
  SELECT s.s FROM sessions s JOIN ownership w ON w.s=s.s
  WHERE s.private=0 AND w.library=(SELECT v FROM kv WHERE k='library')
 ), sources(id,s,created,body,kind,summary,state,upto,proof) AS (
@@ -62,9 +64,18 @@ const personal = `WITH current AS (
  AND o.s=i.s AND d.library=(SELECT v FROM kv WHERE k='library') ORDER BY o.created DESC LIMIT 1),'local'),NULL,NULL
  FROM issues i JOIN current x USING(s) WHERE i.blocked=0 AND i.card IS NOT NULL AND i.hash IS NOT NULL
  AND NOT EXISTS (SELECT 1 FROM banned b WHERE b.hash=i.hash)
-), records AS (SELECT *,row_number() OVER (PARTITION BY id ORDER BY created DESC,s) AS rn FROM sources) `
+`
+const rank = `), records AS (SELECT *,row_number() OVER (PARTITION BY id ORDER BY created DESC,s) AS rn FROM sources) `
+const personal = sourceSql + rank
+const withConcepts =
+  sourceSql +
+  ` UNION ALL
+ SELECT 'd'||concept,s,created,body,'concept',json_extract(body,'$.name'),state,seq,proof
+ FROM (${activeTerms})
+ ` +
+  rank
 const list =
-  personal +
+  withConcepts +
   `, visible AS (SELECT * FROM records WHERE rn=1 AND (?='all' OR kind=? OR (?='structured' AND body IS NOT NULL))
  AND (?='' OR instr(synap_fold(CASE substr(id,1,1)
  WHEN 'c' THEN json_extract(body,'$.subject')||' '||json_extract(body,'$.project')||' '||
@@ -72,11 +83,13 @@ const list =
  ' '||json_extract(body,'$.condition')||' '||json_extract(body,'$.related')
  WHEN 'm' THEN synap_method(body) ELSE summary END),synap_fold(?))>0)) `
 function entry(row: Row) {
+  const discovery = row.id[0] === 'd' ? JSON.parse(row.body) : undefined
   const claim = row.id[0] === 'c' ? claimSchema.parse(JSON.parse(row.body)) : undefined
   const method = row.id[0] === 'm' ? describe(methodSchema.parse(JSON.parse(row.body))) : undefined
   const use = row.id[0] === 'n' && row.body ? usage.parse(JSON.parse(row.body)) : undefined
-  const term = use?.term && (technical.safeParse(use.term).success ? use.term.toUpperCase() : use.term)
+  const term = use?.term && displayTerm(use.term)
   const title =
+    discovery?.name ??
     claim?.subject ??
     method?.title ??
     (use ? [term || use.role, use.action, use.peer].join(' ') : row.summary)
@@ -85,18 +98,21 @@ function entry(row: Row) {
     title,
     kind: row.kind,
     created: row.created,
-    state: row.state,
+    state: discovery?.local ? 'local' : row.state,
     trust: method ? 'observed' : claim ? 'declared' : 'pending',
     source: sha(row.s).slice(0, 8),
     claim,
     method,
     usage: use,
+    discovery,
     term,
-    summary: claim
-      ? [claim.predicate, claim.value].join(' ')
-      : method
-        ? method.steps.join(' → ')
-        : use?.check || row.summary,
+    summary: discovery
+      ? (discovery.meaning ?? explainDetail(discovery.detail))
+      : claim
+        ? [claim.predicate, claim.value].join(' ')
+        : method
+          ? method.steps.join(' → ')
+          : use?.check || row.summary,
   }
 }
 type Link = { id: string; kind: string; title: string; relation: string; incoming: boolean }
@@ -128,6 +144,54 @@ function relation(
 }
 function links(l: Personal, center: ReturnType<typeof entry>) {
   const result: Link[] = []
+  if (center.discovery || center.usage || center.id.startsWith('n')) {
+    const origin = center.id.slice(1)
+    const related = l.rows(
+      withConcepts +
+        `SELECT * FROM records WHERE rn=1 AND id IN
+    (SELECT DISTINCT ${center.discovery ? "'n'||fingerprint" : "'d'||concept"} FROM (${activeTerms})
+    WHERE ${center.discovery ? 'concept' : 'fingerprint'}=?)
+    ORDER BY created DESC,id LIMIT 4`,
+      origin,
+    )
+    for (const row of related) {
+      const item = entry(row)
+      result.push({
+        id: item.id,
+        title: item.title,
+        kind: item.kind,
+        relation: 'names',
+        incoming: !center.discovery,
+      })
+    }
+    if (center.discovery) {
+      // A later definition is a navigation aid, never approval of an older check.
+      const rows = l.rows(
+        withConcepts +
+          `SELECT * FROM records WHERE rn=1 AND id<>? AND kind='concept' AND
+       ((substr(id,1,1)='c' AND json_extract(body,'$.project')='' AND json_extract(body,'$.version')='' AND json_extract(body,'$.condition')=''
+          AND synap_fold(json_extract(body,'$.subject'))=synap_fold(?)) OR
+        (substr(id,1,1)='d' AND synap_fold(json_extract(body,'$.name'))=synap_fold(?)
+          AND (s=? OR json_extract(body,'$.local')=0) AND json_extract(body,'$.meaning') IS NOT NULL))
+       ORDER BY created DESC LIMIT 2`,
+        center.id,
+        center.title,
+        center.title,
+        center.discovery.local
+          ? (l.get(withConcepts + 'SELECT s FROM records WHERE rn=1 AND id=?', center.id)?.s ?? '')
+          : '',
+      )
+      for (const row of rows)
+        result.unshift({
+          id: row.id,
+          kind: row.kind,
+          title: entry(row).title,
+          relation: 'sameName',
+          incoming: true,
+        })
+      return result.slice(0, 4)
+    }
+  }
   if (!center.claim && !center.usage) return result
   const c = center.claim,
     u = center.usage

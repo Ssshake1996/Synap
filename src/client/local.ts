@@ -317,7 +317,10 @@ export class Personal {
     this.tx(() => {
       if (enabled === this.autoExtract) return
       if (enabled) this.run('UPDATE extraction_pauses SET ended=? WHERE ended IS NULL', Date.now())
-      else this.run('INSERT INTO extraction_pauses(started) VALUES(?)', Date.now())
+      else {
+        this.run('INSERT INTO extraction_pauses(started) VALUES(?)', Date.now())
+        this.run("UPDATE study_replay SET state='failed' WHERE state='queued'")
+      }
     })
     if (!enabled) {
       this.reading.clear()
@@ -531,8 +534,7 @@ export class Personal {
         this.reading.delete(s)
         if (!this.privateMode(s)) {
           if (p.skipped) this.study.handled(s, e.seq, 'paused')
-          else if (finished && this.get("SELECT 1 FROM scope_queue WHERE s=? AND state='staged'", s))
-            this.study.handled(s, e.seq)
+          // A live declaration does not cover all the checks in the same turn.
         }
         this.claims.finish(s, finished)
         const message = this.latest.get(s)
@@ -926,7 +928,7 @@ export class Personal {
             this.count('extractions')
             if (result.op === 'none' || result.op === 'support')
               return record(this, result.op === 'none' ? 'noMethod' : 'supported', s, topic)
-            this.study.handled(s, upto)
+            // Process other concept evidence once via the independent idle cursor.
             const priorHash = j.hash || anchor?.hash
             if (result.op === 'withdraw') {
               record(this, 'withdrawn', s, topic)

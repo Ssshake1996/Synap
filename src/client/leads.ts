@@ -66,13 +66,16 @@ export class Leads {
       old?.id ?? null,
     )
   }
-  pending(structured = true) {
+  pending(structured = true, checks = true) {
     return this.l.rows(
       `SELECT q.request,q.s,q.at,q.digest,n.summary,n.grade,
         (SELECT body FROM usage_origin u WHERE u.s=q.s AND u.fingerprint=q.fingerprint) AS pattern` +
         source +
         " AND q.state='queued'" +
         (structured ? '' : ' AND pattern IS NULL') +
+        (checks
+          ? ''
+          : " AND (pattern IS NULL OR (json_extract(pattern,'$.detail') IS NULL AND length(n.summary)<=120 AND length(json_extract(pattern,'$.role'))>=2 AND length(json_extract(pattern,'$.peer'))>=2)) AND length(n.summary)<=120") +
         ' ORDER BY q.created LIMIT 16',
       this.l.library,
     )
@@ -138,7 +141,8 @@ export class Leads {
       `SELECT c.id,c.rev,u.body FROM lead_words w JOIN lead_cache c USING(library,id)
  LEFT JOIN usage_cache u USING(library,id)
  WHERE w.library=? AND word IN (SELECT value FROM json_each(?))
- GROUP BY c.id,c.rev ORDER BY count(*) DESC,c.id LIMIT 16`,
+ GROUP BY c.id,c.rev ORDER BY max(CASE WHEN w.word=lower(json_extract(u.body,'$.term'))
+ OR EXISTS(SELECT 1 FROM json_each(u.body,'$.detail.terms') WHERE value=w.word) THEN 1 ELSE 0 END) DESC,count(*) DESC,c.id LIMIT 16`,
       this.l.library,
       JSON.stringify(keys),
     )

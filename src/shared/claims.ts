@@ -73,7 +73,7 @@ export const suggestion = z.strictObject({
     .string()
     .trim()
     .min(1)
-    .max(120)
+    .max(192)
     .refine((s) => safeSource(s.replaceAll('；', '，')))
     .refine(
       (text) =>
