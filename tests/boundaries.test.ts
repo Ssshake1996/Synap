@@ -1,3 +1,4 @@
+import { listenForTest } from '../scripts/test-loopback.js'
 import { contextArgs } from './context.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -185,7 +186,7 @@ test('Server model transport uses a local chat-completions fixture and rejects u
     const reply = calls++ === 0 ? { action: 'keep', condition: null } : { decision: 'delete' }
     res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(reply) } }] }))
   })
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+  await listenForTest(server)
   t.after(() => {
     server.closeAllConnections()
     server.close()

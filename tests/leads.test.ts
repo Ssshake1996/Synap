@@ -1,3 +1,4 @@
+import { listenForTest } from '../scripts/test-loopback.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -66,7 +67,7 @@ test('offline queue, immediate scoped MCP search and fresh automatic recall, dup
     server = httpServer(db)
   const a = new Personal(':memory:'),
     b = new Personal(':memory:')
-  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+  await listenForTest(server)
   const url = 'http://127.0.0.1:' + (server.address() as any).port
   const x = new Sync(a, url),
     y = new Sync(b, url)

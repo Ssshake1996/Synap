@@ -106,11 +106,14 @@ export function saveDiscoveries(
   l.run('INSERT OR IGNORE INTO study_metrics VALUES(?,?,?,?,?)', s, seq, d.proposed, stored.size, d.invalid)
 }
 
-export const activeTerms = `SELECT a.* ,coalesce(q.state,'local') AS state FROM study_terms a
+const sourcedTerms = `SELECT a.* ,coalesce(q.state,'local') AS state FROM study_terms a
  JOIN sessions x ON a.s=x.s JOIN ownership w ON a.s=w.s
  LEFT JOIN lead_queue q ON a.s=q.s AND a.fingerprint=q.fingerprint
  WHERE x.private=0 AND w.library=(SELECT v FROM kv WHERE k='library')
  AND (q.state IS NULL OR q.state IN ('queued','exists','published'))`
+
+const validLabel = "synap_name(json_extract(body,'$.name'),json_extract(body,'$.via'))"
+export const activeTerms = `SELECT * FROM (${sourcedTerms}) WHERE ${validLabel}`
 
 export function discoveryStats(l: Personal) {
   if (l.value('private') === '1') return
@@ -134,7 +137,15 @@ export function discoveryStats(l: Personal) {
     'SELECT count(*) clues FROM study_clues JOIN ownership USING(s) JOIN sessions USING(s) WHERE library=? AND private=0',
     l.library,
   )
-  return { ...counts, ...live, ...replay, clues }
+  const { excluded } = l.get(
+    `SELECT
+   (SELECT count(DISTINCT concept) FROM (${sourcedTerms}) WHERE NOT ${validLabel})+
+   (SELECT count(DISTINCT q.digest) FROM scope_queue q JOIN ownership w USING(s) JOIN sessions x USING(s)
+    WHERE q.library=? AND w.library=q.library AND x.private=0 AND q.state IN('queued','exists','published')
+    AND json_extract(q.body,'$.kind')='definition' AND NOT synap_name(json_extract(q.body,'$.subject'),'word')) excluded`,
+    l.library,
+  )
+  return { ...counts, ...live, ...replay, clues, excluded }
 }
 
 // Return hints on this device only. No text, aliases or their hashes enter a team request.

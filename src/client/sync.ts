@@ -13,6 +13,7 @@ import {
 } from '../shared/claims.js'
 import { catalogPage } from '../shared/learning.js'
 import { semanticFrame, intents, type Frame } from './frame.js'
+import { invalidDefinition, nameForm } from '../shared/naming.js'
 import { z } from 'zod'
 import { feedback, record } from './dashboard.js'
 import type { Personal } from './local.js'
@@ -507,6 +508,9 @@ export class Sync {
       if (
         !safe() ||
         result.epoch !== l.value('epoch') ||
+        result.items.some((r) => invalidDefinition(r.claim)) ||
+        result.explanation?.entries.some((r) => nameForm(r.subject) === 'clause') ||
+        (result.definition && nameForm(result.definition.subject) === 'clause') ||
         result.items.some(
           (r) => fold(r.claim.project) !== fold(q.project) || fold(r.claim.version) !== fold(q.version),
         )

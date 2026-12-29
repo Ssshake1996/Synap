@@ -1,3 +1,4 @@
+import { listenForTest } from '../scripts/test-loopback.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -51,7 +52,7 @@ async function publish(db: Catalog, method: Method) {
   return { id: (await db.status([], [requestId])).receipts[0].target, revision: 1 }
 }
 async function listen(server: ReturnType<typeof createServer>) {
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+  await listenForTest(server)
   return 'http://127.0.0.1:' + (server.address() as any).port
 }
 const report = (ok: boolean, target = 'synthetic-target') =>

@@ -1,3 +1,4 @@
+import { listenForTest } from '../scripts/test-loopback.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -226,7 +227,7 @@ test('Distinct unregistered business mechanisms share the same primitives and se
 test('Real HTTP and MCP, two libraries of private evidence, one published comparison and scoped counterexample', async (t) => {
   const db = await Catalog.open(testDir()),
     server = httpServer(db)
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  await listenForTest(server)
   const base = 'http://127.0.0.1:' + (server.address() as any).port
   const a = new Personal(':memory:'),
     b = new Personal(':memory:'),

@@ -1,3 +1,4 @@
+import { invalidDefinition } from '../shared/naming.js'
 import { LeadPatrol, leadDDL, editLead } from './leads.js'
 import {
   MissingDefinition,
@@ -209,6 +210,35 @@ export class Knowledge {
       const known = new Set((await q('SELECT event FROM knowledge_deletions')).map((r) => r.event))
       for (const row of entries) if (!known.delete(row.event)) await erase(q, row)
       if (known.size) throw Error('incomplete knowledge deletion archive')
+      // The archive is authoritative. Apply the new naming policy only to
+      // surviving active definitions. Hide with lineage, never delete or rename.
+      let after: string | null = null
+      for (;;) {
+        const batch: { id: string; rev: number; subject: string }[] = await q(
+          `SELECT id,rev,subject FROM knowledge WHERE state='active' AND body->>'kind'='definition'
+           AND ($1::uuid IS NULL OR id>$1) ORDER BY id LIMIT 256`,
+          [after],
+        )
+        if (!batch.length) break
+        for (const row of batch) {
+          if (!invalidDefinition({ kind: 'definition', subject: row.subject })) continue
+          const [changed] = await q(
+            `UPDATE knowledge SET state='hidden',rev=rev+1,seq=nextval('knowledge_seq'),embedding=NULL,space=NULL
+            WHERE id=$1 AND rev=$2 AND state='active' RETURNING id,rev,body`,
+            [row.id, row.rev],
+          )
+          if (!changed) continue
+          await retireDependencies(q, row.id)
+          await invalidateUsage(q, row.id)
+          await q("INSERT INTO knowledge_history(id,rev,body,event) VALUES($1,$2,$3,'name_review')", [
+            row.id,
+            changed.rev,
+            JSON.stringify(changed.body),
+          ])
+        }
+        if (batch.length < 256) break
+        after = batch[batch.length - 1].id
+      }
     })
   }
   async stamp() {
@@ -289,6 +319,7 @@ export class Knowledge {
       const [old] = await q('SELECT * FROM knowledge_receipts WHERE request=$1', [a.request])
       if (old) {
         if (old.origin !== a.origin || old.digest !== digest) return { status: 'invalid' }
+        if (c && invalidDefinition(c)) return { status: 'held', id: null }
         if (
           'lead' in a &&
           old.node &&
@@ -312,6 +343,7 @@ export class Knowledge {
         ])
         return { status, id }
       }
+      if (c && invalidDefinition(c)) return receipt('held', null)
       const [held] = await q('SELECT until_ms FROM knowledge_retired WHERE digest=$1', [digest])
       if (
         (a.at ?? 0) > Date.now() + 60000 ||
@@ -386,6 +418,7 @@ export class Knowledge {
         await retireDependencies(q, id)
         await invalidateUsage(q, id)
         const c = canonicalClaim(replacement ?? old.body)
+        if (action !== 'hide' && invalidDefinition(c)) throw Error('invalid definition term')
         if (
           old.project !== fold(c.project) ||
           old.edition !== fold(c.version) ||

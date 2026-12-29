@@ -1,3 +1,4 @@
+import { nameForm } from '../shared/naming.js'
 import { randomUUID } from 'node:crypto'
 import type { Personal } from './local.js'
 import {
@@ -39,6 +40,11 @@ export function bindObservations(selection: Selection, observations: ConditionSi
 }
 export class LocalClaims {
   constructor(private l: Personal) {
+    // Re-evaluate old and incoming labels on every read. No rewriting request
+    // identities, source notes or tombstones, including on a downgrade.
+    l.db.function('synap_name', { deterministic: true }, (s, via) =>
+      Number(typeof s === 'string' && nameForm(s, via === 'field') !== 'clause'),
+    )
     l.db.exec(`CREATE TABLE IF NOT EXISTS scope_queue(
     request TEXT PRIMARY KEY,s TEXT NOT NULL REFERENCES sessions(s) ON DELETE CASCADE,library TEXT NOT NULL,
     digest TEXT NOT NULL,body TEXT NOT NULL,at INTEGER NOT NULL,state TEXT NOT NULL);
@@ -50,7 +56,11 @@ export class LocalClaims {
     CREATE INDEX IF NOT EXISTS scope_transfer ON scope_cache(library,substr(subject,1,2),subject,project)
     WHERE project<>'' AND json_extract(body,'$.kind')='procedure';
     CREATE INDEX IF NOT EXISTS scope_parents ON scope_cache(library,subject,json_extract(body,'$.related'),project)
-    WHERE project<>'' AND json_extract(body,'$.kind')='procedure' AND json_array_length(body,'$.related') BETWEEN 1 AND 2;`)
+    WHERE project<>'' AND json_extract(body,'$.kind')='procedure' AND json_array_length(body,'$.related') BETWEEN 1 AND 2;
+    CREATE TEMP VIEW qualified_queue AS SELECT * FROM scope_queue
+     WHERE json_extract(body,'$.kind')<>'definition' OR synap_name(json_extract(body,'$.subject'),'word');
+    CREATE TEMP VIEW qualified_cache AS SELECT * FROM scope_cache
+     WHERE json_extract(body,'$.kind')<>'definition' OR synap_name(subject,'word');`)
   }
   stage(s: string, text: string, args: unknown, time?: number, previous?: string, assessment?: unknown) {
     if (!this.l.autoExtract || this.l.privateMode(s) || !this.l.belongs(s)) return
@@ -88,7 +98,7 @@ export class LocalClaims {
   }
   pending() {
     return this.l.rows(
-      `SELECT q.request,q.body,q.at,q.s FROM scope_queue q JOIN sessions t USING(s) JOIN ownership w USING(s)
+      `SELECT q.request,q.body,q.at,q.s FROM qualified_queue q JOIN sessions t USING(s) JOIN ownership w USING(s)
     WHERE t.private=0 AND q.library=? AND w.library=q.library AND q.state='queued' ORDER BY q.at LIMIT 16`,
       this.l.library,
     )
@@ -164,7 +174,7 @@ export class LocalClaims {
             ? "('published')"
             : "('queued')"
       const table =
-        ' FROM scope_queue q JOIN sessions t USING(s) WHERE t.private=0 AND q.library=? AND q.state IN ' +
+        ' FROM qualified_queue q JOIN sessions t USING(s) WHERE t.private=0 AND q.library=? AND q.state IN ' +
         states
       const total = this.l.get('SELECT count(DISTINCT q.digest) n' + table, lib).n
       const entries = this.l
@@ -196,7 +206,7 @@ export class LocalClaims {
   personal(q: KnowledgeQuery) {
     return this.l
       .rows(
-        `SELECT DISTINCT body FROM scope_queue JOIN sessions USING(s)
+        `SELECT DISTINCT body FROM qualified_queue JOIN sessions USING(s)
    WHERE private=0 AND library=? AND state IN('queued','published','exists')`,
         this.l.library,
       )
@@ -224,7 +234,7 @@ export class LocalClaims {
     const names = concepts.map(fold)
     const terms = this.l
       .rows(
-        `SELECT subject FROM scope_cache WHERE library=?
+        `SELECT subject FROM qualified_cache WHERE library=?
       AND project<>'' AND json_extract(body,'$.kind')='procedure'
       AND substr(subject,1,2) IN (SELECT substr(value,1,2) FROM json_each(?))
       AND subject IN (SELECT value FROM json_each(?))
@@ -248,7 +258,7 @@ export class LocalClaims {
       return
     const keys = new Set(lexemes(concepts))
     const prefix = JSON.stringify([...keys].map((x) => Array.from(x).slice(0, 2).join('')))
-    const sql = `SELECT subject, max(json_array_length(body,'$.related')) AS linked FROM scope_cache WHERE library=?
+    const sql = `SELECT subject, max(json_array_length(body,'$.related')) AS linked FROM qualified_cache WHERE library=?
       AND project<>'' AND json_extract(body,'$.kind')='procedure' `
     const group = ` GROUP BY subject HAVING count(DISTINCT project)>=2 ORDER BY subject `
     let subjects = this.l.rows(
@@ -267,7 +277,7 @@ export class LocalClaims {
     const overlap = new Map<string, number>()
     if (matched.size) {
       const parents = this.l.rows(
-        `SELECT subject,json_extract(body,'$.related') AS refs FROM scope_cache
+        `SELECT subject,json_extract(body,'$.related') AS refs FROM qualified_cache
         WHERE library=? AND project<>'' AND json_extract(body,'$.kind')='procedure'
         AND json_array_length(body,'$.related') BETWEEN 1 AND 2
         GROUP BY subject,json_extract(body,'$.related') HAVING count(DISTINCT project)>=2
@@ -308,7 +318,7 @@ export class LocalClaims {
     const prefixes = new Set(chars.flatMap((ch, i) => [ch, ch + (chars[i + 1] || '')]))
     const terms = this.l
       .rows(
-        `SELECT subject FROM scope_cache WHERE library=?
+        `SELECT subject FROM qualified_cache WHERE library=?
         AND project<>'' AND json_extract(body,'$.kind')='procedure'
         AND substr(subject,1,2) IN (SELECT value FROM json_each(?))
         AND instr(?,subject)>0 GROUP BY subject HAVING count(DISTINCT project)>=2 LIMIT 9`,
@@ -329,7 +339,7 @@ export class LocalClaims {
     let terms = query.terms
     for (let depth = 0; depth <= 2 && terms.length; depth++) {
       const rows = this.l.rows(
-        `SELECT body FROM scope_cache WHERE library=? AND project=? AND edition=?
+        `SELECT body FROM qualified_cache WHERE library=? AND project=? AND edition=?
          AND subject IN (SELECT value FROM json_each(?)) LIMIT 33`,
         this.l.library,
         query.project,
@@ -352,7 +362,7 @@ export class LocalClaims {
     if (!safeSource(raw)) return
     const text = fold(raw),
       lib = this.l.library
-    const pairs = this.l.rows('SELECT DISTINCT project,edition FROM scope_cache WHERE library=?', lib)
+    const pairs = this.l.rows('SELECT DISTINCT project,edition FROM qualified_cache WHERE library=?', lib)
     const projects = new Set(pairs.filter((r) => mentions(text, r.project)).map((r) => r.project))
     // Unlabelled material is its own scope. Never guess a named scope.
     if (!projects.size && pairs.some((r) => r.project === '')) projects.add('')
@@ -364,7 +374,7 @@ export class LocalClaims {
     const { project, edition } = editions[0]
     const terms = this.l
       .rows(
-        'SELECT DISTINCT subject FROM scope_cache WHERE library=? AND project=? AND edition=?',
+        'SELECT DISTINCT subject FROM qualified_cache WHERE library=? AND project=? AND edition=?',
         lib,
         project,
         edition,
@@ -375,7 +385,7 @@ export class LocalClaims {
     if (!terms.length) {
       const reverse = this.l
         .rows(
-          `SELECT DISTINCT subject,json_extract(body,'$.value') AS value FROM scope_cache WHERE library=? AND project=? AND edition=? AND json_extract(body,'$.kind')='definition'`,
+          `SELECT DISTINCT subject,json_extract(body,'$.value') AS value FROM qualified_cache WHERE library=? AND project=? AND edition=? AND json_extract(body,'$.kind')='definition'`,
           lib,
           project,
           edition,

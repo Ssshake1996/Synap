@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { bareLookup } from '../client/discovery.js'
 import { saveDiscoveries } from '../client/concepts.js'
 import { localOrigin, localPairs } from '../client/explorer.js'
 import { deniedName, safeSource } from '../shared/claims.js'
@@ -167,7 +168,8 @@ export class HistoryReader {
       !l.get(
         `SELECT 1 FROM usage_origin u JOIN lead_queue q USING(s,fingerprint)
      JOIN sessions x USING(s) JOIN ownership w USING(s) WHERE u.s=? AND u.upto=? AND u.fingerprint=? AND u.proof=?
-     AND x.private=0 AND x.parent IS NULL AND w.library=? AND q.state IN ('queued','exists','published')`,
+     AND x.private=0 AND x.parent IS NULL AND w.library=? AND q.state IN ('queued','exists','published')
+     AND NOT EXISTS (SELECT 1 FROM usage_origin other WHERE other.s=u.s AND other.upto=u.upto AND other.fingerprint<>u.fingerprint)`,
         row.s,
         row.seq,
         row.fingerprint,
@@ -215,8 +217,11 @@ export class HistoryReader {
         `SELECT u.s,u.upto AS seq,u.proof,u.fingerprint FROM usage_origin u
      JOIN ownership w USING(s) JOIN sessions x USING(s) JOIN lead_queue q USING(s,fingerprint)
      WHERE w.library=? AND x.private=0 AND x.parent IS NULL AND q.state IN ('queued','exists','published')
-     AND NOT EXISTS (SELECT 1 FROM study_metrics m WHERE m.s=u.s AND m.seq=u.upto)
-     AND NOT EXISTS (SELECT 1 FROM study_replay r WHERE r.s=u.s AND r.seq=u.upto AND r.version=1 AND r.state<>'failed')
+     AND NOT EXISTS (SELECT 1 FROM usage_origin other WHERE other.s=u.s AND other.upto=u.upto AND other.fingerprint<>u.fingerprint)
+     AND (NOT EXISTS (SELECT 1 FROM study_metrics m WHERE m.s=u.s AND m.seq=u.upto)
+      OR EXISTS (SELECT 1 FROM study_terms t WHERE t.s=u.s AND t.seq=u.upto AND t.proof=u.proof
+       AND t.fingerprint=u.fingerprint AND NOT synap_name(json_extract(t.body,'$.name'),json_extract(t.body,'$.via'))))
+     AND NOT EXISTS (SELECT 1 FROM study_replay r WHERE r.s=u.s AND r.seq=u.upto AND (r.version=2 AND r.state<>'failed' OR r.state IN('running','queued')))
      GROUP BY u.s,u.upto HAVING count(*)=1 ORDER BY max(q.created) DESC LIMIT 20`,
         library,
       )
@@ -251,7 +256,7 @@ export class HistoryReader {
     l.tx(() => {
       for (const r of p.items)
         l.run(
-          `INSERT INTO study_replay VALUES(?,?,?,1,'queued')
+          `INSERT INTO study_replay VALUES(?,?,?,2,'queued')
      ON CONFLICT(s,seq,version) DO UPDATE SET state='queued' WHERE state='failed'`,
           r.s,
           r.seq,
@@ -264,15 +269,16 @@ export class HistoryReader {
     if (!l.study.available()) return false
     const row = l.get(
       `SELECT r.*,u.fingerprint FROM study_replay r JOIN usage_origin u ON u.s=r.s AND u.upto=r.seq AND u.proof=r.proof
-     JOIN ownership w ON w.s=r.s WHERE w.library=? AND r.state='queued' AND r.version=1 LIMIT 1`,
+     JOIN ownership w ON w.s=r.s WHERE w.library=? AND r.state='queued' AND r.version IN(1,2) LIMIT 1`,
       l.library,
     )
     if (
       !row ||
       !l.run(
-        "UPDATE study_replay SET state='running' WHERE s=? AND seq=? AND version=1 AND state='queued'",
+        "UPDATE study_replay SET state='running' WHERE s=? AND seq=? AND version=? AND state='queued'",
         row.s,
         row.seq,
+        row.version,
       ).changes
     )
       return false
@@ -295,10 +301,11 @@ export class HistoryReader {
       /* retry only after a new preview */
     } finally {
       l.run(
-        "UPDATE study_replay SET state=? WHERE s=? AND seq=? AND version=1 AND state='running'",
+        "UPDATE study_replay SET state=? WHERE s=? AND seq=? AND version=? AND state='running'",
         state,
         row.s,
         row.seq,
+        row.version,
       )
     }
     return true
@@ -362,7 +369,7 @@ export class HistoryReader {
       if (!input.goal.includes(slot) || !termName.safeParse(word).success || projected.blocked.has(word))
         continue
       const candidates = l.rows(
-        `SELECT body FROM scope_cache WHERE library=? AND project='' AND edition='' AND subject=? AND json_extract(body,'$.kind') IN('definition','counterexample') LIMIT 2`,
+        `SELECT body FROM qualified_cache WHERE library=? AND project='' AND edition='' AND subject=? AND json_extract(body,'$.kind') IN('definition','counterexample') LIMIT 2`,
         l.library,
         word.toLowerCase(),
       )
@@ -432,6 +439,7 @@ export class HistoryReader {
       // Spend at most one extra unit, on the same lease and deadline. Never
       // retry an abstention or promote malformed text into a declaration.
       if (
+        !bareLookup(input) &&
         (attempted || (several && (!r || r.kind === 'method' || r.kind === 'hypothesis'))) &&
         !r?.patterns?.length &&
         !r?.discoveries?.concepts.length &&

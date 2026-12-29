@@ -14,6 +14,8 @@ window.__ModuleLoader__.load({
       sxconcept: '概念',
       sxsameName: '同名线索，需核对含义',
       sxClues: '仅命名线索',
+      sxExcluded: '历史误提已隔离',
+      sxExcludedInfo: '已保留原始记录。问句、请求等不参与概念检索。可预览有依据的旧用法，补提其中的术语。',
       sxObserved: '从用法发现 · 尚无释义',
       sxField: '从工具字段发现 · 行数据仅供本机核对',
       sxMeaning: '有原文释义 · 待核对',
@@ -387,6 +389,9 @@ window.__ModuleLoader__.load({
       sxconcept: 'Concept',
       sxsameName: 'Same spelling, verify meaning',
       sxClues: 'Name clues only',
+      sxExcluded: 'Earlier labels excluded',
+      sxExcludedInfo:
+        'Original records are preserved. Questions and requests stay out of concept search. Preview eligible uses to recover their terms.',
       sxObserved: 'Discovered through use · No definition yet',
       sxField: 'Observed in a tool column · Rows stay on this device',
       sxMeaning: 'Source definition · Pending verification',
@@ -966,6 +971,7 @@ window.__ModuleLoader__.load({
 .synap .sx-audit summary{cursor:pointer;font-weight:600}
 .synap .sx-audit .sp-totals{margin-top:10px}
 .synap .sx-audit p{margin:8px 0}
+.synap .sx-excluded{padding:8px 10px;border-left:3px solid currentColor;background:color-mix(in srgb,currentColor 4%,transparent)}
 .synap .sx-replay{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
 .synap .sx-concept,.synap .sx-decision{--leaf:light-dark(#3d5fa7,#abcaff)}
 .synap .sx-method,.synap .sx-rule{--leaf:light-dark(#84531e,#edc08d)}
@@ -1441,6 +1447,14 @@ window.__ModuleLoader__.load({
               h('div', { key }, h('small', null, t(key)), h('strong', null, stats[name])),
             ),
           ),
+          stats.excluded > 0 &&
+            h(
+              'p',
+              { className: 'sx-excluded' },
+              h('strong', null, t('sxExcluded'), ' · ', stats.excluded),
+              ' ',
+              t('sxExcludedInfo'),
+            ),
           h('p', null, t('sxReplayInfo')),
           h(
             'small',

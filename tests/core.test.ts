@@ -1,3 +1,4 @@
+import { listenForTest } from '../scripts/test-loopback.js'
 import { contextArgs } from './context.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -317,7 +318,7 @@ test('Two PCs, actual HTTP + PostgreSQL + MCP, revisions, no duplicate bodies, d
     requests.push(r.url || '')
     r.on('data', (c) => requests.push(String(c)))
   })
-  await new Promise<void>((r) => http.listen(0, '127.0.0.1', r))
+  await listenForTest(http)
   const url = 'http://127.0.0.1:' + (http.address() as any).port
   const a = new Personal(':memory:'),
     b = new Personal(':memory:'),
@@ -608,7 +609,7 @@ test('20 offline sessions, deterministic crash/reopen, one team submission, no m
   http.on('request', (r) => {
     if (r.url === '/v2/proposals') submitted++
   })
-  await new Promise<void>((r) => http.listen(0, '127.0.0.1', r))
+  await listenForTest(http)
   t.after(async () => {
     p.close()
     http.closeAllConnections()

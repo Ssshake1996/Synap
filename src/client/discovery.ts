@@ -1,10 +1,17 @@
+import { lookupOnly, nameForm } from '../shared/naming.js'
 import { safeSource, fold } from '../shared/claims.js'
 import { publicSymbol, details, vocabulary, type Detail } from '../shared/discovery.js'
 import type { Projection } from './objects.js'
 import type { Digest } from './digest.js'
 
 type Source = 'word' | 'symbol' | 'field'
-export type Candidate = { ref: string; via: Source; token: string; tool?: number }
+export type Candidate = {
+  ref: string
+  via: Source
+  token: string
+  tool?: number
+  context?: 'label' | 'repeated' | 'compound' | 'slot'
+}
 export type Concept = { name: string; local: boolean; via: Source; meaning?: string; ref: string }
 export type Check = { detail: Detail; refs: string[]; use: number }
 export type Discovery = {
@@ -14,7 +21,11 @@ export type Discovery = {
   invalid: number
   clues?: string[]
 }
-type Citations = { names: Map<string, Concept>; declared?: { subject: string; value: string } }
+type Citations = {
+  lookup: boolean
+  names: Map<string, Concept>
+  declared?: { subject: string; value: string }
+}
 const citations = new WeakMap<object, Citations>()
 const word = /^(?:[\p{Script=Han}]{2,12}|[a-zA-Z][a-zA-Z_-]{1,22})$/u
 const eligible = (s: string) =>
@@ -28,9 +39,9 @@ const eligible = (s: string) =>
 export function localSpans(text: string) {
   const found = new Set<string>()
   for (const m of text.matchAll(/(?:[「“【`])([\p{L}_-]{2,23})[」”】`]/gu))
-    if (eligible(m[1])) found.add(m[1])
+    if (eligible(m[1]) && nameForm(m[1]) !== 'clause') found.add(m[1])
   for (const m of text.matchAll(/(?:^|\s)([\p{Script=Han}]{2,10})(?=\s|[。；，,]|$)/gu))
-    if (eligible(m[1])) found.add(m[1])
+    if (eligible(m[1]) && nameForm(m[1]) !== 'clause') found.add(m[1])
   const runs = text.slice(0, 1200).match(/[\p{Script=Han}]{3,}/gu) ?? []
   const seen = new Set<string>()
   for (const r of runs) {
@@ -48,7 +59,8 @@ export function localSpans(text: string) {
       )
         n++
       const value = r.slice(i, i + n)
-      if (eligible(value) && ![...found].some((x) => x.includes(value))) found.add(value)
+      if (eligible(value) && nameForm(value) !== 'clause' && ![...found].some((x) => x.includes(value)))
+        found.add(value)
       i += n - 1
       if (found.size >= 16) break
     }
@@ -69,9 +81,21 @@ export function cite(input: Pick<Digest, 'goal' | 'tools'>, p: Projection, goal:
     )
       return
     if ([...names.values()].some((x) => x.name === name)) return
+    const form = nameForm(name, via === 'field')
+    if (form === 'clause') return
+    const context =
+      via !== 'word'
+        ? undefined
+        : form === 'compound'
+          ? 'compound'
+          : input.goal.indexOf(token) !== input.goal.lastIndexOf(token)
+            ? 'repeated'
+            : ['「', '“', '【', '`'].some((q) => goal.includes(q + value))
+              ? 'label'
+              : 'slot'
     const ref = 'K' + (names.size + 1)
     names.set(ref, { name, local: !literal.success, via, ref })
-    refs.push({ ref, via, token, ...(tool === undefined ? {} : { tool }) })
+    refs.push({ ref, via, token, ...(context ? { context } : {}), ...(tool === undefined ? {} : { tool }) })
   }
   for (const token of input.goal) {
     if (publicSymbol.safeParse(token).success) {
@@ -107,8 +131,15 @@ export function cite(input: Pick<Digest, 'goal' | 'tools'>, p: Projection, goal:
     !/(?:未|不|非|否|疑|或|可能|并|暂|仅|假设|示例|比如|如果|撤销|改为|似乎|never|\bnot\b)/iu.test(goal)
       ? { subject: fold(match[1]), value: match[2].trim() }
       : undefined
-  citations.set(input, { names, declared })
+  citations.set(input, {
+    names,
+    declared,
+    lookup: !declared && !input.tools.length && lookupOnly(goal, input.goal),
+  })
   return refs
+}
+export function bareLookup(d: Digest) {
+  return citations.get(d)?.lookup === true
 }
 export function discover(
   d: Digest,

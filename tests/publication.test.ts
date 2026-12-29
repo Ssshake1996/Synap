@@ -1,3 +1,4 @@
+import { listenForTest } from '../scripts/test-loopback.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { writeFileSync, readFileSync, rmSync } from 'node:fs'
@@ -195,7 +196,7 @@ test('Two clients see a new method without moderation. Deletion suppresses stale
   const dir = testDir(),
     db = await Catalog.open(dir),
     http = httpServer(db)
-  await new Promise<void>((r) => http.listen(0, '127.0.0.1', r))
+  await listenForTest(http)
   const url = 'http://127.0.0.1:' + (http.address() as any).port
   const p = new Personal(':memory:'),
     q = new Personal(':memory:')

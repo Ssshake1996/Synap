@@ -1,3 +1,4 @@
+import { listenForTest } from '../scripts/test-loopback.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -30,7 +31,7 @@ function feed(l: Personal, s: string, list: Event[] = events(fixtures[0])) {
 async function backend() {
   const db = await Catalog.open(testDir()),
     server = httpServer(db)
-  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+  await listenForTest(server)
   const url = 'http://127.0.0.1:' + (server.address() as any).port
   async function add(method: Method) {
     const requestId = randomUUID()

@@ -367,5 +367,7 @@
   "sxReplayPreview": "Preview earlier checks",
   "sxTermProposed": "Proposed",
   "sxsameName": "Same spelling, verify meaning",
-  "sxClues": "Name clues only"
+  "sxClues": "Name clues only",
+  "sxExcluded": "Earlier labels excluded",
+  "sxExcludedInfo": "Original records are preserved. Questions and requests stay out of concept search. Preview eligible uses to recover their terms."
 }

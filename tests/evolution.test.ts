@@ -1,3 +1,4 @@
+import { listenForTest } from '../scripts/test-loopback.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -158,7 +159,7 @@ test('DSH timed comparison requires one target, a live pair and consent before s
   const db = await Catalog.open(testDir()),
     http = httpServer(db),
     l = new Personal(':memory:')
-  await new Promise<void>((done) => http.listen(0, '127.0.0.1', done))
+  await listenForTest(http)
   const sync = new Sync(l, 'http://127.0.0.1:' + (http.address() as any).port)
   t.after(async () => {
     sync.stop()

@@ -11,10 +11,12 @@ const labels: Record<string, [string, string | null, string]> = JSON.parse(
   readFileSync(new URL('./expected.json', import.meta.url), 'utf8'),
 )
 const discoveryIds = new Set(
-  ['discovery-inputs.json', 'discovery-held.json'].flatMap((name) => {
-    const inputs: { id: string }[] = JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'))
-    return inputs.map((input) => input.id)
-  }),
+  ['discovery-inputs.json', 'discovery-held.json', 'concept-cases.json', 'concept-held.json'].flatMap(
+    (name) => {
+      const inputs: { id: string }[] = JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'))
+      return inputs.map((input) => input.id)
+    },
+  ),
 )
 export async function evaluate(extract: Extract = offline) {
   const rows = []

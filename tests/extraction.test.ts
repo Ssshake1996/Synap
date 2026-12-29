@@ -1,3 +1,4 @@
+import { listenForTest } from '../scripts/test-loopback.js'
 import { contextArgs } from './context.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -278,7 +279,7 @@ test('Named tests must run in the same scope and against the same case list acro
 test('Status methods publish directly, stay separate from business methods and obey cooling periods', async (t) => {
   const db = await Catalog.open(testDir())
   const http = httpServer(db)
-  await new Promise<void>((r) => http.listen(0, '127.0.0.1', r))
+  await listenForTest(http)
   const p = new Personal(':memory:')
   const sync = new Sync(p, 'http://127.0.0.1:' + (http.address() as any).port)
   t.after(async () => {

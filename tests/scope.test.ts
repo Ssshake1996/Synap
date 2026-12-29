@@ -1,3 +1,4 @@
+import { listenForTest } from '../scripts/test-loopback.js'
 import { attach } from '../src/dsh/host.js'
 import { contextArgs } from './context.js'
 import test from 'node:test'
@@ -80,7 +81,7 @@ test('Local declarations survive crash, sync once, and never bleed across projec
   const b = new Personal(':memory:')
   const db = await Catalog.open(join(root, 'server')),
     http = httpServer(db)
-  await new Promise<void>((res) => http.listen(0, '127.0.0.1', res))
+  await listenForTest(http)
   const url = 'http://127.0.0.1:' + (http.address() as any).port
   const A = new Sync(a, url),
     B = new Sync(b, url)
@@ -208,7 +209,7 @@ test('DSH registers local learning and the team MCP, and rejects a deleted rule 
   const root = testDir(),
     db = await Catalog.open(join(root, 'service')),
     http = httpServer(db)
-  await new Promise<void>((res) => http.listen(0, '127.0.0.1', res))
+  await listenForTest(http)
   const hooks: Record<string, Function> = {},
     tools = new Map<string, any>()
   let panel: any, prompt: any

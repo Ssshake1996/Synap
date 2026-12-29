@@ -47,7 +47,7 @@ const sourceSql = `WITH current AS (
 ), sources(id,s,created,body,kind,summary,state,upto,proof) AS (
  SELECT 'c'||q.digest,q.s,q.at,q.body,CASE json_extract(q.body,'$.kind')
  WHEN 'definition' THEN 'concept' WHEN 'procedure' THEN 'method' ELSE json_extract(q.body,'$.kind') END,
- '',q.state,NULL,NULL FROM scope_queue q JOIN current x USING(s)
+ '',q.state,NULL,NULL FROM qualified_queue q JOIN current x USING(s)
  WHERE q.library=(SELECT v FROM kv WHERE k='library') AND q.state IN ('published','exists','queued')
  UNION ALL
  SELECT 'n'||n.fingerprint,n.s,n.created,u.body,

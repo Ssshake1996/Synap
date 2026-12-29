@@ -1,3 +1,4 @@
+import { listenForTest } from '../scripts/test-loopback.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { digest, decide } from '../src/client/digest.js'
@@ -194,7 +195,7 @@ test('column-01: reversed mappings, invented definitions, command data and ungro
 test('concept detail survives HTTP, independent MCP recall, cross-client dedupe and withdrawal', async (t) => {
   const db = await Catalog.open(testDir())
   const server = httpServer(db)
-  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+  await listenForTest(server)
   const url = 'http://127.0.0.1:' + (server.address() as any).port
   const a = new Personal(':memory:'),
     b = new Personal(':memory:')

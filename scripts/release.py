@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory(prefix="ship-",dir=work) as tmp:
     subprocess.run(cmd+["ci","--omit=dev","--ignore-scripts","--no-fund","--no-audit","--prefer-offline"],cwd=tmp,check=True)
     with archive(server) as z:
         include(z,Path(tmp)/"node_modules","node_modules")
-        for f in [*docs,"DESIGN-0.12-CONCEPTS.zh-CN.md","DESIGN-0.13-IMPLICIT-LEARNING.zh-CN.md","evals/IMPLICIT.md","evals/EXPLORER.md","evals/DISCOVERY.md","evals/discovery-results.csv","evals/implicit-results.json","scripts/update-key.pub","plugin/README.md","dist/server","dist/shared","console","ops/backup.mjs","ops/supervise.mjs","ops/nginx.conf.example"]:
+        for f in [*docs,"DESIGN-0.12-CONCEPTS.zh-CN.md","DESIGN-0.13-IMPLICIT-LEARNING.zh-CN.md","evals/IMPLICIT.md","evals/EXPLORER.md","evals/CONCEPT-QUALITY.md","evals/concept-results.csv","evals/DISCOVERY.md","evals/discovery-results.csv","evals/implicit-results.json","scripts/update-key.pub","plugin/README.md","dist/server","dist/shared","console","ops/backup.mjs","ops/supervise.mjs","ops/nginx.conf.example"]:
             include(z,f,f)
         include(z,"ops/start.cmd","start.cmd")
 source = release / f"synap-source-{version}.zip"

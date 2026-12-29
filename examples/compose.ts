@@ -1,3 +1,4 @@
+import { listenForTest } from '../scripts/test-loopback.js'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
@@ -81,7 +82,7 @@ export async function compose(recovered?: Method) {
   using workspace = testWorkspace()
   const db = await Catalog.open(workspace.path)
   const server = httpServer(db)
-  await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready))
+  await listenForTest(server)
   const url = 'http://127.0.0.1:' + (server.address() as any).port
   const client = new Client({ name: 'synap-demo', version: '1' })
   const peer = new Personal(':memory:'),

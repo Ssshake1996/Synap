@@ -367,5 +367,7 @@
   "sxReplayPreview": "预览历史补提",
   "sxTermProposed": "提出",
   "sxsameName": "同名线索，需核对含义",
-  "sxClues": "仅命名线索"
+  "sxClues": "仅命名线索",
+  "sxExcluded": "历史误提已隔离",
+  "sxExcludedInfo": "已保留原始记录。问句、请求等不参与概念检索。可预览有依据的旧用法，补提其中的术语。"
 }

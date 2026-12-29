@@ -1,3 +1,4 @@
+import { invalidDefinition } from './naming.js'
 import { z } from 'zod'
 import { usage, chain, signature, describeUsage } from './usage.js'
 import { sha } from './method.js'
@@ -395,6 +396,7 @@ function grounded(text: string, raw: unknown, previous: string | undefined, revi
             : undefined
     if (!anchor || anchor.includes('\n') || anchor.length > 1024 || !safeSource(anchor)) continue
     const c = canonicalClaim(entry)
+    if (invalidDefinition(c)) continue
     // A single source span already anchors the subject. Keep its qualifier
     // disjoint when the caller includes that same occurrence in both fields.
     if (

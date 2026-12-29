@@ -1,3 +1,4 @@
+import { listenForTest } from '../scripts/test-loopback.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -180,7 +181,7 @@ test('missing aliases, untrusted text and fabricated references cannot produce a
 test('implicit-chain: three member handoff, typed advice, no authorization, correction and transitive withdrawal', async (t) => {
   const db = await Catalog.open(testDir()),
     server = httpServer(db)
-  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+  await listenForTest(server)
   const url = 'http://127.0.0.1:' + (server.address() as any).port
   const members = uses.map(() => new Personal(':memory:'))
   const clients = members.map((l) => new Sync(l, url))
@@ -490,7 +491,7 @@ test('implicit: a good plain summary survives an optional role-only review, no r
 test('implicit-gloss: explain a name in either direction, keep alternatives separate and respect corrections', async (t) => {
   const db = await Catalog.open(testDir()),
     server = httpServer(db)
-  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+  await listenForTest(server)
   const url = 'http://127.0.0.1:' + (server.address() as any).port
   const l = new Personal(':memory:'),
     client = new Sync(l, url)
