@@ -158,7 +158,7 @@ export class LeadPatrol {
     }
     return result
   }
-  async search(terms: string[], expand = true) {
+  async search(terms: string[], expand = true, coverage?: { complete: boolean }) {
     const keys = lexemes(terms).filter((x) => x.length >= 2)
     if (!keys.length) return []
     const rows = await this.db.read(
@@ -179,6 +179,7 @@ export class LeadPatrol {
         seen.add(item.id)
       }
     }
+    if (coverage) coverage.complete = rows.length === 3
     return orderPending(rows.map(present))
   }
   async run(limit: number, review?: Review | null) {
@@ -191,8 +192,12 @@ export class LeadPatrol {
       if (count.n >= Math.min(limit, 100)) return
       const [row] = await q(`SELECT id,rev,body,digest,words FROM knowledge a WHERE state='pending'
  AND NOT EXISTS(SELECT 1 FROM idle_reviews r WHERE r.node=a.id AND r.rev=a.rev AND checked>now()-interval '24 hours')
- ORDER BY EXISTS(SELECT 1 FROM usage_edges e JOIN knowledge k ON k.id=e.b AND k.rev=e.br AND k.state='pending'
-  WHERE e.kind='opposes' AND e.a=a.id AND e.ar=a.rev) DESC,
+ ORDER BY EXISTS(SELECT 1 FROM usage_edges e JOIN knowledge k ON
+   ((k.id=e.b AND k.rev=e.br AND e.a=a.id AND e.ar=a.rev) OR
+    (k.id=e.a AND k.rev=e.ar AND e.b=a.id AND e.br=a.rev)) AND k.state='pending'
+  WHERE e.kind='opposes') DESC,
+ CASE WHEN a.body->'usage'->>'negative'='true' THEN 1 ELSE 0 END DESC,
+ EXISTS(SELECT 1 FROM usage_edges e WHERE e.kind='alternative' AND e.a=a.id AND e.ar=a.rev) DESC,
  (SELECT max(checked) FROM idle_reviews h WHERE h.node=a.id AND h.rev=a.rev) NULLS FIRST,seq LIMIT 1`)
       if (!row) return
       const neighbors = await q(

@@ -162,6 +162,10 @@ export async function round(p, n = 0) {
       none: [],
       flat: (flat.pending ?? []).map((x) => x.summary),
       graph: (graph.pending ?? []).map((x) => ({
+        role: x.usage?.role,
+        peer: x.usage?.peer,
+        position: graph.chain?.steps.indexOf(x.id),
+        input: graph.chain?.bindings?.[graph.chain.steps.indexOf(x.id) - 1],
         summary: x.summary,
         need: x.usage?.need,
         offers: x.usage?.offers,
@@ -200,6 +204,7 @@ export async function round(p, n = 0) {
       tableReady: !!keyed.result,
       chain: graph.chain?.state,
       links: graph.chain?.steps.length,
+      bindings: graph.chain?.bindings,
       graph: memory.graph,
       flat: memory.flat,
       outcomes,

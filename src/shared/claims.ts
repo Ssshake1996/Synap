@@ -1,6 +1,6 @@
 import { invalidDefinition } from './naming.js'
 import { z } from 'zod'
-import { usage, chain, signature, describeUsage } from './usage.js'
+import { usage, chain, signature, describeUsage, bridge, contradicts } from './usage.js'
 import { sha } from './method.js'
 
 // Labels denote shared concepts, never paths, account handles or user-supplied executable text.
@@ -166,39 +166,67 @@ export const procedureVote = z.strictObject({
   checks: z.array(z.boolean()).length(4),
 })
 export const leadReply = stampSchema.extend({ pending: z.array(pendingItem).max(3) })
-export const knowledgeResult = stampSchema.extend({
-  explanation: z
-    .strictObject({
-      status: z.enum(['single', 'alternatives']),
-      entries: z
-        .array(
-          z.strictObject({
-            id: z.uuid(),
-            rev: z.int().positive(),
-            subject: label,
-            value: atom(64),
-            condition: claimSchema.shape.condition,
-          }),
-        )
-        .min(1)
-        .max(6),
+export const knowledgeResult = stampSchema
+  .extend({
+    explanation: z
+      .strictObject({
+        status: z.enum(['single', 'alternatives']),
+        entries: z
+          .array(
+            z.strictObject({
+              id: z.uuid(),
+              rev: z.int().positive(),
+              subject: label,
+              value: atom(64),
+              condition: claimSchema.shape.condition,
+            }),
+          )
+          .min(1)
+          .max(6),
+      })
+      .optional(),
+    chain: chain.optional(),
+    compositionStop: z.literal('missing_binding').optional(),
+    pending: z.array(pendingItem).max(3).optional(),
+    definition: z
+      .strictObject({ id: z.uuid(), rev: z.int().positive(), subject: label, value: label })
+      .optional(),
+    comparison: comparisonSchema.optional(),
+    preferred: z.uuid().optional(),
+    unconfirmed: z.array(z.uuid()).max(8).optional(),
+    experiment: z.strictObject({ strategy: atom(64), disproof: atom(64) }).optional(),
+    candidates: z.array(label).max(3),
+    hypotheses: z.array(hypothesis).max(3),
+    state: z.enum(['match', 'unknown', 'conflict', 'insufficient', 'stale', 'offline']),
+    items: z.array(itemSchema).max(8),
+    adviceOnly: z.literal(true),
+  })
+  .refine(({ chain, pending, compositionStop }) => {
+    if (compositionStop) return !chain && !pending?.length
+    if (!chain) return true
+    if (
+      !pending ||
+      new Set(chain.steps).size !== chain.steps.length ||
+      new Set(pending.map((c) => c.id)).size !== pending.length
+    )
+      return false
+    const path = chain.steps.map((id) => pending.find((c) => c.id === id))
+    if (path.some((x) => !x?.usage)) return false
+    if (chain.state === 'counterexample')
+      return !chain.bindings && path.length === 2 && contradicts(path[0]!.usage!, path[1]!.usage!)
+    if (
+      chain.bindings?.length !== path.length - 1 ||
+      new Set([path[0]!.usage!.need, ...path.map((c) => c!.usage!.offers)]).size !== path.length + 1
+    )
+      return false
+    if (chain.bindings.some((b) => b.source === 'unbound') && path.length !== 3) return false
+    return path.slice(1).every((c, i) => {
+      const a = path[i]!,
+        b = c!
+      const edge = bridge({ ...a, usage: a.usage! }, { ...b, usage: b.usage! })
+      return !!edge && JSON.stringify(edge) === JSON.stringify(chain.bindings![i])
     })
-    .optional(),
-  chain: chain.optional(),
-  pending: z.array(pendingItem).max(3).optional(),
-  definition: z
-    .strictObject({ id: z.uuid(), rev: z.int().positive(), subject: label, value: label })
-    .optional(),
-  comparison: comparisonSchema.optional(),
-  preferred: z.uuid().optional(),
-  unconfirmed: z.array(z.uuid()).max(8).optional(),
-  experiment: z.strictObject({ strategy: atom(64), disproof: atom(64) }).optional(),
-  candidates: z.array(label).max(3),
-  hypotheses: z.array(hypothesis).max(3),
-  state: z.enum(['match', 'unknown', 'conflict', 'insufficient', 'stale', 'offline']),
-  items: z.array(itemSchema).max(8),
-  adviceOnly: z.literal(true),
-})
+  })
 export type KnowledgeResult = z.infer<typeof knowledgeResult>
 export const changePage = stampSchema.extend({
   changes: z

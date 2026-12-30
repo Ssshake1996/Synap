@@ -4,9 +4,10 @@ import { displayTerm, explainDetail } from '../shared/discovery.js'
 import type { Personal } from './local.js'
 import { claimSchema, fold, type Claim } from '../shared/claims.js'
 import { describe, methodSchema, sha } from '../shared/method.js'
+import type { Workflow } from './workflow.js'
 import { compatible, contradicts, relatedRoles, usage, type Usage } from '../shared/usage.js'
 
-const key = z.string().regex(/^[mcnd][0-9a-f]{64}$/)
+const key = z.string().regex(/^[mcndf][0-9a-f]{64}$/)
 export const libraryRequest = z.strictObject({
   op: z.literal('library'),
   q: z.string().max(100).default(''),
@@ -17,6 +18,7 @@ export const libraryRequest = z.strictObject({
       'concept',
       'usage',
       'method',
+      'flow',
       'rule',
       'decision',
       'counterexample',
@@ -59,6 +61,11 @@ const sourceSql = `WITH current AS (
  LEFT JOIN usage_origin u ON u.s=n.s AND u.fingerprint=n.fingerprint
  WHERE q.state IS NULL OR q.state IN ('published','exists','queued')
  UNION ALL
+ SELECT 'f'||f.id,f.s,f.created,f.body,'flow',
+ (SELECT group_concat(json_extract(e.value,'$.template'),' → ') FROM json_each(f.body,'$.steps') e),
+ 'local',f.upto,NULL FROM flows f JOIN current x USING(s)
+ WHERE NOT EXISTS (SELECT 1 FROM flow_sources a WHERE a.s=f.s AND a.upto=f.upto AND a.id<>f.id)
+ UNION ALL
  SELECT 'm'||i.hash,i.s,i.observed_ms,i.card,'method','',coalesce((
  SELECT o.state FROM outbox o JOIN destination d USING(request) WHERE o.kind='proposal' AND o.hash=i.hash
  AND o.s=i.s AND d.library=(SELECT v FROM kv WHERE k='library') ORDER BY o.created DESC LIMIT 1),'local'),NULL,NULL
@@ -83,12 +90,19 @@ const list =
  ' '||json_extract(body,'$.condition')||' '||json_extract(body,'$.related')
  WHEN 'm' THEN synap_method(body) ELSE summary END),synap_fold(?))>0)) `
 function entry(row: Row) {
+  const flow: Workflow | undefined = row.id[0] === 'f' ? JSON.parse(row.body) : undefined
   const discovery = row.id[0] === 'd' ? JSON.parse(row.body) : undefined
   const claim = row.id[0] === 'c' ? claimSchema.parse(JSON.parse(row.body)) : undefined
   const method = row.id[0] === 'm' ? describe(methodSchema.parse(JSON.parse(row.body))) : undefined
   const use = row.id[0] === 'n' && row.body ? usage.parse(JSON.parse(row.body)) : undefined
   const term = use?.term && displayTerm(use.term)
   const title =
+    (flow
+      ? flow.steps
+          .map((x) => x.template.split(/ --|\(/)[0])
+          .filter((_, i) => i === 0 || i === flow.steps.length - 1)
+          .join(' → ')
+      : undefined) ??
     discovery?.name ??
     claim?.subject ??
     method?.title ??
@@ -103,6 +117,7 @@ function entry(row: Row) {
     source: sha(row.s).slice(0, 8),
     claim,
     method,
+    flow,
     usage: use,
     discovery,
     term,
@@ -144,6 +159,25 @@ function relation(
 }
 function links(l: Personal, center: ReturnType<typeof entry>) {
   const result: Link[] = []
+  if (center.flow || center.usage || center.discovery) {
+    const neighbors = l.rows(
+      withConcepts +
+        ` SELECT DISTINCT b.* FROM records a
+    JOIN flow_sources z ON a.s=z.s AND (('f'||z.id=a.id AND a.kind='flow') OR (a.kind<>'flow' AND z.upto=a.upto))
+    JOIN records b ON b.s=z.s AND ((a.kind='flow' AND b.kind<>'flow' AND z.upto=b.upto) OR (a.kind<>'flow' AND b.id='f'||z.id))
+    WHERE a.id=? AND a.rn=1 AND b.rn=1 ORDER BY b.created DESC LIMIT 4`,
+      center.id,
+    )
+    for (const row of neighbors)
+      result.push({
+        id: row.id,
+        title: entry(row).title,
+        kind: row.kind,
+        relation: 'FlowLink',
+        incoming: !center.flow,
+      })
+    if (center.flow) return result
+  }
   if (center.discovery || center.usage || center.id.startsWith('n')) {
     const origin = center.id.slice(1)
     const related = l.rows(

@@ -189,7 +189,7 @@ test('same role and matching precondition suggest an unverified comparison, coun
     [3, '批次', '下发到', '终端', 'relation', 'scope', false],
   ] as const) {
     const session = { id: 'synthetic' + number, version: 4 }
-    const input = events('将 lun1 映射给 host1')
+    const input = events(negative ? '反例，实际将 lun1 映射给 host1 后仍然看不到' : '将 lun1 映射给 host1')
     const reader = new HistoryReader(
       l,
       {

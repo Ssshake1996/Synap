@@ -58,6 +58,7 @@ export const serviceMeta = z
     idleLeads: z.boolean().optional(),
     implicitUsage: z.boolean().optional(),
     conceptChecks: z.boolean().optional(),
+    workflows: z.boolean().optional(),
     catalogCursor: z.int().nonnegative().default(0),
     timedBans: z.boolean().optional(),
     directPublication: z.boolean().optional(),
@@ -73,6 +74,7 @@ export class Sync {
   idleLeads = false
   implicitUsage = false
   conceptChecks = false
+  workflows = false
   directPublication?: boolean
   private busy?: Promise<void>
   private controller = new AbortController()
@@ -123,6 +125,12 @@ export class Sync {
     this.idleLeads = !!meta.idleLeads
     this.implicitUsage = !!meta.implicitUsage
     this.conceptChecks = !!meta.conceptChecks
+    this.workflows = !!meta.workflows
+    if (this.workflows && !l.value('workflows:' + l.library))
+      l.tx(() => {
+        l.set('scoped:' + l.library, '0')
+        l.set('workflows:' + l.library, '1')
+      })
     // A previous client may have advanced past details it did not understand.
     // Replay the feed, retaining the existing outbox and its receipts.
     if (this.conceptChecks && !l.value('checks:' + l.library))
@@ -338,7 +346,7 @@ export class Sync {
     const pull = async () => {
       for (let page = 0; page < 16; page++) {
         const data = await this.request(
-          'knowledge?after=' + l.claims.cursor + (this.idleLeads ? '&leads=1&checks=1' : ''),
+          'knowledge?after=' + l.claims.cursor + (this.idleLeads ? '&leads=1&checks=1&flows=1' : ''),
         )
         if (l.library !== library || l.claims.apply(data, l.value('epoch'))) break
       }
@@ -380,7 +388,7 @@ export class Sync {
       changed = true
     }
     if (this.idleLeads)
-      for (const row of l.leads.pending(this.implicitUsage, this.conceptChecks)) {
+      for (const row of l.leads.pending(this.implicitUsage, this.conceptChecks, this.workflows)) {
         if (
           this.controller.signal.aborted ||
           l.library !== library ||
@@ -433,7 +441,11 @@ export class Sync {
       after = l.claims.cursor
     if (!this.idleLeads || !this.online || !team || !epoch || !l.belongs(s) || l.privateMode(s)) return
     try {
-      const page = await this.request('knowledge?after=' + after + '&leads=1&checks=1', undefined, 500)
+      const page = await this.request(
+        'knowledge?after=' + after + '&leads=1&checks=1&flows=1',
+        undefined,
+        500,
+      )
       if (
         !this.controller.signal.aborted &&
         l.library === team &&

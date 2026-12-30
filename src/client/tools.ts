@@ -172,7 +172,7 @@ function category(name: string, args: Record<string, any>, cmd: string): Operati
   if (/^(?:skill|help|documentation|load_skill)$/.test(name)) return 'reference'
   if (/^(?:test|run_tests?|test_runner|typecheck)$/.test(name)) return 'test'
   if (
-    /(?:^|_)(shell|bash|powershell|exec|run_command|command_execute|execute_command|terminal|exec_command)$/.test(
+    /(?:^|_)(shell|bash|pwsh|powershell|exec|run_command|command_execute|execute_command|terminal|exec_command)$/.test(
       name,
     )
   ) {

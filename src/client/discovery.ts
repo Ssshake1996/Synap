@@ -193,7 +193,11 @@ export function discover(
     const punct = (s: unknown) => (typeof s === 'string' ? s.replaceAll('；', '，') : s)
     const result = details.safeParse({
       terms,
-      condition: punct(c.condition ?? ''),
+      condition: punct(
+        d.temporal && typeof c.condition === 'string' && c.condition && !c.condition.includes(d.temporal)
+          ? d.temporal + '，' + c.condition
+          : c.condition || d.temporal || '',
+      ),
       operation: punct(c.operation),
       verify: punct(c.verify),
     })

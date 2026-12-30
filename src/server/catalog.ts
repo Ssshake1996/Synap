@@ -221,6 +221,7 @@ export class Catalog {
       idleLeads: true,
       implicitUsage: true,
       conceptChecks: true,
+      workflows: true,
       directPublication: true,
     }
   }

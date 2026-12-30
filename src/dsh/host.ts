@@ -118,7 +118,13 @@ export function classifyTurn(
     { provider: route.provider, model: route.model },
     signal,
     d,
-    d.retry ? repairCriteria : criteria,
+    (d.retry ? repairCriteria : criteria) +
+      (d.retry && d.sequence
+        ? '\n请只修复未通过校验的核验用途。若能支持，给一个基于意图的 uses，tool 填 -1，mentions 与 pairs 填空数组，need 写尚需的前置条件类别，offers 写这次检查提供的另一类信息，二者必须不同。不得凭空捏造角色、对象或字段对应。没有依据请放弃。'
+        : '') +
+      (d.sequence
+        ? '\nsequence 按调用顺序记录步骤，fn 是本次的操作编号，inputs 和 outputs 是匿名字段。feed 表示前步输出和后步输入可比，compare 比较输出，echo 比较请求与读回，repeat 是输入复用。observations 与 links 同序，same、different、unknown 仅是字段比较。根据实际操作保留中间检查、条件和停止规则。顺序不代表必需，字段相同不能证明对象相同。不得将假设的失败分支认作反例。编号和实例禁止写入输出。优先留下具体核验用途 uses，kind 为 hypothesis，普通命令的 tool 填 -1，字段可比不等于已完成验收。'
+        : ''),
   )
 }
 export function hostModel(llm: Host['llm']): Extract {
@@ -231,7 +237,11 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
         idle() &&
         (local.get("SELECT 1 FROM outbox WHERE state='queued' LIMIT 1") ||
           (connection.sync.idleLeads &&
-            local.leads.pending(connection.sync.implicitUsage, connection.sync.conceptChecks).length) ||
+            local.leads.pending(
+              connection.sync.implicitUsage,
+              connection.sync.conceptChecks,
+              connection.sync.workflows,
+            ).length) ||
           (connection.sync.implicitUsage &&
             local.get('SELECT 1 FROM usage_correction WHERE library=?', local.library)))
       )
@@ -480,16 +490,22 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
           : knowledge
             ? {
                 knowledge,
-                ...(knowledge.chain
+                ...(knowledge.compositionStop
                   ? {
-                      help: '仅 chain.steps 中的候选可按所列顺序提出待验证路径。逐步核对前提、对象和实际观测。遇到反例、对象不明或独立验收缺失就停止推断。',
+                      help: '缺少跨方法所需的交接证据。停止拼接，不提供操作序列。请先补齐中间检查或单独核对各方法。',
                     }
-                  : knowledge.pending?.some((x) => x.usage)
+                  : knowledge.chain
                     ? {
-                        help: '这些检查没有已连接的顺序。禁止按返回次序串联，先独立判断当前任务的目标、前提和核验步骤。',
+                        help: '仅 chain.steps 中的候选可按所列顺序提出待验证路径。核对 bindings 里的角色和修订并逐步核对前提、对象和实际观测。unbound 表示未绑定角色，未核实前停止。workflow 是匿名历史步骤，不能跨流程沿用槽号。遇到反例、对象不明或独立验收缺失就停止推断。',
                       }
-                    : {}),
-                ...(knowledge.hypotheses.some((h) => h.assembled) ? { help: compositionGuide } : {}),
+                    : knowledge.pending?.some((x) => x.usage)
+                      ? {
+                          help: '这些检查没有已连接的顺序。禁止按返回次序串联，先独立判断当前任务的目标、前提和核验步骤。',
+                        }
+                      : {}),
+                ...(!knowledge.compositionStop && knowledge.hypotheses.some((h) => h.assembled)
+                  ? { help: compositionGuide }
+                  : {}),
               }
             : {}),
         adviceOnly: true,

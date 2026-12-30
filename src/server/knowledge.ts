@@ -1,4 +1,5 @@
 import { invalidDefinition } from '../shared/naming.js'
+import { missingHandoff } from '../shared/usage.js'
 import { LeadPatrol, leadDDL, editLead } from './leads.js'
 import {
   MissingDefinition,
@@ -252,12 +253,13 @@ export class Knowledge {
     const stamp = await this.stamp()
     const pending = await this.leads.select(refs)
     const latest = await this.stamp()
+    if (missingHandoff(pending)) return { ...latest, pending: [] }
     return {
       ...stamp,
       pending: latest.epoch === stamp.epoch && latest.sequence === stamp.sequence ? pending : [],
     }
   }
-  async changes(after: number, includeLeads = false, checks = true) {
+  async changes(after: number, includeLeads = false, checks = true, workflows = true) {
     const stamp = await this.stamp()
     const changes = await this.db.read(
       `SELECT id,rev,seq::float8 AS seq,CASE WHEN state='active' THEN body END AS claim,
@@ -270,6 +272,7 @@ export class Knowledge {
       changes: changes.map(({ lead, ...c }) =>
         includeLeads &&
         lead &&
+        (workflows || !lead.usage?.workflow) &&
         (checks ||
           (!lead.usage?.detail &&
             lead.summary.length <= 120 &&
@@ -465,12 +468,23 @@ export class Knowledge {
     if (a.transferOnly || ['stale', 'conflict'].includes(found.state)) return found
     const expand = mode === 'graph' && a.purpose !== 'explain'
     if (found.explanation) return found
-    const pending = await this.leads.search(a.terms, expand)
+    const coverage = { complete: false }
+    const pending = await this.leads.search(a.terms, expand, coverage)
     if (!pending.length) return found
     const current = await this.stamp()
     if (current.sequence !== found.sequence || current.epoch !== found.epoch)
       return { ...current, state: 'stale', items: [], candidates: [], hypotheses: [], adviceOnly: true }
-    const chain = expand ? chainOf(pending) : undefined
+    const chain = expand
+      ? chainOf(pending, coverage.complete && a.purpose === 'diagnose' && a.terms.length > 1)
+      : undefined
+    if (expand && !chain && a.purpose === 'diagnose' && a.terms.length > 1 && missingHandoff(pending))
+      return { ...found, compositionStop: 'missing_binding' }
+    // Drop optional trace details before the condition or an entire link.
+    // Never splice an isolated suffix into a shortened verified path.
+    for (const item of [...pending].reverse()) {
+      if (Buffer.byteLength(JSON.stringify({ ...found, pending, chain })) <= 2800) break
+      if (item.usage?.workflow) delete item.usage.workflow
+    }
     if (chain) {
       const path = { ...found, pending, chain }
       return Buffer.byteLength(JSON.stringify(path)) <= 2800 ? path : found

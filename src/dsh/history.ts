@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { workflow, shape } from '../client/workflow.js'
+import { finalChecks } from '../shared/workflow.js'
 import { bareLookup } from '../client/discovery.js'
 import { saveDiscoveries } from '../client/concepts.js'
 import { localOrigin, localPairs } from '../client/explorer.js'
@@ -335,7 +337,9 @@ export class HistoryReader {
     for (const row of l.rows(
       `SELECT DISTINCT u.upto,u.proof FROM usage_origin u JOIN lead_queue q USING(s,fingerprint)
       WHERE u.s=? AND q.state NOT IN('held','invalid','retired')
-      UNION SELECT seq AS upto,proof FROM study_terms WHERE s=? UNION SELECT seq AS upto,proof FROM study_clues WHERE s=?`,
+      UNION SELECT seq AS upto,proof FROM study_terms WHERE s=? UNION SELECT seq AS upto,proof FROM study_clues WHERE s=?
+      UNION SELECT upto,proof FROM flow_sources WHERE s=?`,
+      id,
       id,
       id,
       id,
@@ -364,6 +368,26 @@ export class HistoryReader {
       previous && !previous.skip && handled(previous.end) !== 'paused' ? previous.events : undefined,
     )
     const projected = projection(input)!
+    const startAt = Math.max(0, next - 7)
+    const windows = turns.slice(startAt, next + 1)
+    const usable = windows.slice(windows.findLastIndex((t) => t.skip || handled(t.end) === 'paused') + 1)
+    const captured = workflow(usable)
+    const sources = captured
+      ? usable
+          .filter((t) => t.end >= captured.start)
+          .map((t) => ({ upto: t.end, proof: proof(ends.get(t.end)!) }))
+      : []
+    if (captured) {
+      const structure = shape(captured.flow)
+      if (structure) {
+        const sequence = {
+          structure,
+          observations: captured.flow.links.map((x) => x.result),
+          status: captured.flow.steps.map((x) => x.status),
+        }
+        if (Buffer.byteLength(JSON.stringify(sequence)) <= 3600) input.sequence = sequence
+      }
+    }
     const known: { slot: string; term: string }[] = []
     for (const [word, slot] of projected.hidden) {
       if (!input.goal.includes(slot) || !termName.safeParse(word).success || projected.blocked.has(word))
@@ -389,6 +413,7 @@ export class HistoryReader {
     if (known.length) input.known = known
     const { observations } = positions(l, projected)
     if (observations.length) input.bindings = observations
+    if (Buffer.byteLength(JSON.stringify(input)) > 8192) delete input.sequence
     while (Buffer.byteLength(JSON.stringify(input)) > 8192 && input.tools.length) input.tools.shift()
     if (Buffer.byteLength(JSON.stringify(input)) > 8192) throw Error('summary size')
     const digestBefore = proof(next)
@@ -438,12 +463,20 @@ export class HistoryReader {
       }
       // Spend at most one extra unit, on the same lease and deadline. Never
       // retry an abstention or promote malformed text into a declaration.
+      const incompleteRole =
+        attempted &&
+        input.sequence &&
+        captured &&
+        !captured.flow.partial &&
+        finalChecks(input.sequence.structure).length > 0 &&
+        captured.flow.links.every((e) => e.result === 'same') &&
+        captured.flow.steps.every((x) => x.status === 'returned') &&
+        !!r?.discoveries?.checks.length
       if (
         !bareLookup(input) &&
         (attempted || (several && (!r || r.kind === 'method' || r.kind === 'hypothesis'))) &&
         !r?.patterns?.length &&
-        !r?.discoveries?.concepts.length &&
-        !r?.discoveries?.checks.length &&
+        (incompleteRole || (!r?.discoveries?.concepts.length && !r?.discoveries?.checks.length)) &&
         current() &&
         lease - Date.now() > 30000 &&
         Buffer.byteLength(JSON.stringify(input)) < 8100 &&
@@ -455,8 +488,11 @@ export class HistoryReader {
           request.throwIfAborted()
           if (!current()) return
           const repair = decide(input, candidate)
-          if (repair.patterns?.length) r = repair
-          else if (!r && repair.kind === 'none') r = repair
+          if (repair.patterns?.length) {
+            // Never reassign first-pass citations to a different proposal.
+            // The optional call recovers a role, not a second observation.
+            r = incompleteRole && r?.discoveries ? { ...repair, discoveries: r.discoveries } : repair
+          } else if (!r && repair.kind === 'none') r = repair
         } catch (e) {
           if (!r || request.aborted || !current()) throw e
           // Preserve a previously screened summary if the optional structure call failed.
@@ -468,7 +504,8 @@ export class HistoryReader {
         r.discoveries?.concepts.length ||
         r.discoveries?.checks.length ||
         r.discoveries?.clues?.length ||
-        projected.snapshots.length
+        projected.snapshots.length ||
+        captured
       ) {
         const checked = await this.api.readSession!(id)
         if (!current()) return
@@ -483,7 +520,11 @@ export class HistoryReader {
           checked.events.some(blocked) ||
           !list[next] ||
           list[next].skip ||
-          digestBefore !== proof(next, list)
+          digestBefore !== proof(next, list) ||
+          sources.some((x) => {
+            const i = ends.get(x.upto)!
+            return !list[i] || list[i].skip || proof(i, list) !== x.proof
+          })
         ) {
           l.run("UPDATE learning_progress SET state='retry',retry=0 WHERE s=? AND retry=?", id, lease)
           return
@@ -492,6 +533,7 @@ export class HistoryReader {
       study.finish(id, p.cursor, t.end, r, r.reason, more, t.events.at(-1)?.time, {
         input,
         proof: digestBefore,
+        ...(captured ? { flow: captured.flow, sources } : {}),
       })
     } catch (e) {
       if (!current()) return

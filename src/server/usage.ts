@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import {
   compatible,
+  bridge,
+  questions,
   contradicts,
   orderCards,
   relatedRoles,
@@ -146,11 +148,17 @@ export function orderPending(rows: PendingItem[]) {
   }
   return ordered.length > 1 ? ordered : rows.slice(0, 3)
 }
-export function chainOf(rows: PendingItem[]) {
+export function chainOf(rows: PendingItem[], allowQuestions = false) {
   if (rows.length < 2 || !rows.every((x) => x.usage)) return
   if (rows.length === 2 && contradicts(rows[0].usage!, rows[1].usage!))
     return { steps: rows.map((r) => r.id), state: 'counterexample' as const, adviceOnly: true as const }
-  const serial = orderCards(rows as (PendingItem & Card)[])
+  const cards = rows as (PendingItem & Card)[]
+  const serial = (allowQuestions && questions(cards)) || orderCards(cards)
   if (serial.length < 2 || serial.some((x) => x.usage.negative)) return
-  return { steps: serial.map((r) => r.id), state: 'compare' as const, adviceOnly: true as const }
+  return {
+    steps: serial.map((r) => r.id),
+    bindings: serial.slice(1).map((item, i) => bridge(serial[i], item)!),
+    state: 'compare' as const,
+    adviceOnly: true as const,
+  }
 }

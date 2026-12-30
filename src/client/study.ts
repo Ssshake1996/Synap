@@ -1,4 +1,6 @@
 import type { Personal } from './local.js'
+import { shape, type Workflow } from './workflow.js'
+import { forSharing } from '../shared/workflow.js'
 import { initConcepts, saveDiscoveries, discoveryStats } from './concepts.js'
 import { sha } from '../shared/method.js'
 import { projection, type Digest, type decide } from './digest.js'
@@ -35,6 +37,12 @@ export class Study {
  s TEXT NOT NULL REFERENCES learning_progress(s) ON DELETE CASCADE, seq INTEGER NOT NULL, reason TEXT NOT NULL,
  PRIMARY KEY(s,seq));
  CREATE TABLE IF NOT EXISTS learning_budget(at INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS flows(
+ s TEXT REFERENCES learning_progress(s) ON DELETE CASCADE, id TEXT NOT NULL, upto INTEGER NOT NULL,
+ body TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(s,id));
+ CREATE TABLE IF NOT EXISTS flow_sources(s TEXT NOT NULL,id TEXT NOT NULL, upto INTEGER NOT NULL,proof TEXT NOT NULL,
+ PRIMARY KEY(s,id,upto), FOREIGN KEY(s,id) REFERENCES flows(s,id) ON DELETE CASCADE);
+ CREATE INDEX IF NOT EXISTS flow_dependency ON flow_sources(s,upto);
  CREATE INDEX IF NOT EXISTS learning_due ON learning_progress(state,retry);
  CREATE TRIGGER IF NOT EXISTS learning_private AFTER UPDATE OF private ON sessions
  WHEN new.private=1 BEGIN DELETE FROM learning_progress WHERE s=new.s; DELETE FROM learning_handled WHERE s=new.s; END;
@@ -72,12 +80,20 @@ export class Study {
   }
   invalidate(s: string, upto: number) {
     this.l.tx(() => {
+      const downstream = this.l.rows(
+        'SELECT f.id,f.upto FROM flows f JOIN flow_sources a USING(s,id) WHERE f.s=? AND a.upto=?',
+        s,
+        upto,
+      )
+      for (const item of downstream) this.l.run('DELETE FROM flows WHERE s=? AND id=?', s, item.id)
+      const dependent = downstream.map((x) => x.upto)
       const items = this.l.rows(
         `SELECT DISTINCT q.request,q.fingerprint,q.node FROM
        (SELECT s,fingerprint,upto FROM usage_origin UNION ALL SELECT s,fingerprint,seq FROM study_terms) u JOIN lead_queue q USING(s,fingerprint)
-       WHERE s=? AND upto=? AND q.state NOT IN('retired','held','invalid')`,
+       WHERE s=? AND (upto=? OR upto IN (SELECT value FROM json_each(?))) AND q.state NOT IN('retired','held','invalid')`,
         s,
         upto,
+        JSON.stringify(dependent),
       )
       for (const item of items) {
         this.l.run('INSERT OR IGNORE INTO usage_correction VALUES(?,?)', item.request, this.l.library)
@@ -107,7 +123,7 @@ export class Study {
     reason: string,
     more: boolean,
     observedAt?: number,
-    context?: { input: Digest; proof: string },
+    context?: { input: Digest; proof: string; flow?: Workflow; sources?: { upto: number; proof: string }[] },
   ) {
     this.l.tx(() => {
       const updated = Date.now()
@@ -127,6 +143,33 @@ export class Study {
       if (!r) return
       this.l.count('extractions')
       const p = context && projection(context.input)
+      if (context?.flow && context.sources) {
+        const f = context.flow
+        f.trigger = context.input.temporal
+        f.checks = [
+          ...new Set([
+            ...(r.discoveries?.checks.map((c) => c.detail.verify) ?? []),
+            ...(r.patterns?.map((x) => x.usage.check) ?? []),
+          ]),
+        ]
+        f.stop = [...new Set(r.patterns?.map((x) => x.usage.guard) ?? [])]
+        const id = sha(JSON.stringify([s, next, context.proof]))
+        this.l.run('INSERT INTO flows VALUES(?,?,?,?,?)', s, id, next, JSON.stringify(f), updated)
+        for (const a of context.sources)
+          this.l.run('INSERT INTO flow_sources VALUES(?,?,?,?)', s, id, a.upto, a.proof)
+        const anchor = r.patterns?.find((x) => !x.usage.negative)
+        if (
+          anchor &&
+          !f.partial &&
+          f.steps.every((x) => x.status === 'returned') &&
+          f.links.length &&
+          f.links.every((e) => e.result === 'same')
+        ) {
+            const localShape = shape(f)
+            const schema = localShape && forSharing(localShape)
+          if (schema && JSON.stringify(schema).length <= 3500) anchor.usage.workflow = schema
+        }
+      }
       const bindings = p && positions(this.l, p)
       if (p) updateObjects(this.l, p.snapshots)
       const save = () => {

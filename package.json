@@ -1,7 +1,7 @@
 {
   "name": "synap-intranet",
   "description": "Synap 内网团队知识库，从中英文混合会话和工具轨迹中提炼、检索与组合可复用的方法。",
-  "version": "1.2.0-rc.9",
+  "version": "1.2.0-rc.10",
   "type": "module",
   "private": true,
   "engines": {
@@ -13,6 +13,10 @@
     "example:open": "tsx examples/open.ts",
     "eval:concepts": "node --import tsx/esm evals/concept-live.mjs",
     "eval:concepts:score": "node --import tsx/esm evals/concept-score.mjs",
+    "eval:workflow": "node --import tsx/esm evals/workflow-live.mjs",
+    "eval:workflow:compose": "node --import tsx/esm evals/workflow-compose.mjs",
+    "eval:workflow:transfer": "node --import tsx/esm evals/workflow-transfer.mjs",
+    "eval:workflow:score": "node --import tsx/esm evals/workflow-score.mjs",
     "eval:discover": "node --import tsx/esm evals/discovery-live.mjs",
     "eval:discover:score": "node --import tsx/esm evals/discovery-score.mjs",
     "eval:discover:transfer": "node --import tsx/esm evals/discovery-transfer.mjs",
@@ -24,7 +28,7 @@
     "sign:bundle": "node scripts/sign-bundle.mjs",
     "pilot": "node --import tsx/esm evals/pilot/cli.ts",
     "pack:pilot": "node scripts/pack-pilot.mjs",
-    "accept": "npm run verify && node --test evals/semantic-score.test.mjs && npm run eval && npm run pilot -- demo && npm run transfer -- demo",
+    "accept": "npm run verify && node --test evals/semantic-score.test.mjs && npm run eval && npm run eval:workflow:transfer -- --synthetic-only --offline && npm run pilot -- demo && npm run transfer -- demo",
     "package": "npm run accept && npm run pack:plugin && npm run pack:server && npm run verify:packages",
     "verify:packages": "python scripts/verify_packages.py",
     "build": "npm run check && node scripts/build.mjs",

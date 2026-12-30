@@ -66,13 +66,14 @@ export class Leads {
       old?.id ?? null,
     )
   }
-  pending(structured = true, checks = true) {
+  pending(structured = true, checks = true, flows = true) {
     return this.l.rows(
       `SELECT q.request,q.s,q.at,q.digest,n.summary,n.grade,
         (SELECT body FROM usage_origin u WHERE u.s=q.s AND u.fingerprint=q.fingerprint) AS pattern` +
         source +
         " AND q.state='queued'" +
         (structured ? '' : ' AND pattern IS NULL') +
+        (flows ? '' : " AND (pattern IS NULL OR json_type(pattern,'$.workflow') IS NULL)") +
         (checks
           ? ''
           : " AND (pattern IS NULL OR (json_extract(pattern,'$.detail') IS NULL AND length(n.summary)<=120 AND length(json_extract(pattern,'$.role'))>=2 AND length(json_extract(pattern,'$.peer'))>=2)) AND length(n.summary)<=120") +

@@ -12,6 +12,32 @@ window.__ModuleLoader__.load({
       sxFilter: '知识类型',
       sxAll: '全部类型',
       sxconcept: '概念',
+      sxflow: '操作流程',
+      sxFlowLink: '同轮操作',
+      sxTimeline: '调用顺序',
+      sxFlowInfo: '按本次观测排列。字段不同先停止，缺读回先补证。值相同仍需重新绑定对象并独立验收。',
+      sxCompareOnly: '有字段差异，暂停核对',
+      sxCheckPending: '待独立验收',
+      sxPartial: '存在并行或不完整的观测，不能确定依赖',
+      sxNoRead: '末步缺少可比读回，结果未知',
+      sxBlockedStep: '存在失败或未确认步骤，停止推断',
+      sxTurn: '轮次',
+      sxArguments: '输入',
+      sxReturns: '返回',
+      sxFlowFeed: '候选传参',
+      sxFlowCompare: '读回比对',
+      sxFlowRepeat: '复用输入',
+      sxFlowEcho: '回显核对',
+      sxFlowsame: '相同',
+      sxFlowdifferent: '不同',
+      sxFlowunknown: '未知',
+      sxFlowreturned: '已返回',
+      sxFlowfailed: '调用失败',
+      sxFlowopaque: '未展开',
+      sxFlowJump: '查看来源步骤',
+      sxPath: '步骤',
+      sxDeps: '字段关系',
+      sxFlowRule: '适用条件与核验',
       sxsameName: '同名线索，需核对含义',
       sxClues: '仅命名线索',
       sxExcluded: '历史误提已隔离',
@@ -387,6 +413,32 @@ window.__ModuleLoader__.load({
       sxFilter: 'Knowledge type',
       sxAll: 'All types',
       sxconcept: 'Concept',
+      sxflow: 'Workflow',
+      sxFlowLink: 'Same turn',
+      sxTimeline: 'Call order',
+      sxFlowInfo: 'Observed order. Stop on mismatch. Request missing observations. Even equal values need fresh binding and independent checks.',
+      sxCompareOnly: 'Field mismatch · stop and check',
+      sxCheckPending: 'Independent check required',
+      sxPartial: 'Parallel or incomplete observations. Dependencies are uncertain.',
+      sxNoRead: 'No comparable final readback. Outcome unknown.',
+      sxBlockedStep: 'Failed or unconfirmed step. Stop and inspect.',
+      sxTurn: 'Turn',
+      sxArguments: 'Inputs',
+      sxReturns: 'Outputs',
+      sxFlowFeed: 'Possible input',
+      sxFlowCompare: 'Compare',
+      sxFlowRepeat: 'Reuse input',
+      sxFlowEcho: 'Echo',
+      sxFlowsame: 'Same',
+      sxFlowdifferent: 'Different',
+      sxFlowunknown: 'Unknown',
+      sxFlowreturned: 'Returned',
+      sxFlowfailed: 'Failed',
+      sxFlowopaque: 'Opaque',
+      sxFlowJump: 'Go to source step',
+      sxPath: 'Steps',
+      sxDeps: 'Links',
+      sxFlowRule: 'Conditions and checks',
       sxsameName: 'Same spelling, verify meaning',
       sxClues: 'Name clues only',
       sxExcluded: 'Earlier labels excluded',
@@ -995,6 +1047,21 @@ window.__ModuleLoader__.load({
 .synap .sx-pair span{background:var(--sp-soft);border:1px solid var(--sp-rule);border-radius:7px;padding:5px 12px}
 .synap .sx-pairs small,.synap .sx-links small,.synap .sx-selected small{font-size:12px}
 .synap .sx-plot{margin-top:18px;border:1px solid var(--sp-rule);border-radius:12px;overflow:hidden}
+.synap div.sx-flow{margin-top:16px;overflow-wrap:anywhere;font-size:13px}
+.synap .sx-flow small{color:var(--sub);font-size:12px}
+.synap .sx-flow ol{list-style:none;margin:14px 0;padding:0}
+.synap .sx-flow li{position:relative;padding:0 0 14px 36px}
+.synap .sx-flow li:not(:last-child):before{content:'';position:absolute;top:28px;bottom:0;left:13px;width:1px;background:var(--stroke)}
+.synap .sx-flow-index{position:absolute;top:0;left:0;width:27px;height:27px;display:grid;place-items:center;border-radius:50%;background:color-mix(in srgb,var(--sp-green) 12%,transparent);color:var(--sp-green);font-weight:700}
+.synap .sx-flow section{display:grid;gap:6px;padding:12px 14px;border:1px solid var(--stroke);border-radius:12px;min-width:0}
+.synap .sx-flow li:focus{outline:none}
+.synap .sx-flow li:focus section{outline:2px solid var(--sp-green)}
+.synap .sx-flow code{display:block;color:inherit;font-size:13px;white-space:pre-wrap;word-break:break-word;min-width:0}
+.synap .sx-flow .sx-warn{color:light-dark(#a33817,#ffaf8a);font-weight:600}
+.synap .sx-flow-links{display:flex;flex-wrap:wrap;gap:6px}
+.synap .sx-flow button{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:var(--sp-green);font-size:12px;min-width:0;max-width:100%;background:color-mix(in srgb,currentColor 6%,transparent);border:1px solid transparent;border-radius:7px;padding:5px 8px;cursor:pointer}
+.synap .sx-flow button:hover,.synap .sx-flow button:focus-visible{outline:1px solid currentColor}
+.synap .sx-flow .sx-flow-note{margin-top:10px;padding:12px;border-radius:10px;background:color-mix(in srgb,var(--sp-green) 6%,transparent)}
 .synap .sx-legend{padding:11px 14px;font-size:13px;font-weight:550;border-bottom:1px solid var(--sp-rule)}
 .synap .sx-legend>span,.synap .sx-legend small{display:inline-flex;align-items:center;gap:7px}
 .synap .sx-legend small{font-size:12px;font-weight:400}
@@ -1773,6 +1840,7 @@ window.__ModuleLoader__.load({
 
       const kinds = [
         'all',
+        'flow',
         'concept',
         'usage',
         'method',
@@ -1783,6 +1851,7 @@ window.__ModuleLoader__.load({
         'structured',
       ]
       const iconFor = {
+        flow: 'plan',
         concept: 'get',
         usage: 'plan',
         method: 'facts',
@@ -1887,13 +1956,128 @@ window.__ModuleLoader__.load({
               h('dd', null, value),
             )
           : null
+      function Workflow({ flow: f, graph }) {
+        const nodes = R.useRef([])
+        const mismatch = f.links.some((e) => e.result === 'different')
+        const uncertain = f.partial || f.links.some((e) => e.result === 'unknown')
+        const failed = f.steps.some((s) => s.status !== 'returned')
+        const headings = {
+          feed: 'sxFlowFeed',
+          compare: 'sxFlowCompare',
+          repeat: 'sxFlowRepeat',
+          echo: 'sxFlowEcho',
+        }
+        const alert = failed
+          ? 'sxBlockedStep'
+          : mismatch
+            ? 'sxCompareOnly'
+            : uncertain
+              ? 'sxPartial'
+              : !f.links.some((e) => e.kind === 'compare' && e.to === f.steps.length && e.source === e.target)
+                ? 'sxNoRead'
+                : 'sxCheckPending'
+        const notes = [...new Set([f.trigger, ...f.checks, ...f.stop].filter(Boolean))]
+        const focus = (i) => {
+          const el = nodes.current[i - 1]
+          el?.focus()
+          el?.scrollIntoView({ block: 'center' })
+        }
+        return h(
+          'div',
+          { className: 'sx-flow' },
+          h(
+            'div',
+            { className: 'sx-between' },
+            h(
+              'strong',
+              null,
+              t('sxTimeline') +
+                ' · ' +
+                f.steps.length +
+                ' ' +
+                t('sxPath') +
+                ' / ' +
+                f.links.length +
+                ' ' +
+                t('sxDeps'),
+            ),
+            h('span', { className: alert === 'sxCheckPending' ? '' : 'sx-warn' }, t(alert)),
+          ),
+          h('small', null, t('sxFlowInfo')),
+          h(
+            'ol',
+            null,
+            f.steps.map((s, i) => {
+              const links = f.links.filter((e) => e.to === i + 1)
+              return h(
+                'li',
+                {
+                  key: i,
+                  tabIndex: -1,
+                  ref: (el) => {
+                    nodes.current[i] = el
+                  },
+                },
+                h('span', { className: 'sx-flow-index' }, i + 1),
+                h(
+                  'section',
+                  null,
+                  h(
+                    'div',
+                    { className: 'sx-between' },
+                    h('small', null, t('sxTurn') + ' ' + s.turn),
+                    h(
+                      'small',
+                      { className: s.status === 'returned' ? '' : 'sx-warn' },
+                      t('sxFlow' + s.status),
+                    ),
+                  ),
+                  h('code', null, s.template),
+                  !graph &&
+                    s.inputs.length > 0 &&
+                    h('small', null, t('sxArguments') + ' · ' + s.inputs.join(', ')),
+                  s.outputs.length > 0 && h('small', null, t('sxReturns') + ' · ' + s.outputs.join(', ')),
+                  !!links.length &&
+                    h(
+                      'div',
+                      { className: 'sx-flow-links' },
+                      links.map((e, j) =>
+                        h(
+                          'button',
+                          {
+                            type: 'button',
+                            key: j,
+                            title: t('sxFlowJump') + ' ' + e.from,
+                            onClick: () => focus(e.from),
+                            className: e.result === 'same' ? '' : 'sx-warn',
+                          },
+                          h('b', null, e.from + ' → ' + e.to),
+                          h('span', null, t(headings[e.kind])),
+                          h('code', null, e.source + (e.source === e.target ? '' : ' → ' + e.target)),
+                          h('strong', null, t('sxFlow' + e.result)),
+                        ),
+                      ),
+                    ),
+                ),
+              )
+            }),
+          ),
+          !!notes.length &&
+            h(
+              'div',
+              { className: 'sx-flow-note' },
+              h('strong', null, t('sxFlowRule')),
+              notes.map((v, i) => h('div', { key: i }, v)),
+            ),
+        )
+      }
       function Details({ detail: d, jump }) {
         const u = d.usage,
           c = d.claim
         return h(
           'div',
           { className: 'sx-fields' },
-          d.discovery
+          d.flow?h(Workflow,{flow:d.flow}):d.discovery
             ? h(
                 'dl',
                 null,
@@ -2388,7 +2572,7 @@ window.__ModuleLoader__.load({
                                 ),
                               ),
                             ),
-                            graph
+                            graph&&d.flow?h(Workflow,{flow:d.flow,graph:true}):graph
                               ? h(Graph, {
                                   key: d.id + JSON.stringify(d.links),
                                   detail: d,
