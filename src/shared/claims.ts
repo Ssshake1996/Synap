@@ -98,11 +98,13 @@ export const leadRef = z.strictObject({ id: z.uuid(), rev: z.int().positive() })
 export const leadRefs = z.strictObject({ refs: z.array(leadRef).min(1).max(3) })
 export const pendingItem = suggestion.extend({
   ...leadRef.shape,
+  workflowAvailable: z.literal(true).optional(),
   status: z.literal('待验证'),
   adviceOnly: z.literal(true),
 })
 export type PendingItem = z.infer<typeof pendingItem>
 export const querySchema = z.strictObject({
+  workflowRef: leadRef.optional().describe('原查询中标明可展开的候选 id 和 rev，逐条复核流程'),
   purpose: z.enum(['auto', 'explain', 'compare', 'diagnose']).optional(),
   project: z.union([z.literal(''), label]).default(''),
   version: z.union([z.literal(''), atom(20)]).default(''),

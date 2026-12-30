@@ -212,6 +212,36 @@ test('structural candidates round-trip through an isolated server and MCP, then 
   await y.run()
   assert.equal(remote.leads.match('etag').length, 0)
   assert.equal((await db.claims.recallLeads({ refs })).pending.length, 0)
+  assert.equal((await mcp.call('knowledge_scoped', { ...q, workflowRef: refs[0] })).pending, undefined)
+  const receipts = new Map()
+  for (const guard of ['仍需核对版本', '仍需核对接收范围', '仍需检查来源']) {
+    const usage = { ...job, guard }
+    const origin = randomUUID(),
+      request = randomUUID()
+    const receipt = await db.claims.submitLead({
+      origin,
+      request,
+      at: Date.now(),
+      lead: { usage, summary: describeUsage(usage), grade: 'hypothesis' },
+    })
+    assert.equal(receipt.status, 'published')
+    receipts.set(receipt.id, { origin, correct: request })
+  }
+  const page = await mcp.call('knowledge_scoped', q)
+  const brief = page.pending.find((x: any) => x.workflowAvailable)
+  assert.ok(brief)
+  assert.equal(brief.usage.workflow, undefined)
+  const workflowRef = { id: brief.id, rev: brief.rev }
+  const detail = await mcp.call('knowledge_scoped', { ...q, workflowRef })
+  assert.equal(detail.pending.length, 1)
+  assert.equal(detail.pending[0].usage.workflow.steps.length, 6)
+  assert.equal(detail.chain, undefined)
+  assert.equal(
+    (await mcp.call('knowledge_scoped', { ...q, workflowRef: { ...workflowRef, rev: 2 } })).state,
+    'stale',
+  )
+  await db.claims.retract(receipts.get(brief.id))
+  assert.equal((await mcp.call('knowledge_scoped', { ...q, workflowRef })).state, 'stale')
 })
 test('wf-composition: bounded path has explicit role and revision witnesses, unrelated names require binding', () => {
   const ports = expected['wf-composition']

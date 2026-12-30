@@ -503,6 +503,12 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
                           help: '这些检查没有已连接的顺序。禁止按返回次序串联，先独立判断当前任务的目标、前提和核验步骤。',
                         }
                       : {}),
+                ...(knowledge.pending?.some((x) => x.workflowAvailable)
+                  ? {
+                      workflowHint:
+                        '需要步骤时用 knowledge_scoped 原查询与 workflowRef 中的 id 和 rev 单独展开，再核对当前任务。',
+                    }
+                  : {}),
                 ...(!knowledge.compositionStop && knowledge.hypotheses.some((h) => h.assembled)
                   ? { help: compositionGuide }
                   : {}),

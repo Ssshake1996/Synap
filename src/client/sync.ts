@@ -529,6 +529,15 @@ export class Sync {
       )
         return empty
       if (result.state !== 'match' && result.items.length) return empty
+      if (
+        q.workflowRef &&
+        (result.chain ||
+          result.pending?.length !== 1 ||
+          result.pending[0].id !== q.workflowRef.id ||
+          result.pending[0].rev !== q.workflowRef.rev ||
+          !result.pending[0].usage?.workflow)
+      )
+        return { ...empty, state: 'stale' }
       if (result.explanation) {
         const { entries, status } = result.explanation
         const single = entries.length === 1

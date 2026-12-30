@@ -470,7 +470,7 @@ export class Knowledge {
     if (found.explanation) return found
     const coverage = { complete: false }
     const pending = await this.leads.search(a.terms, expand, coverage)
-    if (!pending.length) return found
+    if (!pending.length && !a.workflowRef) return found
     const current = await this.stamp()
     if (current.sequence !== found.sequence || current.epoch !== found.epoch)
       return { ...current, state: 'stale', items: [], candidates: [], hypotheses: [], adviceOnly: true }
@@ -479,11 +479,30 @@ export class Knowledge {
       : undefined
     if (expand && !chain && a.purpose === 'diagnose' && a.terms.length > 1 && missingHandoff(pending))
       return { ...found, compositionStop: 'missing_binding' }
+    // Resolve only a still eligible search hit, never whatever revision
+    // happens to hold the id now. Recheck its opponents and the library clock.
+    if (a.workflowRef) {
+      const ref = a.workflowRef
+      const eligible = pending.some((x) => x.id === ref.id && x.rev === ref.rev)
+      const detail = eligible ? await this.leads.select([ref]) : []
+      const latest = await this.stamp()
+      const base = { ...latest, items: [], candidates: [], hypotheses: [], adviceOnly: true as const }
+      if (
+        !detail[0]?.usage?.workflow ||
+        latest.epoch !== current.epoch ||
+        latest.sequence !== current.sequence
+      )
+        return { ...base, state: 'stale' }
+      return { ...base, state: 'unknown', pending: detail }
+    }
     // Drop optional trace details before the condition or an entire link.
     // Never splice an isolated suffix into a shortened verified path.
     for (const item of [...pending].reverse()) {
       if (Buffer.byteLength(JSON.stringify({ ...found, pending, chain })) <= 2800) break
-      if (item.usage?.workflow) delete item.usage.workflow
+      if (item.usage?.workflow) {
+        delete item.usage.workflow
+        item.workflowAvailable = true
+      }
     }
     if (chain) {
       const path = { ...found, pending, chain }
