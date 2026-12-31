@@ -1,4 +1,6 @@
-# Synap 1.2.0-rc.11 · 内网团队知识库
+# Synap 1.2.0-rc.12 · 内网团队知识库
+
+**RC12 可以在故障电脑上定位提取失败。** 在「我的处理记录 → 最近会话分析」记下八位会话短编号，到个人库旁的 `logs/extraction.jsonl` 按编号查找。日志区分模型路由、网络、超时、HTTP 状态、响应解析、证据校验及个人库写入等阶段。本机保存，自动轮转。[查询命令与错误码](DEPLOY.zh-CN.md#extraction-log)
 
 **RC11 把同名概念放在一个入口。** 在「我的知识 → 概念」选择名称，可切换释义、适用条件和用法。重复记录合并显示来源，图谱随选择切换。比如同一个 LUN 下可分别查看创建前检查、映射读回与主机核验。重启 DSH 后旧记录即可按名称浏览，无需补提。[例子与验收](evals/EXPLORER.md)
 
@@ -12,7 +14,7 @@
 
 **[整体方案与知识更新图](DESIGN.md)**　从日常开发和测试学习，不要求先建项目表或领域分类。端侧提取，服务端巡检、纠错和比较更优办法。原始证据和个人环境事实留在本机。团队服务独立提供 MCP，DSH 是首个客户端。默认空库。
 
-[下载 1.2.0-rc.11](https://github.com/Ssshake1996/Synap/releases/tag/v1.2.0-rc.11) · [稳定版 1.0.0](https://github.com/Ssshake1996/Synap/releases/tag/v1.0.0) · [架构与数据流](ARCHITECTURE.md) · [验收范围](ACCEPTANCE.md) · [版本记录](CHANGELOG.md)
+[下载 1.2.0-rc.12](https://github.com/Ssshake1996/Synap/releases/tag/v1.2.0-rc.12) · [稳定版 1.0.0](https://github.com/Ssshake1996/Synap/releases/tag/v1.0.0) · [架构与数据流](ARCHITECTURE.md) · [验收范围](ACCEPTANCE.md) · [版本记录](CHANGELOG.md)
 
 **[中文部署与运维指南](DEPLOY.zh-CN.md)**　给运维或 Agent 从这里开始。团队长期使用建议选外置 PostgreSQL + pgvector。指南按场景列出配置、检查命令、预期结果、失败处理和恢复顺序。服务包解压后即可阅读。
 
@@ -71,12 +73,12 @@ npm run accept
 
 | 拿到的文件 | 使用者 | 内容 |
 | --- | --- | --- |
-| `synap-server-1.2.0-rc.11.zip` | 运维 | 编译好的服务端、运行依赖、启动器、管理控制台、CLI、中文部署指南、自检、冷备份工具、反代示例。需安装 Node.js 24.11 或兼容的 24.x |
-| `dsh-synap-1.2.0-rc.11.tgz` | 成员 | DSH 适配器、客户端引擎、界面及默认服务地址 `https://synap.internal` |
-| `synap-source-1.2.0-rc.11.zip` | 开发与验收 | 源码、锁文件、测试、构建脚本和验收说明 |
-| `synap-pilot-1.2.0-rc.11.zip` | 试用评审 | 可离线运行的采集、验收和跨项目配对评分工具 |
+| `synap-server-1.2.0-rc.12.zip` | 运维 | 编译好的服务端、运行依赖、启动器、管理控制台、CLI、中文部署指南、自检、冷备份工具、反代示例。需安装 Node.js 24.11 或兼容的 24.x |
+| `dsh-synap-1.2.0-rc.12.tgz` | 成员 | DSH 适配器、客户端引擎、界面及默认服务地址 `https://synap.internal` |
+| `synap-source-1.2.0-rc.12.zip` | 开发与验收 | 源码、锁文件、测试、构建脚本和验收说明 |
+| `synap-pilot-1.2.0-rc.12.zip` | 试用评审 | 可离线运行的采集、验收和跨项目配对评分工具 |
 | `SHA256SUMS.txt` | 分发人员 | 对照可信交付渠道核验以上四个文件 |
-| `synap-updates-1.2.0-rc.11.zip` | 运维按需使用 | 同一入口分发的签名插件更新，部署后用 `doctor.js --updates` 检查 |
+| `synap-updates-1.2.0-rc.12.zip` | 运维按需使用 | 同一入口分发的签名插件更新，部署后用 `doctor.js --updates` 检查 |
 
 ## 在回环地址快速试用
 
@@ -130,7 +132,7 @@ node ops/supervise.mjs
 ```powershell
 $cli = Join-Path $env:LOCALAPPDATA 'Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
 if (!(Test-Path -LiteralPath $cli)) { throw '请先确认桌面版 DSH 实际安装目录' }
-$pkg = (Resolve-Path -LiteralPath '.\dsh-synap-1.2.0-rc.11.tgz' -ErrorAction Stop).Path
+$pkg = (Resolve-Path -LiteralPath '.\dsh-synap-1.2.0-rc.12.tgz' -ErrorAction Stop).Path
 & $cli plugin --profile desktop add $pkg --offline
 if ($LASTEXITCODE -ne 0) { throw '插件安装失败，请按部署指南第 7 节排查' }
 ```

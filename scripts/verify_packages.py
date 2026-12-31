@@ -89,6 +89,7 @@ required = {"src/client/workflow.ts", "src/shared/workflow.ts", "tests/workflow.
             "evals/workflow-inputs.ts","evals/workflow-results.csv","evals/workflow-comparison.csv",
             "src/client/explorer.ts", "tests/explorer.test.ts", "evals/EXPLORER.md",
             "tests/concept-index.test.ts", "evals/concept-index.ts",
+            "tests/extraction-log.test.ts", "src/client/extraction-log.ts",
             "DESIGN.md", "DESIGN-0.12-CONCEPTS.zh-CN.md", "DESIGN-0.13-IMPLICIT-LEARNING.zh-CN.md",
             "src/client/objects.ts", "src/shared/usage.ts", "src/server/usage.ts", "tests/implicit.test.ts",
             "evals/implicit-dsh.mjs", "evals/implicit-live.mjs", "evals/implicit-transfer.mjs", "evals/implicit-inputs.ts", "evals/IMPLICIT.md", "evals/implicit-results.json", "src/server/knowledge.ts", "src/shared/claims.ts", "src/client/claims.ts",

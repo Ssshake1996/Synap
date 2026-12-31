@@ -24,6 +24,7 @@ const kinds = {
   invalid: 'attention',
   retryModel: 'attention',
   retryEvidence: 'attention',
+  retryStorage: 'attention',
   syncUnavailable: 'attention',
   wrongLibrary: 'attention',
 } as const

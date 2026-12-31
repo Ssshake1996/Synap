@@ -1,4 +1,47 @@
-# Synap 1.2.0-rc.11 部署与运维
+# Synap 1.2.0-rc.12 部署与运维
+
+<a id="extraction-log"></a>
+### RC12 提取失败日志
+
+在发生故障的成员电脑上升级插件并完全退出和重启 DSH。RC11 服务端可继续使用，无需更改个人库或团队表。回退时恢复原内网更新包并安装已核验的 RC11 插件，重启 DSH。已产生的日志保留在原目录。
+
+1. 在「我的处理记录 → 最近会话分析」记下八位短编号和时间。实时任务看「实时提取和同步 → 异常」。记录为“等待额度”或“证据不足”时，先检查额度或证据，不代表程序异常。
+2. 在该电脑上查看个人库同目录下的 `logs/extraction.jsonl`。默认 Windows 路径是 `%USERPROFILE%\.dsh\synap\logs\extraction.jsonl`。自定义目录依次采用 `SYNAP_HOME`、`DSH_HOME/synap`。控制台按 `[Synap]` 过滤。每条失败一行，时间为 UTC，文件超过约 1 MiB 前轮转为 `extraction.1.jsonl`，再到 `extraction.2.jsonl`。
+3. 以下命令在同一用户的 PowerShell 运行。可把 `$code` 改为短编号，留空则查看最近 20 条。确认终端和宿主使用相同环境变量。脚本仅读日志，按本地时间显示。
+
+```powershell
+$code = ''
+$base = if ($env:DSH_HOME) { $env:DSH_HOME } else { Join-Path $HOME '.dsh' }
+$dir = if ($env:SYNAP_HOME) { $env:SYNAP_HOME } else { Join-Path $base 'synap' }
+$files = 'extraction.2.jsonl','extraction.1.jsonl','extraction.jsonl'
+$files | ForEach-Object {
+  $file = Join-Path $dir "logs/$_"
+  if (Test-Path -LiteralPath $file) { Get-Content -LiteralPath $file -Encoding UTF8 }
+} | ForEach-Object { $_ | ConvertFrom-Json } |
+  Where-Object { -not $code -or $_.session -eq $code } |
+  Select-Object -Last 20 |
+  Select-Object @{Name='localTime';Expression={([DateTimeOffset]$_.time).LocalDateTime}},
+    source,session,seq,stage,code,detail,httpStatus,sqliteCode,durationMs,attempt,action,
+    @{Name='localRetry';Expression={if ($_.retryAt) { ([DateTimeOffset]$_.retryAt).LocalDateTime }}} |
+  Format-List
+```
+
+`source` 区分后台 `history`、实时 `live`、手动补提 `replay`。`session` 仅为本机显示用的短编号，结合时间和事件序号 `seq` 定位。尚未读到会话时可能没有编号。失败记录保留当时的状态，是否已恢复请刷新插件确认。
+
+| 阶段或错误码 | 优先检查 |
+| --- | --- |
+| `list`、`read`、`recheck` | DSH 会话列表、原会话读取、提取后的二次核对。检查文件是否可读，历史是否完整 |
+| `route` | DSH 默认模型、适配器及授权状态 |
+| `model / http` | 用 `httpStatus` 和 `detail` 检查授权、限流或服务端异常。这里指模型调用 |
+| `network`、`timeout` | 模型路由的网络、证书、响应耗时，或 DSH 返回的超时。后台调用与修复共用 90 秒时限 |
+| `max_tokens`、`incomplete_reply`、`invalid_json` | 输出被截断、未正常结束或未得到可解析的 JSON 结果 |
+| `validate` | 输出结构不合格或证据校验未通过 |
+| `write / storage` | 个人库写权限、剩余空间、数据库占用及 `sqliteCode`。保留原库，恢复条件后等待重试 |
+| `model_failed`、`processing_failed` | 缺少可安全记录的更具体分类，结合时间核对宿主或模型服务运行状态 |
+
+`action=retry` 时 `retryAt` 表示计划重试时间，执行仍取决于空闲、额度和开关。`repair` 表示当轮再试一次，`kept_prior` 表示保留已合格部分，`quarantine` 表示本次结果搁置，`manual` 需要重新预览补提。`next_scan`、`next_tick` 表示后续扫描或调度时再检查。
+
+日志不写原始异常、模型内容、会话原文、地址或凭证，不进入团队请求。只记录安装后新发生的失败。主动暂停或切回前台导致的取消不会记为模型故障。没有文件时检查版本、目录和是否已出现新失败。文件不可写时查看控制台的 `extraction_log_unavailable`。排障仅提供必要的脱敏行，勿转发个人库或整个目录。
 
 ### 从 RC10 升级到 RC11
 
@@ -8,7 +51,7 @@
 
 ### 从 RC9 或更早版本升级
 
-1. 按下文备份团队库和治理归档并记录库编号。先在副本上启用 RC11 服务端，再核对健康状态和原库编号。现有 PostgreSQL 或 PGlite 可沿用，无需新建图数据库。首次启动可能隔离过去误当概念的时间短语和数量短语，按下节核对历史。
+1. 按下文备份团队库和治理归档并记录库编号。先在副本上启用 RC12 服务端，再核对健康状态和原库编号。现有 PostgreSQL 或 PGlite 可沿用，无需新建图数据库。首次启动可能隔离过去误当概念的时间短语和数量短语，按下节核对历史。
 2. 先升级团队服务，再安装同版插件并重启 DSH。本版保留原配置与个人库，按需新建 SQLite 流程表。首次检测到服务端支持流程时，客户端会重新读取知识索引。旧服务端没有对应能力时，流程候选会留在本机队列。可在隔离测试库运行 `node --import tsx --test tests/workflow.test.ts` 复核同步与撤回。
 3. 在测试会话逐步执行已获授权的操作，进入「已沉淀知识 → 操作流程」确认顺序和字段关系。建议文字、不可解析的脚本、无最终读回均不能证明完成。历史摘要不自动还原成流程。使用 MCP 的应用可重新发现 `knowledge_scoped`，无需新增地址。
 4. 需要回退时先暂停新写入和自动分发，留存当前个人库、团队库与撤回归档。使用升级前的配套版本与已验证的备份，在隔离环境检查库编号、队列、撤回和删除归档，再恢复服务。切勿直接让旧版解释新增协议，备份之后的新记录要保留并逐项核对。
@@ -21,7 +64,7 @@
 
 ### 流程能力检查
 
-沿用现有内网服务地址、MCP 和更新目录。先在隔离副本启动 RC11 服务，访问 `/health` 核对版本，`/v2/bootstrap` 核对原库编号与 `conceptChecks=true`、`workflows=true`。服务端沿用原知识表与修订治理，无需新增数据库。替换插件后重启 DSH。首次运行按需创建本机术语、线索、处理统计与补提表。旧服务未支持的检查在本机排队。首次识别新版能力会从头读取一次团队索引，保留个人知识和推送请求号。
+沿用现有内网服务地址、MCP 和更新目录。先在隔离副本启动 RC12 服务，访问 `/health` 核对版本，`/v2/bootstrap` 核对原库编号与 `conceptChecks=true`、`workflows=true`。服务端沿用原知识表与修订治理，无需新增数据库。替换插件后重启 DSH。首次运行按需创建本机术语、线索、处理统计与补提表。旧服务未支持的检查在本机排队。首次识别新版能力会从头读取一次团队索引，保留个人知识和推送请求号。
 
 在「我的处理记录 → 概念提取」查看模型提出、保留、未通过和当前可见数量。保留按轮统计，当前可见按来源与条件去重。可选「预览历史补提」只读核对最近 20 个旧证据窗口，每次最多选 6 个来源单一且内容未变的旧用法，确认后消耗现有每日模型额度。未保留来源证明、暂停、受保护、已失效和原文改变的材料不参与。未完成时可重新预览。不会自动回放所有历史或补传旧内容。
 
@@ -55,18 +98,18 @@
 
 ## 2. 准备发布文件
 
-1. 从 [1.2 候选版发布页](https://github.com/Ssshake1996/Synap/releases/tag/v1.2.0-rc.11) 获取文件，按公司流程送入内网。离线运行不访问 GitHub。
+1. 从 [1.2 候选版发布页](https://github.com/Ssshake1996/Synap/releases/tag/v1.2.0-rc.12) 获取文件，按公司流程送入内网。离线运行不访问 GitHub。
 2. 安装 Node.js 24.x，验收版本为 24.11.1。用 `node --version` 确认。数据库工具只在外置库运维时需要。
-3. 在同一下载目录对照 `SHA256SUMS.txt` 核对所用文件。四种文件都在时可执行 `sha256sum -c SHA256SUMS.txt`，Windows 可逐个用 `Get-FileHash -Algorithm SHA256 -LiteralPath .\synap-server-1.2.0-rc.11.zip`。签名更新包的核验见第 5 节。
+3. 在同一下载目录对照 `SHA256SUMS.txt` 核对所用文件。四种文件都在时可执行 `sha256sum -c SHA256SUMS.txt`，Windows 可逐个用 `Get-FileHash -Algorithm SHA256 -LiteralPath .\synap-server-1.2.0-rc.12.zip`。签名更新包的核验见第 5 节。
 4. 将服务包解压到**新版本目录**。以下命令均在该目录执行，先检查 `node dist/server/doctor.js --help`。应看到用法和 `--team`。服务包带生产依赖，不要在离线机重新执行 npm 安装。
 
 | 文件 | 放在哪里 |
 | --- | --- |
-| `synap-server-1.2.0-rc.11.zip` | 服务器。解压后应有 `dist/server/main.js`、`ops`、`console`、`node_modules` 和本指南 |
-| `dsh-synap-1.2.0-rc.11.tgz` | 成员安装的插件。首次分发保留 tgz |
-| `synap-updates-1.2.0-rc.11.zip` | 可选。反代的独立静态目录，仅含签名清单与哈希命名的 tgz |
-| `synap-source-1.2.0-rc.11.zip` | 开发者。源码构建与测试见 `AGENTS.md` |
-| `synap-pilot-1.2.0-rc.11.zip` | 可选试用评估。不得把真实会话放入分发目录 |
+| `synap-server-1.2.0-rc.12.zip` | 服务器。解压后应有 `dist/server/main.js`、`ops`、`console`、`node_modules` 和本指南 |
+| `dsh-synap-1.2.0-rc.12.tgz` | 成员安装的插件。首次分发保留 tgz |
+| `synap-updates-1.2.0-rc.12.zip` | 可选。反代的独立静态目录，仅含签名清单与哈希命名的 tgz |
+| `synap-source-1.2.0-rc.12.zip` | 开发者。源码构建与测试见 `AGENTS.md` |
+| `synap-pilot-1.2.0-rc.12.zip` | 可选试用评估。不得把真实会话放入分发目录 |
 
 下面的目录与域名均为示例。用服务账号创建和持有数据目录及归档目录，确保仅该账号和受信任管理员可读写。程序不需要写入自身版本目录。两种数据库路线都需要持久化这两个目录，保持归档独立于数据库备份。
 
@@ -160,12 +203,12 @@ node dist/server/doctor.js --url https://synap.internal --team 1234abcd --update
 ```powershell
 $cli = Join-Path $env:LOCALAPPDATA 'Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
 if (!(Test-Path -LiteralPath $cli)) { throw '请先确认桌面版 DSH 实际安装目录' }
-$pkg = (Resolve-Path -LiteralPath '.\dsh-synap-1.2.0-rc.11.tgz' -ErrorAction Stop).Path
+$pkg = (Resolve-Path -LiteralPath '.\dsh-synap-1.2.0-rc.12.tgz' -ErrorAction Stop).Path
 & $cli plugin --profile desktop add $pkg --offline
 if ($LASTEXITCODE -ne 0) { throw '插件安装失败，请按部署指南第 7 节排查' }
 ```
 
-安装命令退出 0 后重新打开桌面端，在插件管理中确认 `dsh-synap 1.2.0-rc.11`。升级或回退时使用相同入口和已校验的目标包。勿将 `web` 配置当作 `desktop` 使用。
+安装命令退出 0 后重新打开桌面端，在插件管理中确认 `dsh-synap 1.2.0-rc.12`。升级或回退时使用相同入口和已校验的目标包。勿将 `web` 配置当作 `desktop` 使用。
 
 6. 在“我的知识 → 团队服务”检查连接。如果公司配置的域名与包内预设不同，填一个内网 HTTPS 根地址，点击“测试连接”，核对库编号后“保存并应用”。已保存的地址优先于 `SYNAP_URL` 和包内预设。推送、回流、MCP、更新共用此地址。插件显示 6 个只读工具，必要时重新发现并开新会话。首次连接会补推符合条件的本机积压，切库或复制历史方法须由负责人决定。不要为通过检查更改库编号。
 7. 经授权后，在隔离试用库让 A 完成可验证的对照，检查已推送回执。在 B 新会话用中文同义表达提问，检查实际召回与步骤。无需读取个人对话的场景可只做第 3 步协议验收，记录“未验证真实提取与跨成员复用”。
@@ -180,7 +223,7 @@ if ($LASTEXITCODE -ne 0) { throw '插件安装失败，请按部署指南第 7 �
 
 本次浏览功能只依赖本地引擎，无需更改 MCP 或新增团队表。按原流程同版本分发即可。RC6 已有数据可直接阅读。更早版本若缺少可复核的对象配对，仍可阅读已有摘要。
 
-### 1.2.0-rc.11 空闲提取排查
+### 1.2.0-rc.12 空闲提取排查
 
 1. 插件升级后完全退出 DSH 再打开，核对插件版本与自动提取开关。在 DSH 确认可用的默认模型。站点负责指定允许使用的模型端点，纯内网安装应在 DSH 选择内网模型。此设置独立于知识服务地址。
 2. 结束一轮普通测试对话，等待宿主空闲。打开「我的处理记录 → 最近会话分析」并刷新。核对最近处理时间、轮次、跳过原因和近 24 小时可用调用。没有候选也应能看到符合范围的已处理会话。
@@ -209,7 +252,7 @@ if ($LASTEXITCODE -ne 0) { throw '插件安装失败，请按部署指南第 7 �
 - 语义检索需要 `SYNAP_EMBED_URL`、`SYNAP_EMBED_MODEL` 和实际维度 `SYNAP_EMBED_DIM`，可选 `SYNAP_EMBED_KEY`。选择支持中文技术语义的内网模型。保持名字更换权重时递增 `SYNAP_EMBED_VERSION`。首次启动会逐批建立索引，模型未就绪时仍保留关键词和显式关系。
 - 修改后重启服务，再做第 4 节。分别检查实际调用记录与向量索引状态，不能仅凭配置成功断言模型有效。模型服务只允许内网，限制服务进程的网络出口。
 
-### 1.2.0-rc.11 巡检与纠错
+### 1.2.0-rc.12 巡检与纠错
 
 RC3 增加声明复核记录和依赖查询。先升级备份副本并检查原库编号，随后升级服务和插件。`synap_review` 是 DSH 本地工具，MCP 仍有六个只读工具。未配置服务端模型时跳过语义巡检，结构冲突、撤回和基于现有声明生成候选仍可工作。
 

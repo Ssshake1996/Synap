@@ -1,5 +1,6 @@
 import { extractClaims, learnArgs, reviewable } from '../shared/claims.js'
 import { Leads } from './leads.js'
+import { InvalidEvidence, type ExtractionLog, type Failure, type Stage } from './extraction-log.js'
 import { Study, pendingStudy } from './study.js'
 import { LocalClaims } from './claims.js'
 import { decodeFrame, intents } from './frame.js'
@@ -126,7 +127,10 @@ export class Personal {
   }
   private working = false
   private cancel = new Map<string, AbortController>()
-  constructor(file: string) {
+  constructor(
+    file: string,
+    private readonly failures?: ExtractionLog,
+  ) {
     if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
     this.db = new DatabaseSync(file)
     this.db.function('synap_method', { deterministic: true }, (v) =>
@@ -305,6 +309,16 @@ export class Personal {
   }
   privateMode(s: string) {
     return this.value('private') === '1' || !!this.get('SELECT private FROM sessions WHERE s=?', s)?.private
+  }
+  reportFailure(f: Failure) {
+    if (!this.failures) return
+    try {
+      if (f.session ? this.privateMode(f.session) || !this.belongs(f.session) : this.value('private') === '1')
+        return
+      this.failures.write(f)
+    } catch {
+      /* fail closed if the privacy check itself is unavailable */
+    }
   }
   // A pause also fences delayed DSH events and results from older extraction batches.
   private extractionState(): { id: number; ended: number | null } {
@@ -892,7 +906,8 @@ export class Personal {
           continue
         }
         if (maxCalls-- <= 0) break
-        let answered = false
+        const started = Date.now()
+        let stage: Stage = 'prepare'
         const controller = new AbortController()
         this.cancel.set(s, controller)
         try {
@@ -909,12 +924,14 @@ export class Personal {
             newFrom: delta,
             evidence: project(list),
           }
+          const route = JSON.parse(j.route)
+          stage = 'model'
           const raw = await extract(
             input,
-            JSON.parse(j.route),
+            route,
             AbortSignal.any([controller.signal, AbortSignal.timeout(90000)]),
           )
-          answered = true
+          stage = raw == null ? 'parse' : 'validate'
           const result = validated(input, raw)
           if (
             controller.signal.aborted ||
@@ -923,6 +940,7 @@ export class Personal {
             this.get('SELECT upto FROM issues WHERE s=? AND topic=?', s, topic)?.upto !== upto
           )
             continue
+          stage = 'write'
           this.tx(() => {
             this.run('UPDATE issues SET done=?,attempts=0 WHERE s=? AND topic=?', upto, s, topic)
             this.count('extractions')
@@ -983,14 +1001,26 @@ export class Personal {
             if (blocked) this.forgetProof(s, topic)
             else if (!known) this.queue(s, topic, upto, 'proposal', h, { method: m })
           })
-        } catch {
+        } catch (error) {
           if (!controller.signal.aborted && this.extractionState().id === epoch.id) {
             if (
               this.get('SELECT upto FROM issues WHERE s=? AND topic=?', s, topic)?.upto !== upto ||
               this.privateMode(s)
             )
               continue
-            if (answered && j.attempts >= 1) {
+            if (error instanceof InvalidEvidence) stage = 'validate'
+            const rejected = stage === 'parse' || stage === 'validate'
+            const failure = {
+              source: 'live' as const,
+              session: s,
+              seq: upto,
+              started,
+              stage,
+              error,
+              attempt: j.attempts + 1,
+            }
+            if (rejected && j.attempts >= 1) {
+              this.reportFailure({ ...failure, action: 'quarantine' })
               record(this, 'invalid', s, topic)
               this.run(
                 'UPDATE issues SET done=upto,attempts=0,retry=0 WHERE s=? AND topic=? AND upto=?',
@@ -1001,15 +1031,22 @@ export class Personal {
               this.count('invalidOutput')
               continue
             }
+            const retryAt = Date.now() + Math.min(900000, 5000 * 2 ** Math.min(8, j.attempts))
+            this.reportFailure({ ...failure, action: 'retry', retryAt })
             this.run(
               'UPDATE issues SET attempts=attempts+1,retry=? WHERE s=? AND topic=? AND upto=?',
-              Date.now() + Math.min(900000, 5000 * 2 ** Math.min(8, j.attempts)),
+              retryAt,
               s,
               topic,
               upto,
             )
             this.count('deferred')
-            record(this, answered ? 'retryEvidence' : 'retryModel', s, topic)
+            record(
+              this,
+              stage === 'write' ? 'retryStorage' : rejected ? 'retryEvidence' : 'retryModel',
+              s,
+              topic,
+            )
           }
         } finally {
           this.cancel.delete(s)

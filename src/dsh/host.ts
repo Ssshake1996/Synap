@@ -33,6 +33,7 @@ import {
 import { authorize, consent } from '../client/trial.js'
 import { factGroups, factPage } from '../client/dashboard.js'
 import { Personal } from '../client/local.js'
+import { ExtractionLog, InvalidEvidence } from '../client/extraction-log.js'
 import { reuse } from '../client/economy.js'
 import { HistoryReader, type HistoryAPI } from './history.js'
 import { criteria, repairCriteria } from '../client/digest.js'
@@ -71,8 +72,25 @@ export async function ask(
   input: unknown,
   system: string,
 ) {
+  try {
+    const answer = await requestModel(llm, route, signal, input, system)
+    signal.throwIfAborted()
+    return answer
+  } catch (error) {
+    // An adapter may replace the original deadline with a generic abort.
+    signal.throwIfAborted()
+    throw error
+  }
+}
+async function requestModel(
+  llm: Host['llm'],
+  route: Route,
+  signal: AbortSignal,
+  input: unknown,
+  system: string,
+) {
   signal.throwIfAborted()
-  if (!route.provider || !route.model) throw Error('No active model route')
+  if (!route?.provider || !route.model) throw Error('No active model route')
   const call = await llm.prepareCall({ ...route, maxTokens: 1300 }, signal)
   signal.throwIfAborted()
   const messages = [
@@ -93,7 +111,11 @@ export async function ask(
   })) {
     signal.throwIfAborted()
     if (chunk.type === 'block-end' && chunk.block.type === 'text') text += chunk.block.text
-    if (chunk.type === 'finish') done = chunk.reason.kind === 'stop'
+    if (chunk.type === 'finish') {
+      if (chunk.reason.kind === 'max-tokens') throw Error('max-tokens')
+      if (chunk.reason.failure) throw Error('incomplete model reply', { cause: chunk.reason.failure })
+      done = chunk.reason.kind === 'stop'
+    }
   }
   if (!done) throw Error('incomplete model reply')
   try {
@@ -144,6 +166,7 @@ export function hostModel(llm: Host['llm']): Extract {
               ? statusInstruction
               : instruction,
     )
+    if (raw === null) return null
     try {
       return input.mode === 'recovery'
         ? repairAnswer(input, raw)
@@ -151,12 +174,12 @@ export function hostModel(llm: Host['llm']): Extract {
           ? statusAnswer(input, raw)
           : raw
     } catch {
-      return null
+      throw new InvalidEvidence()
     }
   }
 }
 export function attach(ctx: Host, dir: string, url: string, key?: string) {
-  const local = new Personal(join(dir, 'personal.sqlite'))
+  const local = new Personal(join(dir, 'personal.sqlite'), new ExtractionLog(dir))
   const model = hostModel(ctx.llm)
   const inference = reuse(local, async (input, route, signal) => {
     if (!local.study.reserve()) throw Error('budget')
@@ -257,8 +280,11 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
     clearTimeout(timer)
     timer = setTimeout(() => {
       if (task || closed) return
+      const started = Date.now()
       task = work()
-        .catch(() => {
+        .catch((error) => {
+          if (!closed)
+            local.reportFailure({ source: 'live', stage: 'worker', started, error, action: 'next_tick' })
           problem = true
         })
         .finally(() => {
@@ -278,6 +304,7 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
     if (!local.autoExtract) local.skipThrough(id, through)
     missing.set(id, Math.max(through, missing.get(id) ?? -1))
     if (catchingUp.has(id)) return
+    const started = Date.now()
     const pending = (async () => {
       while (!closed) {
         const seq = local.seq(id)! + 1
@@ -296,7 +323,18 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
         if (local.seq(id)! < seq) throw Error('incomplete replay')
       }
     })()
-      .catch(() => {
+      .catch((error) => {
+        if (!closed && local.autoExtract)
+          local.reportFailure({
+            source: 'live',
+            stage: 'read',
+            session: id,
+            seq: through,
+            started,
+            error,
+            action: 'retry',
+            retryAt: Date.now() + 5000,
+          })
         problem = true
       })
       .finally(() => {
@@ -312,6 +350,7 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
   })
   ctx.on('session/event', (s: Session, e: Event) => {
     if (closed) return
+    const started = Date.now()
     try {
       if (local.seq(s.id) === undefined) register(s, e.seq)
       const route = s.requestHeader?.()?.config
@@ -337,7 +376,17 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
         suggestions.delete(s.id)
         schedule(400)
       }
-    } catch {
+    } catch (error) {
+      if (local.autoExtract)
+        local.reportFailure({
+          source: 'live',
+          stage: 'prepare',
+          session: s.id,
+          seq: e.seq,
+          started,
+          error,
+          action: 'next_tick',
+        })
       problem = true
     }
   })

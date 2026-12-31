@@ -9,6 +9,7 @@ import { decide, digest, projection, type Digest } from '../client/digest.js'
 import { positions } from '../client/objects.js'
 import { termName } from '../shared/usage.js'
 import type { Personal } from '../client/local.js'
+import type { Stage } from '../client/extraction-log.js'
 import { messageText, privateText, type Event } from '../client/observe.js'
 import { pendingStudy } from '../client/study.js'
 import { sha } from '../shared/method.js'
@@ -285,22 +286,37 @@ export class HistoryReader {
     )
       return false
     let state = 'failed'
+    const started = Date.now()
+    let stage: Stage = 'read'
     try {
       const input = await this.replayInput(row)
       if (!input || !valid() || !l.study.reserve()) return true
       l.count('modelCalls')
       const deadline = AbortSignal.any([signal, AbortSignal.timeout(90000)])
+      stage = 'model'
       const answer = await this.infer(input, deadline)
       deadline.throwIfAborted()
+      stage = 'recheck'
       if (!valid() || !(await this.replayInput(row)) || !valid()) return true
+      stage = answer == null ? 'parse' : 'validate'
       const decision = decide(input, answer)
+      stage = 'write'
       if (decision.discoveries)
         l.tx(() =>
           saveDiscoveries(l, row.s, row.seq, row.proof, decision.discoveries!, [], null, row.fingerprint),
         )
       state = 'done'
-    } catch {
-      /* retry only after a new preview */
+    } catch (error) {
+      if (valid())
+        l.reportFailure({
+          source: 'replay',
+          session: row.s,
+          seq: row.seq,
+          started,
+          stage,
+          error,
+          action: 'manual',
+        })
     } finally {
       l.run(
         "UPDATE study_replay SET state=? WHERE s=? AND seq=? AND version=? AND state='running'",
@@ -312,7 +328,7 @@ export class HistoryReader {
     }
     return true
   }
-  private async read(id: string, valid: () => boolean, signal: AbortSignal) {
+  private async read(id: string, valid: () => boolean, signal: AbortSignal, started: number) {
     const { l } = this,
       study = l.study
     if (!l.belongs(id) || l.privateMode(id) || study.progress(id)?.retry > Date.now()) return
@@ -432,6 +448,8 @@ export class HistoryReader {
       return
     const current = () =>
       valid() && l.belongs(id) && !l.privateMode(id) && study.progress(id)?.retry === lease
+    const context = { source: 'history' as const, session: id, seq: t.end, started, attempt: p.attempts + 1 }
+    let stage: Stage = 'prepare'
     try {
       if (!study.reserve()) {
         const resume = l.get('SELECT min(at) t FROM learning_budget').t + 86400001
@@ -445,6 +463,7 @@ export class HistoryReader {
       }
       l.count('modelCalls')
       const request = AbortSignal.any([signal, AbortSignal.timeout(90000)])
+      stage = 'model'
       const answer = await this.infer(input, request)
       request.throwIfAborted()
       if (!current()) return
@@ -456,10 +475,13 @@ export class HistoryReader {
         answer.uses.length > 0
       const several = new Set(input.goal.filter((x) => /^T\d+$/.test(x))).size >= 2
       let r: ReturnType<typeof decide> | undefined
+      stage = answer == null ? 'parse' : 'validate'
+      let firstError: unknown
       try {
         r = decide(input, answer)
       } catch (e) {
         if (!attempted && !several) throw e
+        firstError = e
       }
       // Spend at most one extra unit, on the same lease and deadline. Never
       // retry an abstention or promote malformed text into a declaration.
@@ -482,11 +504,14 @@ export class HistoryReader {
         Buffer.byteLength(JSON.stringify(input)) < 8100 &&
         study.reserve()
       ) {
+        if (firstError) l.reportFailure({ ...context, stage, error: firstError, action: 'repair' })
         l.count('modelCalls')
+        stage = 'model'
         try {
           const candidate = await this.infer({ ...input, retry: true }, request)
           request.throwIfAborted()
           if (!current()) return
+          stage = candidate == null ? 'parse' : 'validate'
           const repair = decide(input, candidate)
           if (repair.patterns?.length) {
             // Never reassign first-pass citations to a different proposal.
@@ -495,10 +520,11 @@ export class HistoryReader {
           } else if (!r && repair.kind === 'none') r = repair
         } catch (e) {
           if (!r || request.aborted || !current()) throw e
+          l.reportFailure({ ...context, stage, error: e, action: 'kept_prior' })
           // Preserve a previously screened summary if the optional structure call failed.
         }
       }
-      if (!r) throw Error('invalid usage response')
+      if (!r) throw firstError ?? Error('invalid usage response')
       if (
         r.patterns?.length ||
         r.discoveries?.concepts.length ||
@@ -507,6 +533,7 @@ export class HistoryReader {
         projected.snapshots.length ||
         captured
       ) {
+        stage = 'recheck'
         const checked = await this.api.readSession!(id)
         if (!current()) return
         if (checked.events.length > 100000 || checked.events.some((e, i) => e.seq !== i))
@@ -530,6 +557,7 @@ export class HistoryReader {
           return
         }
       }
+      stage = 'write'
       study.finish(id, p.cursor, t.end, r, r.reason, more, t.events.at(-1)?.time, {
         input,
         proof: digestBefore,
@@ -537,11 +565,20 @@ export class HistoryReader {
       })
     } catch (e) {
       if (!current()) return
-      const reason = e instanceof Error && e.message === 'No active model route' ? 'route' : 'model'
+      const reason =
+        e instanceof Error && e.message === 'No active model route'
+          ? 'route'
+          : stage === 'recheck'
+            ? 'read'
+            : stage === 'write'
+              ? 'storage'
+              : 'model'
+      const retryAt = Date.now() + Math.min(3600000, 30000 * 2 ** Math.min(p.attempts, 7))
+      l.reportFailure({ ...context, stage, error: e, action: 'retry', retryAt })
       l.run(
         "UPDATE learning_progress SET state='retry',reason=?,attempts=attempts+1,retry=? WHERE s=? AND retry=?",
         reason,
-        Date.now() + Math.min(3600000, 30000 * 2 ** Math.min(p.attempts, 7)),
+        retryAt,
         id,
         lease,
       )
@@ -568,6 +605,7 @@ export class HistoryReader {
       l.value('private') !== '1' &&
       epoch === l.get('SELECT max(id) id FROM extraction_pauses').id
     let current: string | undefined
+    const started = Date.now()
     try {
       if (api.listSessions && !this.pending.size && this.listAt <= Date.now()) {
         const sessions = await api.listSessions(c.signal)
@@ -587,22 +625,35 @@ export class HistoryReader {
       current = this.pending.values().next().value
       if (current) {
         this.pending.delete(current)
-        await this.read(current, valid, c.signal)
+        await this.read(current, valid, c.signal, started)
         if (!valid()) this.wake(current)
       } else if (valid() && (await this.replayOne(valid, c.signal))) return true
-    } catch {
+    } catch (error) {
       if (valid()) {
+        const retryAt = Date.now() + 60000
+        const p = current && l.study.progress(current)
+        l.reportFailure({
+          source: 'history',
+          session: current,
+          stage: !current
+            ? 'list'
+            : error instanceof Error && error.message === 'summary size'
+              ? 'prepare'
+              : 'read',
+          started,
+          error,
+          ...(current && !p ? ({ action: 'next_scan' } as const) : ({ action: 'retry', retryAt } as const)),
+        })
         l.set('historyScan', current ? 'read_error' : 'list_error')
         if (current) {
-          const p = l.study.progress(current)
           if (p)
             l.run(
               "UPDATE learning_progress SET state='retry',retry=?,reason='read' WHERE s=? AND retry<=?",
-              Date.now() + 60000,
+              retryAt,
               current,
               Date.now(),
             )
-        } else this.listAt = Date.now() + 60000
+        } else this.listAt = retryAt
       } else if (current) this.wake(current)
     } finally {
       this.controller = undefined
