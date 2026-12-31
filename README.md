@@ -1,4 +1,6 @@
-# Synap 1.2.0-rc.10 · 内网团队知识库
+# Synap 1.2.0-rc.11 · 内网团队知识库
+
+**RC11 把同名概念放在一个入口。** 在「我的知识 → 概念」选择名称，可切换释义、适用条件和用法。重复记录合并显示来源，图谱随选择切换。比如同一个 LUN 下可分别查看创建前检查、映射读回与主机核验。重启 DSH 后旧记录即可按名称浏览，无需补提。[例子与验收](evals/EXPLORER.md)
 
 **RC10 可以追到每一步参数来自哪里。** 在「我的知识 → 操作流程 → 知识图谱」中点击字段关系，回看上游步骤、参数模板和读回。举例来说，“关机之后”约束了核验时机，“关机保护窗口”可作为对象名。成员电脑保留本次调用细节，团队只接收合格的抽象检查和匿名流程。缺少中间交接时停止拼接。参见[三轮实测与限制](evals/WORKFLOWS.md)和[升级顺序](DEPLOY.zh-CN.md)。
 
@@ -10,7 +12,7 @@
 
 **[整体方案与知识更新图](DESIGN.md)**　从日常开发和测试学习，不要求先建项目表或领域分类。端侧提取，服务端巡检、纠错和比较更优办法。原始证据和个人环境事实留在本机。团队服务独立提供 MCP，DSH 是首个客户端。默认空库。
 
-[下载 1.2.0-rc.10](https://github.com/Ssshake1996/Synap/releases/tag/v1.2.0-rc.10) · [稳定版 1.0.0](https://github.com/Ssshake1996/Synap/releases/tag/v1.0.0) · [架构与数据流](ARCHITECTURE.md) · [验收范围](ACCEPTANCE.md) · [版本记录](CHANGELOG.md)
+[下载 1.2.0-rc.11](https://github.com/Ssshake1996/Synap/releases/tag/v1.2.0-rc.11) · [稳定版 1.0.0](https://github.com/Ssshake1996/Synap/releases/tag/v1.0.0) · [架构与数据流](ARCHITECTURE.md) · [验收范围](ACCEPTANCE.md) · [版本记录](CHANGELOG.md)
 
 **[中文部署与运维指南](DEPLOY.zh-CN.md)**　给运维或 Agent 从这里开始。团队长期使用建议选外置 PostgreSQL + pgvector。指南按场景列出配置、检查命令、预期结果、失败处理和恢复顺序。服务包解压后即可阅读。
 
@@ -69,12 +71,12 @@ npm run accept
 
 | 拿到的文件 | 使用者 | 内容 |
 | --- | --- | --- |
-| `synap-server-1.2.0-rc.10.zip` | 运维 | 编译好的服务端、运行依赖、启动器、管理控制台、CLI、中文部署指南、自检、冷备份工具、反代示例。需安装 Node.js 24.11 或兼容的 24.x |
-| `dsh-synap-1.2.0-rc.10.tgz` | 成员 | DSH 适配器、客户端引擎、界面及默认服务地址 `https://synap.internal` |
-| `synap-source-1.2.0-rc.10.zip` | 开发与验收 | 源码、锁文件、测试、构建脚本和验收说明 |
-| `synap-pilot-1.2.0-rc.10.zip` | 试用评审 | 可离线运行的采集、验收和跨项目配对评分工具 |
+| `synap-server-1.2.0-rc.11.zip` | 运维 | 编译好的服务端、运行依赖、启动器、管理控制台、CLI、中文部署指南、自检、冷备份工具、反代示例。需安装 Node.js 24.11 或兼容的 24.x |
+| `dsh-synap-1.2.0-rc.11.tgz` | 成员 | DSH 适配器、客户端引擎、界面及默认服务地址 `https://synap.internal` |
+| `synap-source-1.2.0-rc.11.zip` | 开发与验收 | 源码、锁文件、测试、构建脚本和验收说明 |
+| `synap-pilot-1.2.0-rc.11.zip` | 试用评审 | 可离线运行的采集、验收和跨项目配对评分工具 |
 | `SHA256SUMS.txt` | 分发人员 | 对照可信交付渠道核验以上四个文件 |
-| `synap-updates-1.2.0-rc.10.zip` | 运维按需使用 | 同一入口分发的签名插件更新，部署后用 `doctor.js --updates` 检查 |
+| `synap-updates-1.2.0-rc.11.zip` | 运维按需使用 | 同一入口分发的签名插件更新，部署后用 `doctor.js --updates` 检查 |
 
 ## 在回环地址快速试用
 
@@ -128,7 +130,7 @@ node ops/supervise.mjs
 ```powershell
 $cli = Join-Path $env:LOCALAPPDATA 'Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
 if (!(Test-Path -LiteralPath $cli)) { throw '请先确认桌面版 DSH 实际安装目录' }
-$pkg = (Resolve-Path -LiteralPath '.\dsh-synap-1.2.0-rc.10.tgz' -ErrorAction Stop).Path
+$pkg = (Resolve-Path -LiteralPath '.\dsh-synap-1.2.0-rc.11.tgz' -ErrorAction Stop).Path
 & $cli plugin --profile desktop add $pkg --offline
 if ($LASTEXITCODE -ne 0) { throw '插件安装失败，请按部署指南第 7 节排查' }
 ```
@@ -198,7 +200,7 @@ node ops/backup.mjs restore <备份目录> <最新删除归档目录>
 
 外置 PostgreSQL 使用独立的数据库备份工具和恢复流程。同时备份数据库和独立的 `SYNAP_ARCHIVE/permanent.jsonl`、`SYNAP_ARCHIVE/scoped-deletions.jsonl` 两份追加档案。未指定归档目录则使用 `SYNAP_DATA/governance`，存在同盘丢失风险。建议将归档放在独立持久介质并保护其完整性。用旧库恢复时，先停止服务、隔离流量、恢复数据库、挂载**最新且已核对完整**的归档。单次以 `SYNAP_RESTORE=1` 执行 `node dist/server/main.js`，服务会在监听前重放禁入并更换同步代次。核对后停止并清除该变量，再正常启动。归档缺失或无法证明完整时不要开放旧库。系统无法判断数据库和归档同时回到了同一个过期时间点。
 
-**从旧版升级到 RC10** 前先暂停成员写入，备份数据库、独立删除归档、服务配置、程序及个人库。服务启动会重新校验旧待处理和暂存方法，合格项会直接发布。旧删除记录按审计时间迁移，缺失时从迁移时算起。先更新服务再升级所有插件，重启 DSH。旧客户端可能继续拦截已过期的冷却项或尝试已移除的反馈接口。回退前先断开旧端，使用匹配的备份并保留最新删除档案。
+**从 RC9 或更早版本升级** 前先暂停成员写入，备份数据库、独立删除归档、服务配置、程序及个人库。服务启动会重新校验旧待处理和暂存方法，合格项会直接发布。旧删除记录按审计时间迁移，缺失时从迁移时算起。先更新服务再升级所有插件，重启 DSH。旧客户端可能继续拦截已过期的冷却项或尝试已移除的反馈接口。回退前先断开旧端，使用匹配的备份并保留最新删除档案。
 
 从 1.0.0 或 0.1.0 升级时，先保存旧程序、服务数据、禁入档案和各客户端个人库。在副本上启动新版，等待字段补建和受控词索引回填。升级客户端后再恢复正常访问。1.1 新增工具判读词典和本机对照记录。协议不一致时暂停同步，新增问题族无需升级插件。未变更的旧卡片保留原指纹。升级前未完成的调用如缺少新版本的目标标识，只作未验证处理。需回退时先隔离流量，保留新增数据，使用升级前的匹配程序与备份，重放最新禁入记录。旧程序若无法读取新版归档或数据，保持隔离并向前修复。
 

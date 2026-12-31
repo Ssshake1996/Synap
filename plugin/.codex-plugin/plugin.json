@@ -1,6 +1,6 @@
 {
   "name": "dsh-synap",
-  "version": "1.2.0-rc.10",
+  "version": "1.2.0-rc.11",
   "description": "从会话和工具轨迹提炼团队方法",
   "interface": {
     "displayName": "Synap"

@@ -7,6 +7,35 @@ import { displayTerm, explainDetail } from '../shared/discovery.js'
 import { signature } from '../shared/usage.js'
 
 export function initConcepts(l: Personal) {
+  // Name keys are for local navigation only. Never reuse one as a claim,
+  // a publication identity, an edge, or an indication of semantic agreement.
+  l.db.function('synap_term', { deterministic: true }, (name) => fold(String(name)))
+  l.db.function(
+    'synap_shelf',
+    { deterministic: true },
+    (library, name) => 'g' + sha(JSON.stringify([library, fold(String(name))])),
+  )
+  l.db.function('synap_reading', { deterministic: true }, (body, origin) => {
+    const { name, local, meaning, detail } = JSON.parse(String(body))
+    // Older concept IDs can span different actions at the same condition.
+    // Preserve the structured check, including polarity, guard and workflow.
+    const use = origin ? JSON.parse(String(origin)) : undefined
+    return (
+      'd' +
+      sha(
+        JSON.stringify([
+          fold(name),
+          !!local,
+          meaning,
+          detail?.terms.map(fold),
+          detail?.condition,
+          detail?.operation,
+          detail?.verify,
+          use && signature(use),
+        ]),
+      )
+    )
+  })
   l.db.exec(`CREATE TABLE IF NOT EXISTS study_terms(
  s TEXT NOT NULL,seq INTEGER NOT NULL,proof TEXT NOT NULL, fingerprint TEXT NOT NULL,
  concept TEXT NOT NULL,term TEXT NOT NULL,body TEXT NOT NULL,created INTEGER NOT NULL,
@@ -114,6 +143,11 @@ const sourcedTerms = `SELECT a.* ,coalesce(q.state,'local') AS state FROM study_
 
 const validLabel = "synap_name(json_extract(body,'$.name'),json_extract(body,'$.via'))"
 export const activeTerms = `SELECT * FROM (${sourcedTerms}) WHERE ${validLabel}`
+const definitions = `SELECT synap_term(json_extract(q.body,'$.subject')) term,
+ json_extract(q.body,'$.value') meaning,q.state FROM qualified_queue q
+ JOIN sessions x ON q.s=x.s JOIN ownership w ON q.s=w.s
+ WHERE x.private=0 AND w.library=(SELECT v FROM kv WHERE k='library') AND q.library=w.library
+ AND q.state IN ('published','exists','queued') AND json_extract(q.body,'$.kind')='definition'`
 
 export function discoveryStats(l: Personal) {
   if (l.value('private') === '1') return
@@ -124,10 +158,9 @@ export function discoveryStats(l: Personal) {
     l.library,
   )
   const live = l.get(
-    `SELECT count(DISTINCT concept) visible,
- count(DISTINCT CASE WHEN state='exists' THEN concept END) known FROM (` +
-      activeTerms +
-      ')',
+    `SELECT count(DISTINCT term) visible,
+ count(DISTINCT CASE WHEN state='exists' THEN term END) known FROM (
+ SELECT term,state FROM (${activeTerms}) UNION ALL SELECT term,state FROM (${definitions}))`,
   )
   const replay = l.get(
     `SELECT count(*) FILTER (WHERE state IN ('queued','running')) queued,count(*) FILTER(WHERE state='done') completed,count(*) FILTER(WHERE state='failed') failed FROM study_replay JOIN ownership USING(s) WHERE library=?`,
@@ -153,10 +186,18 @@ export function personalChecks(l: Personal, query: string) {
   if (l.value('private') === '1' || !safeQuery(query)) return []
   const text = fold(query)
   const hits = l.rows(
-    `SELECT DISTINCT term,body,created FROM (` +
-      activeTerms +
-      `)
- WHERE state IN ('local','queued') AND instr(?,term)>0 ORDER BY length(term) DESC,created DESC LIMIT 24`,
+    `WITH hits AS (SELECT * FROM (${activeTerms}) WHERE instr(?,term)>0),
+ ambiguous AS (SELECT term FROM (
+   SELECT term,json_extract(body,'$.meaning') meaning FROM hits
+   UNION ALL SELECT term,meaning FROM (${definitions}) WHERE instr(?,term)>0
+ ) GROUP BY term HAVING count(DISTINCT meaning)>1)
+ SELECT h.term,h.body,max(h.created) latest FROM hits h
+ LEFT JOIN usage_origin u ON u.s=h.s AND u.fingerprint=h.fingerprint
+ WHERE h.state IN ('local','queued') AND h.term NOT IN (SELECT term FROM ambiguous)
+ AND json_extract(h.body,'$.detail') IS NOT NULL
+ AND coalesce(json_extract(u.body,'$.negative'),0)=0
+ GROUP BY h.term,json_extract(h.body,'$.detail') ORDER BY length(h.term) DESC,latest DESC LIMIT 24`,
+    text,
     text,
   )
   const items = new Set<string>()

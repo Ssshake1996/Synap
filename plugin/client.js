@@ -70,6 +70,21 @@ window.__ModuleLoader__.load({
       sxcounterexample: '反例',
       sxhypothesis: '假设',
       sxSource: '来源会话',
+      sxReadings: '条记录',
+      sxConceptCount: '个概念',
+      sxSenseCount: '条释义',
+      sxUseCount: '条用法',
+      sxSourceCount: '个来源',
+      sxOneSource: '个来源',
+      sxOneUse: '条用法',
+      sxOneSense: '条释义',
+      sxOneConcept: '个概念',
+      sxLastState: '最近来源',
+      sxSenses: '同名记录',
+      sxAmbiguity: '有多条释义，请按适用范围核对。图谱仅显示选中记录的关系。',
+      sxMatchSource: '当前记录的来源',
+      sxUsageOnly: '未给出释义',
+      sxSelection: '当前记录',
       sxGraphOf: '查看图谱',
       sxShow: '查看详情',
       sxLink: '相关知识',
@@ -472,6 +487,21 @@ window.__ModuleLoader__.load({
       sxcounterexample: 'Counterexample',
       sxhypothesis: 'Hypothesis',
       sxSource: 'Source session',
+      sxReadings: 'records',
+      sxConceptCount: 'concepts',
+      sxSenseCount: 'definitions',
+      sxUseCount: 'uses',
+      sxSourceCount: 'sources',
+      sxOneSource: 'source',
+      sxOneUse: 'use',
+      sxOneSense: 'definition',
+      sxOneConcept: 'concept',
+      sxLastState: 'Latest source',
+      sxSenses: 'Records by name',
+      sxAmbiguity: 'Multiple definitions. Check the scope. The graph follows the selected record.',
+      sxMatchSource: 'Sources for this record',
+      sxUsageOnly: 'Meaning unspecified',
+      sxSelection: 'Selected record',
       sxGraphOf: 'View graph',
       sxShow: 'View details',
       sxLink: 'Related entries',
@@ -1031,6 +1061,17 @@ window.__ModuleLoader__.load({
 .synap .sx-hypothesis{--leaf:light-dark(#764491,#deb1fa)}
 .synap .sx-counterexample{--leaf:light-dark(#ae4133,#ffae9d)}
 .synap .sx-meta,.synap .sx-meta time{font-size:12px;color:var(--sub);gap:4px 16px;line-height:1.55}
+.synap .sx-readings{display:grid;gap:6px;margin:8px 0 14px}
+.synap .sx-readings>small{color:var(--sub);line-height:1.55;font-size:12px}
+.synap .sx-readings .sx-tags{font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums;gap:3px 14px;margin-bottom:2px}
+.synap button.sx-reading{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;text-align:start;align-items:center;line-height:1.45;border-radius:9px;border:1px solid var(--stroke);padding:8px 11px;min-width:0}
+.synap .sx-reading>span{display:flex;gap:4px 10px;flex-wrap:wrap;align-items:baseline;min-width:0}
+.synap .sx-reading b{font-weight:560;font-size:13px;overflow-wrap:anywhere}
+.synap .sx-reading small{font-size:12px;color:var(--sub)}
+.synap button.sx-reading[aria-pressed=true]{color:var(--sp-green);border-color:color-mix(in srgb,var(--sp-green) 54%,transparent);background:color-mix(in srgb,var(--sp-green) 7%,transparent)}
+.synap .sx-reading[aria-pressed=true]>small{color:var(--sp-green)}
+.synap .sx-current{display:flex;align-items:center;gap:9px;flex-wrap:wrap;font-size:13px;margin:0 0 7px}
+@container sxView (width < 350px){.synap button.sx-reading{grid-template-columns:minmax(0,1fr);gap:2px}.synap .sx-reading>span{display:grid;gap:2px}}
 .synap .sx-fields{border-top:1px solid var(--sp-rule);padding-top:5px;margin-top:16px}
 .synap .sx-fields dl,.synap .sx-fields dd{margin:0}
 .synap .sx-field{display:grid;grid-template-columns:minmax(84px,25%) minmax(0,1fr);gap:12px;padding:12px 0;line-height:1.6}
@@ -2097,6 +2138,7 @@ window.__ModuleLoader__.load({
                 field('sxconditional', d.discovery.detail?.condition, 'scoped'),
                 field('sxAction', d.discovery.detail?.operation, 'plan'),
                 field('sxCheck', d.discovery.detail?.verify, 'check'),
+                d.discovery.guard !== d.discovery.detail?.verify && field('sxGuard', d.discovery.guard, 'warn'),
               )
             : d.method
               ? h(Knowledge, { detail: d.method })
@@ -2179,6 +2221,8 @@ window.__ModuleLoader__.load({
           add(t('sxconditional'), t('sxconditional'), item.detail?.condition, 'rule', true, true)
           add(t('sxAction'), t('sxAction'), item.detail?.operation, 'usage', true)
           add(t('sxCheck'), t('sxCheck'), item.detail?.verify, 'method', true)
+          if (item.guard !== item.detail?.verify)
+            add(t('sxGuard'), t('sxGuard'), item.guard, 'counterexample', true)
         } else if (u) {
           if (u.term && !d.links.some((x) => x.relation === 'names'))
             add(t('sxTerm'), t('sxTerm'), d.term, 'concept', true)
@@ -2342,6 +2386,46 @@ window.__ModuleLoader__.load({
           ),
         )
       }
+      function Readings({ group: g, select }) {
+        if (g.total < 2) return null
+        return h(
+          'div',
+          { className: 'sx-readings', role: 'group', 'aria-label': t('sxSenses') },
+          h(
+            'div',
+            { className: 'sx-tags' },
+            g.meanings > 0 && h('span', null, g.meanings, ' ', t(g.meanings === 1 ? 'sxOneSense' : 'sxSenseCount')),
+            g.uses > 0 && h('span', null, g.uses, ' ', t(g.uses === 1 ? 'sxOneUse' : 'sxUseCount')),
+            h('span', null, g.sources, ' ', t(g.sources === 1 ? 'sxOneSource' : 'sxSourceCount')),
+          ),
+          g.meanings > 1 && h('small', null, t('sxAmbiguity')),
+          g.variants.map((v) => {
+            const active = v.id === g.active
+            const scope = [v.negative && t('sxcounterexample'), v.scope].filter(Boolean).join(' · ')
+            const label = [v.meaning, v.operation].filter(Boolean).join(' · ')
+            const secondary = g.variants.some((a) => a.id !== v.id && a.scope === v.scope &&
+              a.operation === v.operation && a.meaning === v.meaning && a.negative === v.negative)
+            return h(
+              'button',
+              {
+                key: v.id, type: 'button', className: 'sx-reading', 'aria-pressed': active,
+                onClick: () => !active && select(v.id),
+              },
+              h('span', null, scope && h('small', null, scope), h('b', null, label),
+                secondary && h('small', null, [...new Set([
+                  t(v.declared ? 'sxdeclared' : 'sxpending'), v.verify, v.guard, v.source,
+                ].filter(Boolean))].join(' · '))),
+              h('small', null, active && '✓ ', v.sources, ' ', t(v.sources === 1 ? 'sxOneSource' : 'sxSourceCount')),
+            )
+          }),
+          (g.previous || g.next) && h(
+            'div', { className: 'sp-pages' },
+            h('button', {type:'button',disabled:!g.previous,onClick:()=>select(g.previous)}, t('prev')),
+            h('span', null, g.start + 1, '–', g.start + g.variants.length, ' / ', g.total),
+            h('button', {type:'button',disabled:!g.next,onClick:()=>select(g.next)}, t('nextPage')),
+          ),
+        )
+      }
       function Explorer({ view, switchView, snapshot, inspect }) {
         const [query, search] = R.useState(''),
           [filter, chooseKind] = R.useState('all'),
@@ -2414,7 +2498,7 @@ window.__ModuleLoader__.load({
         }
         function jump(id) {
           if (!d) return
-          trail((x) => [...x.slice(-7), { id: d.id, query, filter, page: ready.page }])
+          trail((x) => [...x.slice(-7), { id: d.concept?.active || d.id, query, filter, page: ready.page }])
           pick(id)
           search('')
           chooseKind('all')
@@ -2467,7 +2551,8 @@ window.__ModuleLoader__.load({
               { 'aria-label': t('sxFilter'), value: filter, onChange: (e) => fresh(query, e.target.value) },
               kinds.map((k) => h('option', { value: k, key: k }, kindName(k))),
             ),
-            ready && h('small', { 'aria-live': 'polite' }, ready.total, ' ', t('sxCount')),
+            ready && h('small', { 'aria-live': 'polite' }, ready.total, ' ',
+              t(filter === 'concept' ? (ready.total === 1 ? 'sxOneConcept' : 'sxConceptCount') : 'sxCount')),
           ),
           err
             ? empty(
@@ -2518,7 +2603,9 @@ window.__ModuleLoader__.load({
                             x.created && h('small', null, new Date(x.created).toLocaleDateString()),
                           ),
                           h('strong', null, x.title),
-                          x.summary !== x.title && h('span', { className: 'sx-preview' }, x.summary),
+                          x.readings > 1
+                            ? h('span', { className: 'sx-preview' }, x.readings, ' ', t('sxReadings'))
+                            : x.summary !== x.title && h('span', { className: 'sx-preview' }, x.summary),
                         ),
                       ),
                     ),
@@ -2547,7 +2634,7 @@ window.__ModuleLoader__.load({
                                 'div',
                                 { className: 'sx-tags' },
                                 chip(d.kind),
-                                badge(
+                                !d.concept && badge(
                                   d.trust === 'observed' ? 'teal' : d.trust === 'declared' ? 'blue' : 'gold',
                                   t('sx' + d.trust),
                                 ),
@@ -2557,10 +2644,23 @@ window.__ModuleLoader__.load({
                               ),
                             ),
                             h('h2', null, d.title),
+                            d.concept && h(Readings, { group: d.concept, select: pick }),
+                            d.concept && h(
+                              'div', {className:'sx-current'},
+                              d.concept.total > 1 && h('strong', null, t('sxSelection')),
+                              badge(d.trust === 'declared' ? 'blue' : 'gold', t('sx' + d.trust)),
+                              d.discovery?.negative ? chip('counterexample') : null,
+                              d.discovery && !d.discovery.meaning && h('small',null,t('sxUsageOnly')),
+                            ),
                             h(
                               'div',
                               { className: 'sx-meta' },
-                              h('span', null, t('sxSource') + ' · ' + d.source),
+                              d.concept?.sourceCount > 1
+                                ? h('span', null, t('sxMatchSource'), ' · ', d.concept.sourceCodes.join(' / '),
+                                    d.concept.sourceCount > d.concept.sourceCodes.length &&
+                                      ' +' + (d.concept.sourceCount - d.concept.sourceCodes.length),
+                                    ' · ', t('sxLastState'), ' ', d.source)
+                                : h('span', null, t('sxSource') + ' · ' + d.source),
                               stamp(d.created),
                               h(
                                 'span',
@@ -2574,7 +2674,7 @@ window.__ModuleLoader__.load({
                             ),
                             graph&&d.flow?h(Workflow,{flow:d.flow,graph:true}):graph
                               ? h(Graph, {
-                                  key: d.id + JSON.stringify(d.links),
+                                  key: (d.concept?.active || d.id) + JSON.stringify(d.links),
                                   detail: d,
                                   jump,
                                   find: () => fresh('', 'structured'),

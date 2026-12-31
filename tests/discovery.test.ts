@@ -230,7 +230,41 @@ test('concept detail survives HTTP, independent MCP recall, cross-client dedupe 
   assert.equal(card.status, '待验证')
   assert.equal(card.usage.detail.verify, check.verify)
   assert.equal(b.leads.match('work_mem')[0].id, card.id)
+  const operation = '比较新会话参数与默认值'
+  for (const [i, l] of [a, b].entries()) {
+    await clients[i].run()
+    const session = { id: 'alternative' + i, version: 4 }
+    const input = events(source + operation + '。')
+    const h = new HistoryReader(
+      l,
+      { readSession: async () => ({ session, events: input }) },
+      async () => {
+        const next = response(['K1'])
+        next.checks[0].operation = operation
+        return next
+      },
+    )
+    h.wake(session.id)
+    await h.tick(() => true)
+    if (i) assert.equal(l.leads.pending().length, 0)
+    await clients[i].run()
+    await clients[i].run()
+    assert.equal(page(l, 'work_mem').total, 1)
+    assert.equal(page(l, 'work_mem').detail?.concept?.uses, 2)
+  }
+  const both = await mcp.call('knowledge_scoped', { terms: ['work_mem'], purpose: 'diagnose' })
+  assert.equal(both.pending?.length, 2)
+  const other = both.pending.find((x: { id: string }) => x.id !== card.id)
+  assert.equal(other.usage.detail.operation, operation)
   await db.claims.govern({ id: card.id, rev: card.rev, action: 'hide' })
+  for (const cli of clients) await cli.run()
+  for (const l of [a, b]) {
+    assert.equal(page(l, 'work_mem').total, 1)
+    assert.equal(page(l, 'work_mem').detail?.concept?.uses, 1)
+    assert.equal(page(l, 'work_mem').detail?.discovery.detail.operation, operation)
+    assert.equal(page(l, check.operation).total, 0)
+  }
+  await db.claims.govern({ id: other.id, rev: other.rev, action: 'hide' })
   for (const cli of clients) await cli.run()
   for (const l of [a, b]) {
     assert.equal(page(l, 'work_mem').total, 0)
@@ -286,9 +320,9 @@ test('learning an explicit meaning cannot certify an older use; an opaque clue n
   input.push(...events('LUN 表示 逻辑单元号。', 6))
   h.wake(session.id)
   await h.tick(() => true)
-  assert.equal(page(l).total, 2)
-  const def = page(l).items.find((r) => r.summary === '逻辑单元号')!
-  assert.ok(def)
+  assert.equal(page(l).total, 1)
+  assert.equal(page(l).detail?.concept?.total, 2)
+  assert.equal(page(l, '逻辑单元号').detail?.discovery.meaning, '逻辑单元号')
   assert.equal(l.leads.pending().length, 1)
   assert.equal(l.leads.pending()[0].grade, 'hypothesis')
   assert.equal(l.claims.pending().length, 0)
@@ -298,6 +332,8 @@ test('learning an explicit meaning cannot certify an older use; an opaque clue n
   h.wake(session.id)
   await h.tick(() => true)
   assert.equal(page(l).total, 1)
+  assert.equal(page(l).detail?.concept?.total, 1)
+  assert.equal(page(l, '逻辑单元号').total, 0)
   assert.equal(l.panel().stats.personal, 1)
 })
 test('after a change of source during analysis no term can be retained or uploaded', async (t) => {
