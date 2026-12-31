@@ -11,6 +11,7 @@ import {
 } from '../shared/claims.js'
 import type { Sql, Store } from './storage.js'
 import { governanceModel } from './claim-patrol.js'
+import { senseNames } from './senses.js'
 import { connectUsage, invalidateUsage, neighborhood, orderPending, usageDDL, requireBasis } from './usage.js'
 import { describeUsage, type Ref, phrase, contradicts, compatible, relatedRoles } from '../shared/usage.js'
 
@@ -80,9 +81,9 @@ export async function editLead(
   if (row.body.usage && !next.usage && replacement)
     throw Error('usage revision must preserve evidence limits')
   await q(
-    `UPDATE knowledge SET seq=nextval('knowledge_seq'),rev=rev+1,state=$3,digest=$4,body=$5,words=$6
+    `UPDATE knowledge SET seq=nextval('knowledge_seq'),rev=rev+1,state=$3,digest=$4,body=$5,words=$6,senses=$7
  WHERE id=$1 AND rev=$2 AND source='idle'`,
-    [row.id, row.rev, state, digest, JSON.stringify(next), lexemes([next.summary])],
+    [row.id, row.rev, state, digest, JSON.stringify(next), lexemes([next.summary]), senseNames(next)],
   )
   await q('INSERT INTO knowledge_history(id,rev,body,event) VALUES($1,$2,$3,$4)', [
     row.id,

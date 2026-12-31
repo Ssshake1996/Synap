@@ -168,8 +168,31 @@ export const procedureVote = z.strictObject({
   checks: z.array(z.boolean()).length(4),
 })
 export const leadReply = stampSchema.extend({ pending: z.array(pendingItem).max(3) })
+export const senseResult = z.enum(['same', 'distinct', 'uncertain', 'split'])
+export const senseLink = z.strictObject({
+  name: z.string().min(1).max(128),
+  peer: z.uuid(),
+  revision: z.int().positive(),
+  result: senseResult,
+})
+export type SenseLink = z.infer<typeof senseLink>
+// Do not take the transitive closure of reviews. In particular A ~ B and
+// B ~ C cannot bypass a missing, rejected or later split A/C pair.
+export function partitionSenses<T>(rows: T[], same: (left: T, right: T) => boolean) {
+  const groups: T[][] = []
+  for (const row of rows) {
+    const group = groups.find((g) => g.every((member) => same(row, member)))
+    if (group) group.push(row)
+    else groups.push([row])
+  }
+  return groups
+}
 export const knowledgeResult = stampSchema
   .extend({
+    senses: z
+      .array(senseLink.extend({ id: z.uuid(), rev: z.int().positive() }))
+      .max(12)
+      .optional(),
     explanation: z
       .strictObject({
         status: z.enum(['single', 'alternatives']),
@@ -181,6 +204,11 @@ export const knowledgeResult = stampSchema
               subject: label,
               value: atom(64),
               condition: claimSchema.shape.condition,
+              equivalents: z
+                .array(leadRef.extend({ value: atom(64) }))
+                .min(1)
+                .max(5)
+                .optional(),
             }),
           )
           .min(1)
@@ -203,7 +231,20 @@ export const knowledgeResult = stampSchema
     items: z.array(itemSchema).max(8),
     adviceOnly: z.literal(true),
   })
-  .refine(({ chain, pending, compositionStop }) => {
+  .refine(({ chain, pending, compositionStop, senses, explanation }) => {
+    if (
+      senses?.some(
+        (link) =>
+          link.id === link.peer ||
+          !pending?.some((p) => p.id === link.id && p.rev === link.rev) ||
+          !pending.some((p) => p.id === link.peer && p.rev === link.revision),
+      )
+    )
+      return false
+    if (explanation) {
+      const ids = explanation.entries.flatMap((x) => [x.id, ...(x.equivalents ?? []).map((y) => y.id)])
+      if (new Set(ids).size !== ids.length || ids.length > 6) return false
+    }
     if (compositionStop) return !chain && !pending?.length
     if (!chain) return true
     if (

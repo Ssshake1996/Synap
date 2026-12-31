@@ -52,6 +52,7 @@ export class Connection {
     return {
       url: this.sync.endpoint,
       idleLeads: this.sync.idleLeads,
+      teamNetwork: this.sync.teamNetwork,
       preset: this.preset,
       custom: !!this.local.value('service'),
       version: pluginVersion,

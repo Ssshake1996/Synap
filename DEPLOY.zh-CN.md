@@ -1,4 +1,43 @@
-# Synap 1.2.0-rc.12 部署与运维
+# Synap 1.2.0-rc.13 部署与运维
+
+<a id="team-network"></a>
+### 从 RC12 升级到 RC13
+
+先备份原团队库、配置和删除归档，记下团队编号。用隔离副本启动新服务，确认正常后再更换正式进程。保留原库、归档、服务地址和反向代理。首启自动添加同名索引和审核表，补齐有效旧定义及结构化用法的索引。无需额外数据库或重新提取历史会话。确认反代允许只读的 `POST /v2/network`。如使用路径白名单，应与其他 `/v2/` 接口同样转发 `x-synap-team`，禁止缓存。
+
+在服务所在机器执行。若监听端口不同请替换 7437。
+
+```powershell
+$base = 'http://127.0.0.1:7437'
+Invoke-RestMethod "$base/health"
+$meta = Invoke-RestMethod "$base/v2/bootstrap"
+$meta | Select-Object teamId,teamNetwork
+$headers = @{ 'x-synap-team' = $meta.teamId }
+Invoke-RestMethod "$base/v2/network" -Method Post -ContentType 'application/json' -Headers $headers -Body '{}' |
+  Select-Object team,total,links,pages,stale
+node dist/server/admin.js agent
+node dist/server/admin.js patrol
+node dist/server/admin.js senses
+```
+
+健康版本应为 `1.2.0-rc.13`，`teamNetwork` 为 true，`teamId`、图谱的 `team` 与原库编号一致，`stale` 为 false。空库总数为零。再分发 RC13 插件，成员完全退出并重启 DSH，进入「团队知识图谱」。旧服务会提示升级，离线只保留个人列表和提取能力。回退时恢复原服务和配套插件，保持原库与归档。旧服务不读取新增审核表。禁止多个服务进程同时写同一库。
+
+**自动审核**　按下文配置服务端内网 Agent 并重启，`agent` 应显示 `ready` 和 `senseReview`。候选先发布，重复请求和相同内容不会产生额外条目。每分钟最多预留一个同名任务，受巡检周期、单批剩余名额和 `SYNAP_SENSE_REVIEWS_DAILY` 限制。错误或中断占名额，24 小时后可重试。没有模型时可直接查询和人工裁决，系统不会按名字自动认定同义。
+
+**管理员纠正**　仅在服务器本机、相同的 `SYNAP_DATA` 下执行。`senses` 默认最多列出 30 对待审和 30 对近期审核，可追加具体术语。先逐项核对左右原文摘要、适用条件及两侧 ID、修订。下例在 PowerShell 7.3 及以上版本对指定的一对记录生成拆分命令，先查看生成的 JSON 再执行最后一行。
+
+```powershell
+$rows = @(node dist/server/admin.js senses LUN | ConvertFrom-Json)
+$rows | Format-List
+# 按实际裁决选择索引。仅当确认第 0 对合错时使用以下选择。
+$pair = $rows[0] | Select-Object name,a,ar,b,br
+if (-not $pair.a -or -not $pair.b) { throw '请先选择一对当前记录' }
+$json = $pair | Select-Object *,@{name='result';expression={'split'}} | ConvertTo-Json -Compress
+$json
+node dist/server/admin.js sense $json
+```
+
+`same` 为确认同义，`distinct` 为异义，`uncertain` 为暂缓，`split` 为拆开，四者均保留原始版本。拆分只影响该对修订，当前版本的自动巡检不会覆盖人工裁决。服务拒绝失效修订、跨范围或反例合并时重新列举，不能套用旧编号。撤回某条知识仍使用 `knowledge` 命令。审计记录保存在 `sense_history`。MCP 通过 `knowledge_scoped` 的 `purpose=explain` 核对释义与来源，图谱刷新后核对节点分支。
 
 <a id="extraction-log"></a>
 ### RC12 提取失败日志
@@ -51,7 +90,7 @@ $files | ForEach-Object {
 
 ### 从 RC9 或更早版本升级
 
-1. 按下文备份团队库和治理归档并记录库编号。先在副本上启用 RC12 服务端，再核对健康状态和原库编号。现有 PostgreSQL 或 PGlite 可沿用，无需新建图数据库。首次启动可能隔离过去误当概念的时间短语和数量短语，按下节核对历史。
+1. 按下文备份团队库和治理归档并记录库编号。先在副本上启用 RC13 服务端，再核对健康状态和原库编号。现有 PostgreSQL 或 PGlite 可沿用，无需新建图数据库。首次启动可能隔离过去误当概念的时间短语和数量短语，按下节核对历史。
 2. 先升级团队服务，再安装同版插件并重启 DSH。本版保留原配置与个人库，按需新建 SQLite 流程表。首次检测到服务端支持流程时，客户端会重新读取知识索引。旧服务端没有对应能力时，流程候选会留在本机队列。可在隔离测试库运行 `node --import tsx --test tests/workflow.test.ts` 复核同步与撤回。
 3. 在测试会话逐步执行已获授权的操作，进入「已沉淀知识 → 操作流程」确认顺序和字段关系。建议文字、不可解析的脚本、无最终读回均不能证明完成。历史摘要不自动还原成流程。使用 MCP 的应用可重新发现 `knowledge_scoped`，无需新增地址。
 4. 需要回退时先暂停新写入和自动分发，留存当前个人库、团队库与撤回归档。使用升级前的配套版本与已验证的备份，在隔离环境检查库编号、队列、撤回和删除归档，再恢复服务。切勿直接让旧版解释新增协议，备份之后的新记录要保留并逐项核对。
@@ -64,7 +103,7 @@ $files | ForEach-Object {
 
 ### 流程能力检查
 
-沿用现有内网服务地址、MCP 和更新目录。先在隔离副本启动 RC12 服务，访问 `/health` 核对版本，`/v2/bootstrap` 核对原库编号与 `conceptChecks=true`、`workflows=true`。服务端沿用原知识表与修订治理，无需新增数据库。替换插件后重启 DSH。首次运行按需创建本机术语、线索、处理统计与补提表。旧服务未支持的检查在本机排队。首次识别新版能力会从头读取一次团队索引，保留个人知识和推送请求号。
+沿用现有内网服务地址、MCP 和更新目录。先在隔离副本启动 RC13 服务，访问 `/health` 核对版本，`/v2/bootstrap` 核对原库编号与 `conceptChecks=true`、`workflows=true`。服务端沿用原知识表与修订治理，无需新增数据库。替换插件后重启 DSH。首次运行按需创建本机术语、线索、处理统计与补提表。旧服务未支持的检查在本机排队。首次识别新版能力会从头读取一次团队索引，保留个人知识和推送请求号。
 
 在「我的处理记录 → 概念提取」查看模型提出、保留、未通过和当前可见数量。保留按轮统计，当前可见按来源与条件去重。可选「预览历史补提」只读核对最近 20 个旧证据窗口，每次最多选 6 个来源单一且内容未变的旧用法，确认后消耗现有每日模型额度。未保留来源证明、暂停、受保护、已失效和原文改变的材料不参与。未完成时可重新预览。不会自动回放所有历史或补传旧内容。
 
@@ -98,18 +137,18 @@ $files | ForEach-Object {
 
 ## 2. 准备发布文件
 
-1. 从 [1.2 候选版发布页](https://github.com/Ssshake1996/Synap/releases/tag/v1.2.0-rc.12) 获取文件，按公司流程送入内网。离线运行不访问 GitHub。
+1. 从 [1.2 候选版发布页](https://github.com/Ssshake1996/Synap/releases/tag/v1.2.0-rc.13) 获取文件，按公司流程送入内网。离线运行不访问 GitHub。
 2. 安装 Node.js 24.x，验收版本为 24.11.1。用 `node --version` 确认。数据库工具只在外置库运维时需要。
-3. 在同一下载目录对照 `SHA256SUMS.txt` 核对所用文件。四种文件都在时可执行 `sha256sum -c SHA256SUMS.txt`，Windows 可逐个用 `Get-FileHash -Algorithm SHA256 -LiteralPath .\synap-server-1.2.0-rc.12.zip`。签名更新包的核验见第 5 节。
+3. 在同一下载目录对照 `SHA256SUMS.txt` 核对所用文件。四种文件都在时可执行 `sha256sum -c SHA256SUMS.txt`，Windows 可逐个用 `Get-FileHash -Algorithm SHA256 -LiteralPath .\synap-server-1.2.0-rc.13.zip`。签名更新包的核验见第 5 节。
 4. 将服务包解压到**新版本目录**。以下命令均在该目录执行，先检查 `node dist/server/doctor.js --help`。应看到用法和 `--team`。服务包带生产依赖，不要在离线机重新执行 npm 安装。
 
 | 文件 | 放在哪里 |
 | --- | --- |
-| `synap-server-1.2.0-rc.12.zip` | 服务器。解压后应有 `dist/server/main.js`、`ops`、`console`、`node_modules` 和本指南 |
-| `dsh-synap-1.2.0-rc.12.tgz` | 成员安装的插件。首次分发保留 tgz |
-| `synap-updates-1.2.0-rc.12.zip` | 可选。反代的独立静态目录，仅含签名清单与哈希命名的 tgz |
-| `synap-source-1.2.0-rc.12.zip` | 开发者。源码构建与测试见 `AGENTS.md` |
-| `synap-pilot-1.2.0-rc.12.zip` | 可选试用评估。不得把真实会话放入分发目录 |
+| `synap-server-1.2.0-rc.13.zip` | 服务器。解压后应有 `dist/server/main.js`、`ops`、`console`、`node_modules` 和本指南 |
+| `dsh-synap-1.2.0-rc.13.tgz` | 成员安装的插件。首次分发保留 tgz |
+| `synap-updates-1.2.0-rc.13.zip` | 可选。反代的独立静态目录，仅含签名清单与哈希命名的 tgz |
+| `synap-source-1.2.0-rc.13.zip` | 开发者。源码构建与测试见 `AGENTS.md` |
+| `synap-pilot-1.2.0-rc.13.zip` | 可选试用评估。不得把真实会话放入分发目录 |
 
 下面的目录与域名均为示例。用服务账号创建和持有数据目录及归档目录，确保仅该账号和受信任管理员可读写。程序不需要写入自身版本目录。两种数据库路线都需要持久化这两个目录，保持归档独立于数据库备份。
 
@@ -203,27 +242,27 @@ node dist/server/doctor.js --url https://synap.internal --team 1234abcd --update
 ```powershell
 $cli = Join-Path $env:LOCALAPPDATA 'Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
 if (!(Test-Path -LiteralPath $cli)) { throw '请先确认桌面版 DSH 实际安装目录' }
-$pkg = (Resolve-Path -LiteralPath '.\dsh-synap-1.2.0-rc.12.tgz' -ErrorAction Stop).Path
+$pkg = (Resolve-Path -LiteralPath '.\dsh-synap-1.2.0-rc.13.tgz' -ErrorAction Stop).Path
 & $cli plugin --profile desktop add $pkg --offline
 if ($LASTEXITCODE -ne 0) { throw '插件安装失败，请按部署指南第 7 节排查' }
 ```
 
-安装命令退出 0 后重新打开桌面端，在插件管理中确认 `dsh-synap 1.2.0-rc.12`。升级或回退时使用相同入口和已校验的目标包。勿将 `web` 配置当作 `desktop` 使用。
+安装命令退出 0 后重新打开桌面端，在插件管理中确认 `dsh-synap 1.2.0-rc.13`。升级或回退时使用相同入口和已校验的目标包。勿将 `web` 配置当作 `desktop` 使用。
 
 6. 在“我的知识 → 团队服务”检查连接。如果公司配置的域名与包内预设不同，填一个内网 HTTPS 根地址，点击“测试连接”，核对库编号后“保存并应用”。已保存的地址优先于 `SYNAP_URL` 和包内预设。推送、回流、MCP、更新共用此地址。插件显示 6 个只读工具，必要时重新发现并开新会话。首次连接会补推符合条件的本机积压，切库或复制历史方法须由负责人决定。不要为通过检查更改库编号。
 7. 经授权后，在隔离试用库让 A 完成可验证的对照，检查已推送回执。在 B 新会话用中文同义表达提问，检查实际召回与步骤。无需读取个人对话的场景可只做第 3 步协议验收，记录“未验证真实提取与跨成员复用”。
 
-### RC7 查看个人知识与图谱
+### RC13 查看个人知识与团队图谱
 
-**在 DSH 里查看提取结果**　打开 Synap，四张统计卡下方有「我的知识」和「知识图谱」。在「我的知识」搜索中英文术语或核验动作，按类型筛选并点选一条。切换到「知识图谱」查看它的概念、前提、操作、核验与反例。点选带 ↗ 的节点，再点「沿关系查看」可打开关联知识。返回时保留原筛选。
+**在 DSH 中查看知识**　「我的知识」按名称、条件和操作查看自己的记录、来源和流程详情。「团队知识图谱」只读取当前连接的团队服务。成员看到同一团队库的可见知识，个人草稿、未推送记录、本机实例和会话短码均不进入图谱。切换团队服务、断网或服务版本过旧时，旧图不再显示。
 
-图谱只显示当前知识库下本机沉淀的内容。实线表示记录中已有的结构或明确引用，虚线表示待核实的用法或关联。两者都不授予操作权限。实例默认显示为「对象 1」等编号。主动点「查看本机称呼」后，插件仅在原会话仍可核对时短暂显示对应称呼。团队服务离线也能浏览。
+在团队图谱中输入可共享的简短术语，按 Enter 定位。拖动画布或节点，滚轮缩放，点击百分比复位。选中节点看关联方向、范围和来源修订。双击节点或选择「从此处展开」浏览相邻关系，再用「上一步」或「全网」返回。虚线表示待核验的关联。术语、角色和核验项可以连接多条知识，不能据此推断同一实例、操作顺序、执行权限或验收结果。
 
 升级后先完全退出并重新打开 DSH，检查两处入口。「已沉淀知识」为 0 时，点「查看处理记录」，先核对自动提取开关、是否有已完成轮次和最近的跳过或失败原因。有摘要但没有可画的关系时，可用「查找有关系的知识」筛选结构化记录。插件不会从摘要猜测连线。若已确认本机有数据却为空，先核对运行中的 DSH 配置与 `SYNAP_HOME` 指向的库，勿新建或清空个人库。
 
-本次浏览功能只依赖本地引擎，无需更改 MCP 或新增团队表。按原流程同版本分发即可。RC6 已有数据可直接阅读。更早版本若缺少可复核的对象配对，仍可阅读已有摘要。
+个人列表依赖本机引擎。团队图谱依赖 RC13 及以上的团队端。若个人库中有记录但图谱为空，请核对团队编号、推送状态和反代的图谱接口。只有摘要时可以查到摘要，系统不会擅自推断它与其他记录的依赖关系。
 
-### 1.2.0-rc.12 空闲提取排查
+### 1.2.0-rc.13 空闲提取排查
 
 1. 插件升级后完全退出 DSH 再打开，核对插件版本与自动提取开关。在 DSH 确认可用的默认模型。站点负责指定允许使用的模型端点，纯内网安装应在 DSH 选择内网模型。此设置独立于知识服务地址。
 2. 结束一轮普通测试对话，等待宿主空闲。打开「我的处理记录 → 最近会话分析」并刷新。核对最近处理时间、轮次、跳过原因和近 24 小时可用调用。没有候选也应能看到符合范围的已处理会话。
@@ -252,7 +291,7 @@ if ($LASTEXITCODE -ne 0) { throw '插件安装失败，请按部署指南第 7 �
 - 语义检索需要 `SYNAP_EMBED_URL`、`SYNAP_EMBED_MODEL` 和实际维度 `SYNAP_EMBED_DIM`，可选 `SYNAP_EMBED_KEY`。选择支持中文技术语义的内网模型。保持名字更换权重时递增 `SYNAP_EMBED_VERSION`。首次启动会逐批建立索引，模型未就绪时仍保留关键词和显式关系。
 - 修改后重启服务，再做第 4 节。分别检查实际调用记录与向量索引状态，不能仅凭配置成功断言模型有效。模型服务只允许内网，限制服务进程的网络出口。
 
-### 1.2.0-rc.12 巡检与纠错
+### 1.2.0-rc.13 巡检与纠错
 
 RC3 增加声明复核记录和依赖查询。先升级备份副本并检查原库编号，随后升级服务和插件。`synap_review` 是 DSH 本地工具，MCP 仍有六个只读工具。未配置服务端模型时跳过语义巡检，结构冲突、撤回和基于现有声明生成候选仍可工作。
 
@@ -261,8 +300,9 @@ RC3 增加声明复核记录和依赖查询。先升级备份副本并检查原�
 | 参数 | 默认值 | 作用 |
 | --- | --- | --- |
 | `SYNAP_REVIEW_MS` | 60000 | 巡检间隔，单位毫秒。探索最多每分钟调度一次 |
-| `SYNAP_REVIEW_BATCH` | 8 | 单轮治理名额，1 至 100。候选巡检、探索和声明一致性巡检各最多占一个名额，余量用于现有方法复审 |
+| `SYNAP_REVIEW_BATCH` | 8 | 单轮治理名额，1 至 100。候选巡检、探索、声明一致性与同名审核各最多占一个名额，余量用于现有方法复审 |
 | `SYNAP_LEAD_REVIEWS_DAILY` | 16 | 滚动 24 小时候选巡检上限，最大 100。每分钟最多一条，失败占名额。0 暂停自动巡检，不影响入库与查询 |
+| `SYNAP_SENSE_REVIEWS_DAILY` | 16 | 过去 24 小时的同名审核名额，0 关闭，最多 100。需要服务端 Agent。运行中与失败计入预算 |
 | `SYNAP_CLAIM_REVIEWS_DAILY` | 16 | RC3 的滚动 24 小时声明配对复核上限，最大 100。需要服务端内网 Agent。0 暂停新增配对复核 |
 | `SYNAP_EXPLORE_DAILY` | 4 | 滚动 24 小时最多新增的对照或设想数，上限 100。0 停止新增，已有对照仍按期失效 |
 

@@ -1,5 +1,6 @@
 import { personalChecks } from '../client/concepts.js'
 import { explore, libraryRequest, namesRequest } from '../client/explorer.js'
+import { networkQuery } from '../shared/network.js'
 import {
   comparisonSchema,
   learnArgs,
@@ -673,6 +674,7 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
   const request = z.discriminatedUnion('op', [
     ...commands,
     libraryRequest,
+    z.strictObject({ op: z.literal('network'), query: networkQuery }),
     namesRequest,
     z.strictObject({ op: z.literal('previewReplay') }),
     z.strictObject({ op: z.literal('queueReplay'), ticket: z.uuid() }),
@@ -707,6 +709,13 @@ export function attach(ctx: Host, dir: string, url: string, key?: string) {
         if (a.op === 'queueReplay') {
           history.queueReplay(a.ticket)
           schedule(100)
+        }
+        if (a.op === 'network') {
+          const owner = connection.sync
+          if (connection.status().switching) throw Error('switching libraries')
+          const graph = await owner.network(a.query, req.signal)
+          if (closed || owner !== connection.sync || connection.status().switching) throw Error('stale graph')
+          return Response.json(graph, { headers: { 'Cache-Control': 'no-store' } })
         }
         if (a.op === 'library')
           return Response.json(explore(local, a), { headers: { 'Cache-Control': 'no-store' } })

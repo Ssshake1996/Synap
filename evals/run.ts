@@ -29,7 +29,7 @@ export async function evaluate(extract: Extract = offline) {
       (k) =>
         ids.includes(k) ||
         discoveryIds.has(k) ||
-        ['wf-sequence', 'wf-temporal', 'wf-composition', 'concept-index'].includes(k) ||
+        ['wf-sequence', 'wf-temporal', 'wf-composition', 'concept-index', 'concept-merge'].includes(k) ||
         ['casual', 'reordered', 'mixed', 'ellipsis', 'english', 'method', 'alias', 'correction'].some(
           (x) => k === 'talk-' + x,
         ) ||

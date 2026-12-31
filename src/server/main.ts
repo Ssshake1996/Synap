@@ -4,6 +4,7 @@ import { embeddingProvider } from './embedding.js'
 import { Catalog } from './catalog.js'
 import { httpServer } from './http.js'
 import { reviewLeads } from './leads.js'
+import { reviewSenses } from './senses.js'
 import { compareDeclarations } from './claim-patrol.js'
 import { blindProposal } from './explore.js'
 import { maintain } from './evolve.js'
@@ -69,6 +70,8 @@ const audit = agent && auditWithModel(agent.url, agent.model, agent.key)
 const blind = agent ? blindProposal(agent.url, agent.model, agent.key) : undefined
 const compare = agent && compareDeclarations(agent.url, agent.model, agent.key)
 const inspectLead = agent && reviewLeads(agent.url, agent.model, agent.key)
+const inspectSense = agent && reviewSenses(agent.url, agent.model, agent.key)
+const senseBudget = Number(env.SYNAP_SENSE_REVIEWS_DAILY ?? 16)
 const leadBudget = Number(env.SYNAP_LEAD_REVIEWS_DAILY ?? 16)
 const reviews = Number(env.SYNAP_CLAIM_REVIEWS_DAILY ?? 16)
 const daily = Number(env.SYNAP_EXPLORE_DAILY ?? 4)
@@ -81,6 +84,7 @@ repeat(async () => {
     reserved += await db.claims.leads.run(leadBudget, inspectLead)
     if (batch > reserved) reserved += await db.claims.explore.run(daily, blind)
     if (compare && batch > reserved) reserved += await db.claims.patrol.run(reviews, compare)
+    if (inspectSense && batch > reserved) reserved += await db.claims.senses.run(senseBudget, inspectSense)
   }
   if (audit && batch > reserved) await maintain(db, audit, batch - reserved)
 }, interval)

@@ -7,7 +7,80 @@ window.__ModuleLoader__.load({
       NS = 'synap'
     const zh = {
       sxMine: '我的知识',
-      sxGraph: '知识图谱',
+      netHome: '全网',
+      netFind: '搜索团队术语',
+      netLocate: '定位',
+      netExpand: '从此处展开',
+      netBack: '上一步',
+      netNodes: '节点',
+      netEdges: '关系',
+      netShown: '当前显示',
+      netZoomIn: '放大',
+      netZoomOut: '缩小',
+      netFit: '适应画布',
+      netHelp: '拖动画布或节点，滚轮缩放，双击节点展开。',
+      netWaiting: '正在读取团队图谱…',
+      netUnreachable: '团队图谱暂时不可用',
+      netOffline: '请检查团队服务连接。本机提取和个人知识仍可使用。',
+      netUpgrade: '团队服务需要升级',
+      netUpgradeHint: '请将当前连接的团队服务升级至 RC13 或更高版本。',
+      netChanged: '这个节点已更新或撤回',
+      netHint: '这里只展示当前团队库中可见的知识。',
+      netEmpty: '团队库暂时没有可见的知识',
+      netNone: '团队库中没有找到匹配节点',
+      netInvalid: '请输入可共享的简短术语，避免地址、账号或命令。',
+      netConcept: '概念与释义',
+      netUse: '用法与流程',
+      netMethod: '方法与规则',
+      netEvidence: '核验与角色',
+      netCounter: '反例',
+      netDashed: '虚线表示待核验的关联',
+      netNeighbors: '相邻关系',
+      netHistory: '原始修订',
+      netSources: '条记录',
+      netLimited: '仅展示前六条来源',
+      netNoEdge: '暂无有依据的关联',
+      netNoRecord: '沿相邻关系查看来源',
+      netOnly: '节点和连线用于查找依据。核验项相同不代表核验结果相同。',
+      netSame: '已审核同义',
+      netDistinct: '同名异义',
+      netUncertain: '含义待核对',
+      netSplit: '已拆分',
+      netMixed: '同名索引',
+      netPending: '待审核',
+      netRelation: '关联类型',
+      netOpread: '读取',
+      netOpcreate: '创建',
+      netOpchange: '变更',
+      netOpremove: '移除',
+      netOptest: '测试',
+      netOprun: '执行',
+      netOpbatch: '批量',
+      netRead: '已发布',
+      netNear: '邻域',
+      netMore: '展开查看其他关系',
+      netTeam: '团队库',
+      netCount: '全库',
+      netKeyword: '仅提交可共享术语',
+      netMeaning: '释义',
+      netCheck: '核验项',
+      netRole: '操作角色',
+      netRefers: '明确引用',
+      netNames: '术语用法',
+      netTarget: '操作对象',
+      netFlow: '操作流程',
+      netCompare: '候选衔接',
+      netOpposes: '反证',
+      netRequires: '依赖',
+      netAlternative: '替代方案',
+      netRoutes_to: '条件转向',
+      netVerifies: '验证',
+      netConflicts: '冲突',
+      netParallel: '并行',
+      netMentions: '涉及对象',
+      netEquivalence: '同义关联',
+      netUsage: '用法',
+      sxGraph: '团队知识图谱',
       sxSearch: '搜索概念、方法和核验条件',
       sxFilter: '知识类型',
       sxAll: '全部类型',
@@ -81,7 +154,7 @@ window.__ModuleLoader__.load({
       sxOneConcept: '个概念',
       sxLastState: '最近来源',
       sxSenses: '同名记录',
-      sxAmbiguity: '有多条释义，请按适用范围核对。图谱仅显示选中记录的关系。',
+      sxAmbiguity: '有多条释义，请按适用范围核对。',
       sxMatchSource: '当前记录的来源',
       sxUsageOnly: '未给出释义',
       sxSelection: '当前记录',
@@ -425,7 +498,80 @@ window.__ModuleLoader__.load({
     }
     const en = {
       sxMine: 'My knowledge',
-      sxGraph: 'Knowledge graph',
+      netHome: 'Overview',
+      netFind: 'Search shared terms',
+      netLocate: 'Locate',
+      netExpand: 'Explore from here',
+      netBack: 'Back',
+      netNodes: 'nodes',
+      netEdges: 'links',
+      netShown: 'In view',
+      netZoomIn: 'Zoom in',
+      netZoomOut: 'Zoom out',
+      netFit: 'Fit to view',
+      netHelp: 'Drag to move, scroll to zoom, double-click to expand.',
+      netWaiting: 'Loading team graph…',
+      netUnreachable: 'Team graph unavailable',
+      netOffline: 'Check your team service connection. Local extraction and personal knowledge are still available.',
+      netUpgrade: 'Upgrade your team service',
+      netUpgradeHint: 'Update the connected team service to RC13 or later.',
+      netChanged: 'This node has changed or was withdrawn',
+      netHint: 'Only visible knowledge from the connected team library is shown.',
+      netEmpty: 'No visible team knowledge yet',
+      netNone: 'No matching team nodes',
+      netInvalid: 'Enter a short shared term without addresses, account details or commands.',
+      netConcept: 'Concepts',
+      netUse: 'Usage and flows',
+      netMethod: 'Methods and rules',
+      netEvidence: 'Checks and roles',
+      netCounter: 'Counterexamples',
+      netDashed: 'Dashed links need verification',
+      netNeighbors: 'Connections',
+      netHistory: 'Source revisions',
+      netSources: 'records',
+      netLimited: 'First six sources shown',
+      netNoEdge: 'No supported connections yet',
+      netNoRecord: 'Follow a connection to see its source',
+      netOnly: 'Links are for exploration. The same check does not mean the same outcome.',
+      netSame: 'Same meaning reviewed',
+      netDistinct: 'Distinct meaning',
+      netUncertain: 'Ambiguous',
+      netSplit: 'Separated',
+      netMixed: 'Name index',
+      netPending: 'Awaiting review',
+      netRelation: 'Relationship',
+      netOpread: 'read',
+      netOpcreate: 'create',
+      netOpchange: 'change',
+      netOpremove: 'remove',
+      netOptest: 'test',
+      netOprun: 'run',
+      netOpbatch: 'batch',
+      netRead: 'Published',
+      netNear: 'Neighborhood',
+      netMore: 'Explore to see more links',
+      netTeam: 'Team library',
+      netCount: 'All',
+      netKeyword: 'Search shared terms only',
+      netMeaning: 'Meaning',
+      netCheck: 'Check',
+      netRole: 'Role',
+      netRefers: 'Reference',
+      netNames: 'Usage',
+      netTarget: 'Target',
+      netFlow: 'Workflow',
+      netCompare: 'Potential transition',
+      netOpposes: 'Opposition',
+      netRequires: 'Requires',
+      netAlternative: 'Alternative',
+      netRoutes_to: 'Conditional route',
+      netVerifies: 'Verifies',
+      netConflicts: 'Conflict',
+      netParallel: 'Parallel',
+      netMentions: 'Subject',
+      netEquivalence: 'Reviewed meaning',
+      netUsage: 'Usage',
+      sxGraph: 'Team knowledge graph',
       sxSearch: 'Search concepts, methods and checks',
       sxFilter: 'Knowledge type',
       sxAll: 'All types',
@@ -500,7 +646,7 @@ window.__ModuleLoader__.load({
       sxOneConcept: 'concept',
       sxLastState: 'Latest source',
       sxSenses: 'Records by name',
-      sxAmbiguity: 'Multiple definitions. Check the scope. The graph follows the selected record.',
+      sxAmbiguity: 'Multiple definitions. Check the scope.',
       sxMatchSource: 'Sources for this record',
       sxUsageOnly: 'Meaning unspecified',
       sxSelection: 'Selected record',
@@ -1027,7 +1173,7 @@ window.__ModuleLoader__.load({
 .synap .synap-wrap{max-width:1220px;padding-inline:clamp(15px,3.8cqw,46px)}
 .synap .synap-metrics{margin-block:19px 12px}
 .synap .synap-controls{margin-block:10px 19px}
-.synap .sx-nav,.synap .sx-button,.synap .sx-chip,.synap .sx-tags,.synap .sx-between,.synap .sx-meta,.synap .sx-filters,.synap .sx-selected,.synap .sx-pair{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.synap .sx-nav,.synap .sx-button,.synap .sx-chip,.synap .sx-tags,.synap .sx-between,.synap .sx-meta,.synap .sx-filters,.synap .sx-pair{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .synap .sx-nav{border-bottom:1px solid var(--stroke);gap:22px;margin:6px 0 16px}
 .synap .sx-nav button.sx-button{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:5px 2px 10px;border:none;border-radius:0;color:var(--sub);font-weight:600}
 .synap .sx-nav button[aria-pressed=true]{box-shadow:0 2px var(--sp-green);color:var(--sp-green)}
@@ -1039,14 +1185,14 @@ window.__ModuleLoader__.load({
 .synap .sx-search{display:flex;align-items:center;flex:1 1 155px;min-width:0;border:1px solid var(--stroke);border-radius:9px;padding-left:12px;color:var(--sub)}
 .synap .sx-search input{height:37px;min-width:0;width:100%;border:0;padding:6px 10px;background:none;font-size:13px}
 .synap .sx-search:focus-within{border-color:var(--sp-green)}
-.synap .sx-between,.synap .sx-selected{justify-content:space-between}
+.synap .sx-between{justify-content:space-between}
 .synap .sx-work{display:grid;grid-template-columns:clamp(215px,27cqw,310px) minmax(0,1fr);gap:18px;align-items:start;min-height:250px}
 .synap .sx-rail{min-width:0}
 .synap .sx-choices{display:grid;gap:7px;max-height:558px;overflow:auto;scrollbar-width:thin;padding:3px;margin:-3px}
 .synap button.sx-item{display:grid;text-align:start;line-height:1.45;gap:6px;border:1px solid var(--stroke);padding:13px 14px;border-radius:12px;width:100%;min-width:0}
 .synap button.sx-item[aria-pressed=true]{border-color:color-mix(in srgb,var(--sp-green) 56%,transparent);background:color-mix(in srgb,var(--sp-green) 7%,transparent)}
 .synap .sx-item small{font-size:11px;font-variant-numeric:tabular-nums}
-.synap .sx-item strong,.synap .sx-preview,.synap .sx-node b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;min-width:0}
+.synap .sx-item strong,.synap .sx-preview{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;min-width:0}
 .synap .sx-item strong{font-weight:600}
 .synap .sx-item .sx-preview{color:var(--sub);font-size:12px;-webkit-line-clamp:1}
 .synap .sx-content{container:sxView / inline-size;min-width:0;border:1px solid var(--stroke);border-radius:14px;overflow-wrap:anywhere;padding:clamp(14px,2cqw,24px);scroll-margin:14px}
@@ -1090,8 +1236,7 @@ window.__ModuleLoader__.load({
 .synap .sx-pairs strong{display:inline-flex;gap:7px;align-items:center}
 .synap .sx-pair{font-size:13px}
 .synap .sx-pair span{background:var(--sp-soft);border:1px solid var(--sp-rule);border-radius:7px;padding:5px 12px}
-.synap .sx-pairs small,.synap .sx-links small,.synap .sx-selected small{font-size:12px}
-.synap .sx-plot{margin-top:18px;border:1px solid var(--sp-rule);border-radius:12px;overflow:hidden}
+.synap .sx-pairs small,.synap .sx-links small{font-size:12px}
 .synap div.sx-flow{margin-top:16px;overflow-wrap:anywhere;font-size:13px}
 .synap .sx-flow small{color:var(--sub);font-size:12px}
 .synap .sx-flow ol{list-style:none;margin:14px 0;padding:0}
@@ -1107,28 +1252,53 @@ window.__ModuleLoader__.load({
 .synap .sx-flow button{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:var(--sp-green);font-size:12px;min-width:0;max-width:100%;background:color-mix(in srgb,currentColor 6%,transparent);border:1px solid transparent;border-radius:7px;padding:5px 8px;cursor:pointer}
 .synap .sx-flow button:hover,.synap .sx-flow button:focus-visible{outline:1px solid currentColor}
 .synap .sx-flow .sx-flow-note{margin-top:10px;padding:12px;border-radius:10px;background:color-mix(in srgb,var(--sp-green) 6%,transparent)}
-.synap .sx-legend{padding:11px 14px;font-size:13px;font-weight:550;border-bottom:1px solid var(--sp-rule)}
-.synap .sx-legend>span,.synap .sx-legend small{display:inline-flex;align-items:center;gap:7px}
-.synap .sx-legend small{font-size:12px;font-weight:400}
-.synap .sx-solid,.synap .sx-dashed{width:18px;border-top:2px solid var(--sub)}.synap .sx-dashed{border-top-style:dashed}
-.synap .sx-canvas{position:relative;background-color:light-dark(#f7faf9,#181f20);background-image:radial-gradient(color-mix(in srgb,currentColor 11%,transparent) .8px, transparent .9px);background-size:15px 15px}
-.synap .sx-canvas>svg{position:absolute;inset:0;width:100%;height:100%;color:light-dark(#8ca39f,#718784)}
-.synap .sx-canvas .is-active{color:var(--sp-green)}
-.synap .sx-canvas .sx-node,.synap .sx-edge{position:absolute;transform:translate(-50%,-50%)}
-.synap button.sx-node{border:1px solid color-mix(in srgb,var(--leaf) 34%,transparent);background:light-dark(#fff,#242b2e);border-radius:11px;line-height:1.45;display:grid;gap:5px;align-content:center;text-align:start;min-width:0;box-shadow:0 2px 4px #13384708,0 6px 15px #13384706;padding:10px 11px}
-.synap .sx-canvas .sx-node{width:25.2%;min-height:76px}
-.synap .sx-node span{display:flex;align-items:center;gap:5px;color:var(--leaf);font-size:11px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.synap .sx-node b{font-size:13px;line-height:1.4;font-weight:600}
-.synap .sx-node:hover,.synap .sx-node[aria-pressed=true]{border-color:var(--leaf);box-shadow:0 0 0 3px color-mix(in srgb,var(--leaf) 10%,transparent)}
-.synap button.sx-core{background:light-dark(#0b6456,#174e45);color:#fff;border-color:#106451;--leaf:#cbfbec}
-.synap .sx-canvas .sx-core{width:23.6%}
-.synap .sx-core b{font-size:15px}
-.synap .sx-edge{font-size:11px;line-height:1.25;color:light-dark(#496763,#bcd4cd);max-width:10.2%;padding:3px 4px;overflow:hidden;text-align:center;overflow-wrap:anywhere;border-radius:5px;background:light-dark(#f7faf9,#181f20);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
-.synap .sx-selected{border-top:1px solid var(--sp-rule);font-size:13px;padding:12px 15px;line-height:1.55}
-.synap .sx-selected>div{flex:1 1 185px}
-.synap .sx-selected strong{color:var(--sp-green);font-size:12px}
-.synap .sx-selected p{margin:3px 0}
-.synap .sx-tree{display:none}
+.synap .sn-network{margin:16px 0;min-width:0}
+.synap .sn-bar,.synap .sn-foot,.synap .sn-legend,.synap .sn-meta{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.synap .sn-bar{margin:0 0 14px}
+.synap .sn-bar form{flex:1 1 250px;min-width:0;max-width:460px;margin:0;margin-right:auto;font-size:13px}
+.synap .sn-bar form input{height:36px}
+.synap .sn-bar .sx-search{flex:1 1 120px}
+.synap .sn-bar .sx-button,.synap .sn-inspector .sx-button{display:inline-flex;align-items:center}
+.synap .sn-frame{display:grid;grid-template-columns:minmax(0,1fr) clamp(235px,24cqw,305px);border:1px solid var(--stroke);border-radius:15px;overflow:hidden}
+.synap .sn-map{display:flex;flex-direction:column;min-width:0}
+.synap .sn-legend,.synap .sn-foot{padding:13px 16px;font-size:12px;gap:9px 17px;line-height:1.45}
+.synap .sn-legend{border-bottom:1px solid var(--sp-rule)}
+.synap .sn-foot{border-top:1px solid var(--sp-rule);justify-content:space-between;flex:auto}
+.synap .sn-network small{font-size:12px;line-height:1.55}
+.synap .sn-chart small,.synap .sn-foot small{font-size:11px}
+.synap .sn-foot .sp-pages{margin:0}
+.synap .sn-stage{background:radial-gradient(circle,light-dark(#dae4ea,#364047) .75px,transparent .95px) 0 0/18px 18px,light-dark(#f8fbfc,#181e24);position:relative;overflow:hidden}
+.synap .sn-stage>svg{display:block;touch-action:none;width:100%;height:554px;cursor:grab;user-select:none}
+.synap .sn-stage>svg:active{cursor:grabbing}
+.synap .sn-lines line{stroke:light-dark(#97b0bd,#587786);stroke-width:1.25;opacity:.64}
+.synap .sn-lines .is-hot{stroke:var(--sp-green);stroke-width:2;opacity:.95}
+.synap .sn-lines .is-warn{stroke:light-dark(#c5574c,#f4897a)}
+.synap .sn-point{cursor:pointer;outline:none}
+.synap .sn-tone-0{--sn-color:light-dark(#166fbe,#6bb8ff)}
+.synap .sn-tone-1{--sn-color:light-dark(#06816b,#45d6ad)}
+.synap .sn-tone-2{--sn-color:light-dark(#7558c6,#b39afe)}
+.synap .sn-tone-3{--sn-color:light-dark(#b47317,#eeb85e)}
+.synap .sn-tone-4{--sn-color:light-dark(#cc4a3c,#ff8f7a)}
+.synap .sn-dot{fill:var(--sn-color);stroke:light-dark(white,#202830);stroke-width:1.8}
+.synap .sn-halo{fill:var(--sn-color);fill-opacity:.09}
+.synap .sn-point:focus-visible .sn-halo,.synap .sn-point:hover .sn-halo,.synap .sn-point.is-hot .sn-halo{fill-opacity:.22;stroke:var(--sn-color);stroke-width:1.5}
+.synap .sn-labels{pointer-events:none;font-size:12px;font-weight:530;paint-order:stroke;stroke:light-dark(#f8fbfc,#181e24);stroke-linejoin:round;stroke-width:4px;fill:light-dark(#243f51,#d3e4ee)}
+.synap .sn-labels .is-hot{font-weight:700;font-size:13px;fill:var(--sp-green)}
+.synap .sn-zoom{position:absolute;right:13px;bottom:13px;display:flex;align-items:center;overflow:hidden;border:1px solid var(--stroke);border-radius:9px;background:light-dark(white,#242b32);box-shadow:0 2px 7px #112e4312}
+.synap .sn-zoom button{border:0;min-width:32px;min-height:31px;padding:0 7px;border-radius:0;font-size:17px;color:inherit}
+.synap .sn-zoom button:nth-child(2){font-size:12px;min-width:52px;border-inline:1px solid var(--sp-rule)}
+.synap .sn-inspector{padding:18px;min-width:0;overflow-wrap:anywhere;line-height:1.6;border-left:1px solid var(--stroke);max-height:650px;overflow:auto;scrollbar-width:thin}
+.synap .sn-inspector h2{font-size:19px;margin:7px 0 13px;line-height:1.4}
+.synap .sn-inspector i,.synap .sn-legend i{display:inline-block;width:9px;height:9px;background:var(--sn-color);border-radius:50%;flex:none}
+.synap .sn-legend i{margin-right:6px}
+.synap .sn-meta{font-size:12px;color:var(--sn-color);font-weight:600;gap:7px}
+.synap .sn-meta span{color:var(--sp-green);border:1px solid var(--stroke);border-radius:6px;padding:2px 7px;margin-left:auto}
+.synap .sn-sources,.synap .sn-neighbors{display:grid;gap:9px;font-size:13px;margin:18px 0}
+.synap .sn-sources>div{background:var(--sp-soft);border-radius:9px;padding:9px 11px}
+.synap .sn-sources p{margin:3px 0}
+.synap .sn-neighbors button{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:8px;align-items:center;text-align:start;line-height:1.5;padding:7px 9px;font-size:13px}
+.synap .sn-neighbors button small{font-size:11px}
+@container (max-width:750px){.synap .sn-frame{grid-template-columns:minmax(0,1fr)}.synap .sn-inspector{border:0;border-top:1px solid var(--stroke);max-height:unset}}
 .synap .sx-explorer .synap-empty{padding:26px 16px;border:1px dashed var(--stroke);border-radius:12px;background:var(--sp-soft)}
 .synap .sx-explorer .synap-empty button{margin:13px auto 0}
 @container (max-width:785px){
@@ -1139,14 +1309,7 @@ window.__ModuleLoader__.load({
 .synap .sx-filters small{display:none}
 }
 @container sxView (max-width:505px){
-.synap .sx-canvas{display:none}
-.synap .sx-tree{display:grid;gap:8px;padding:14px;background:var(--sp-soft)}
-.synap .sx-tree>div{display:grid;grid-template-columns:30% minmax(0,1fr);align-items:center;gap:8px}
-.synap .sx-tree small{font-size:11px;color:var(--sp-green);padding:4px 0 4px 8px;border-left:2px solid var(--sp-green)}
-.synap .sx-tree .sx-tentative small{border-left-style:dashed}
-.synap .sx-tree .sx-core{width:100%}
 .synap .sx-field{gap:3px;grid-template-columns:minmax(0,1fr)}
-.synap .sx-node b{font-size:12px}
 }
 `
     const glyphs = {
@@ -2001,7 +2164,7 @@ window.__ModuleLoader__.load({
               h('dd', null, value),
             )
           : null
-      function Workflow({ flow: f, graph }) {
+      function Workflow({ flow: f }) {
         const nodes = R.useRef([])
         const mismatch = f.links.some((e) => e.result === 'different')
         const uncertain = f.partial || f.links.some((e) => e.result === 'unknown')
@@ -2078,8 +2241,7 @@ window.__ModuleLoader__.load({
                     ),
                   ),
                   h('code', null, s.template),
-                  !graph &&
-                    s.inputs.length > 0 &&
+                  s.inputs.length > 0 &&
                     h('small', null, t('sxArguments') + ' · ' + s.inputs.join(', ')),
                   s.outputs.length > 0 && h('small', null, t('sxReturns') + ' · ' + s.outputs.join(', ')),
                   !!links.length &&
@@ -2203,191 +2365,540 @@ window.__ModuleLoader__.load({
             ),
         )
       }
-      function graphLeaves(d) {
-        const out = [],
-          u = d.usage,
-          c = d.claim,
-          m = d.method
-        const add = (
-          edge,
-          label,
-          value,
-          tone = 'concept',
-          pending = false,
-          incoming = false,
-          link = null,
-        ) => {
-          if (value) out.push({ edge, label, value, tone, pending, incoming, link })
-        }
-        if (d.discovery) {
-          const item = d.discovery
-          add(t('sxDefined'), t('sxMeaning'), item.meaning, 'concept', true)
-          add(t('sxconditional'), t('sxconditional'), item.detail?.condition, 'rule', true, true)
-          add(t('sxAction'), t('sxAction'), item.detail?.operation, 'usage', true)
-          add(t('sxCheck'), t('sxCheck'), item.detail?.verify, 'method', true)
-          if (item.guard !== item.detail?.verify)
-            add(t('sxGuard'), t('sxGuard'), item.guard, 'counterexample', true)
-        } else if (u) {
-          if (u.term && !d.links.some((x) => x.relation === 'names'))
-            add(t('sxTerm'), t('sxTerm'), d.term, 'concept', true)
-          add(u.action, t('sxTarget'), u.peer, 'usage', true)
-          add(t('sxTrigger'), t('sxBefore'), t('sx' + u.need), 'concept', true, true)
-          add(t('sxCheck'), t('sx' + u.offers), u.check, 'method', true)
-          add(t('sxGuard'), t('sxGuard'), u.guard, 'counterexample', true)
-        } else if (c) {
-          add(c.predicate, c.kind === 'definition' ? t('sxDefined') : t('sxClaim'), c.value, 'concept')
-          add(t('sxconditional'), t('sxconditional'), c.condition, 'rule', false, true)
-          for (const term of c.related)
-            if (term !== c.value && !d.links.some((x) => x.title === term)) add(t('sxRef'), t('sxRef'), term)
-        } else if (m) {
-          add(t('sxBefore'), t('sxBefore'), m.requires.join(' · '), 'concept', false, true)
-          add(t('sxPart'), t('sxPart'), m.steps.join(' → '), 'method')
-          add(t('sxBranch'), t('sxBranch'), m.branches.join(' · '), 'usage')
-          add(t('verify'), t('verify'), m.verify, 'method')
-          add(t('sxStop'), t('sxStop'), m.stop, 'counterexample')
-          add(t('counter'), t('counter'), m.counterexample, 'counterexample')
-        }
-        for (const x of d.links)
-          add(linkName(x), kindName(x.kind), x.title, x.kind, x.relation !== 'refers', x.incoming, x.id)
-        return out
+      const netKinds = {
+        concept: 0,
+        meaning: 0,
+        usage: 1,
+        flow: 1,
+        method: 2,
+        rule: 2,
+        decision: 2,
+        hypothesis: 2,
+        role: 3,
+        check: 3,
+        counterexample: 4,
       }
-      function Graph({ detail: d, jump, find }) {
-        const [active, pick] = R.useState(-1)
-        const leaves = graphLeaves(d),
-          n = leaves.length
-        if (!n) return empty('sxNoRelations', 'sxNoData', sxButton(t('sxFindRelated'), 'related', find))
-        const current = leaves[active]
-        const center = { label: kindName(d.kind), value: d.usage?.role || d.title, tone: d.kind }
-        const height = Math.max(252, Math.ceil(n / 2) * 104 + 30)
-        const positions = leaves.map((x, i) => {
-          const side = i % 2 === 0 ? 1 : -1,
-            count = side > 0 ? Math.ceil(n / 2) : Math.floor(n / 2)
-          const y = (height * (Math.floor(i / 2) + 0.5)) / count
-          return { x: 50 + side * 34.5, y, side, start: height / 2 + (y / height - 0.5) * 56 }
+      const netLabel = (k) => t('net' + k[0].toUpperCase() + k.slice(1))
+      const netKind = (k) => (['meaning', 'check', 'role'].includes(k) ? netLabel(k) : kindName(k))
+      const netEdge = (k) => (k === 'same' ? t('netEquivalence') : netLabel(k))
+      const netTitle = (n) => n.workflow ? n.workflow.steps.map(s => t('netOp'+s.op)).join(' → ') : n.title
+      const netReview = (x) => (x.review ? netLabel(x.review) : x.kind === 'meaning' ? t('netPending') : '')
+      // Deterministic layout keeps positions stable on refresh. Edges come
+      // exclusively from the team service, never from geometric proximity.
+      function layoutNetwork(data, width, height) {
+        const cells = data.nodes.map((n, i) => {
+          const angle = 2.39996 * i,
+            distance = Math.sqrt(i) * 68
+          return {
+            ...n,
+            x: Math.cos(angle) * distance * 1.3,
+            y: Math.sin(angle) * distance,
+            dx: 0,
+            dy: 0,
+            r: (n.kind === 'concept' ? 10 : 5) + Math.min(9, Math.sqrt(n.degree) * 2),
+          }
         })
-        const pickNode = (node, index, style) =>
-          h(
-            'button',
+        const ids = new Map(cells.map((n, i) => [n.id, i]))
+        const paths = data.edges.map((e) => [ids.get(e.from), ids.get(e.to)])
+        for (let round = 0; round < 300; round++) {
+          const cooling = 1 - round / 310
+          for (let i = 0; i < cells.length; i++) {
+            const a = cells[i]
+            a.dx = -a.x * 0.018
+            a.dy = -a.y * 0.041
+          }
+          for (let i = 0; i < cells.length; i++) {
+            const a = cells[i]
+            for (let j = 0; j < i; j++) {
+              const b = cells[j],
+                x = a.x - b.x,
+                y = a.y - b.y,
+                d = Math.max(1, x * x + y * y)
+              const f = 1480 / d
+              a.dx += x * f
+              a.dy += y * f
+              b.dx -= x * f
+              b.dy -= y * f
+            }
+          }
+          for (const [i, j] of paths) {
+            const a = cells[i],
+              b = cells[j],
+              x = b.x - a.x,
+              y = b.y - a.y
+            const f = 0.015 * Math.hypot(x,y) / 120
+            a.dx += x * f
+            a.dy += y * f
+            b.dx -= x * f
+            b.dy -= y * f
+          }
+          for (const a of cells) {
+            const scale = Math.min(0.85, 17 / Math.max(1, Math.hypot(a.dx, a.dy))) * cooling
+            a.x += a.dx * scale
+            a.y += a.dy * scale
+          }
+        }
+        const ax = cells.map((x) => x.x),
+          ay = cells.map((x) => x.y)
+        const mid = (a) => (Math.max(...a) + Math.min(...a)) / 2
+        const fit = (a, v) => Math.min(1.4, v / Math.max(1, Math.max(...a) - Math.min(...a)))
+        const kx = fit(ax, width - 154),
+          ky = fit(ay, height - 112)
+        const dots = cells.map((n) => ({
+          ...n,
+          x: width / 2 + (n.x - mid(ax)) * kx,
+          y: height / 2 + (n.y - mid(ay)) * ky - 5,
+          r: Math.max(n.kind === 'concept' ? 9 : 5, n.r * Math.min(1, Math.sqrt(36 / cells.length))),
+        }))
+        // Resolve overlaps in screen space after fitting the entire component.
+        const gap = Math.min(72, Math.sqrt(width * height / dots.length) * .73)
+        for (let pass = 0; pass < 32; pass++) {
+          for (let i = 0; i < dots.length; i++) {
+            const a = dots[i]
+            for (let j = 0; j < i; j++) {
+              const b = dots[j], dx = b.x - a.x, dy = b.y - a.y
+              const distance = Math.max(.01, Math.hypot(dx, dy))
+              if (distance >= gap) continue
+              const k = .48 * (gap / distance - 1)
+              a.x -= k * dx
+              a.y -= k * dy
+              b.x += k * dx
+              b.y += k * dy
+            }
+          }
+          for (const a of dots) {
+            a.x = Math.max(42, Math.min(width - 42, a.x))
+            a.y = Math.max(35, Math.min(height - 51, a.y))
+          }
+        }
+        return dots
+      }
+      function NetworkPlot({ data, active, select, expand }) {
+        const box = R.useRef(null),
+          gesture = R.useRef(null),
+          lastTap = R.useRef(null),
+          height = 554
+        const [width, resize] = R.useState(800),
+          [moved, move] = R.useState({}),
+          [pan, setPan] = R.useState({ x: 0, y: 0, k: 1 })
+        R.useEffect(() => {
+          const o = new ResizeObserver(([item]) => resize(Math.max(260, Math.round(item.contentRect.width))))
+          o.observe(box.current)
+          return () => o.disconnect()
+        }, [])
+        const reset = () => {
+          setPan({ x: 0, y: 0, k: 1 })
+          move({})
+        }
+        R.useEffect(reset, [width])
+        const zoom = (factor, x = width / 2, y = height / 2) =>
+          setPan((p) => {
+            const k = Math.min(6, Math.max(0.4, p.k * factor))
+            return { k, x: x - ((x - p.x) * k) / p.k, y: y - ((y - p.y) * k) / p.k }
+          })
+        R.useEffect(() => {
+          const svg = box.current
+          const wheel = (e) => {
+            e.preventDefault()
+            const rect = svg.getBoundingClientRect()
+            zoom(
+              Math.exp(Math.max(-0.32, Math.min(0.32, -e.deltaY * 0.002))),
+              e.clientX - rect.left,
+              e.clientY - rect.top,
+            )
+          }
+          svg.addEventListener('wheel', wheel, { passive: false })
+          return () => svg.removeEventListener('wheel', wheel)
+        }, [width])
+        const layout = R.useMemo(() => layoutNetwork(data, width, height), [data, width])
+        const coords = new Map(
+          layout.map((n) => {
+            const p = moved[n.id] || n
+            return [
+              n.id,
+              { ...n, x: p.x * pan.k + pan.x, y: p.y * pan.k + pan.y, r: n.r * Math.min(1.45, Math.sqrt(pan.k)) },
+            ]
+          }),
+        )
+        R.useEffect(() => {
+          const n = coords.get(active)
+          if (n && (n.x < 24 || n.x > width - 24 || n.y < 24 || n.y > height - 24))
+            setPan(p => ({ ...p, x: p.x + width / 2 - n.x, y: p.y + height / 2 - n.y }))
+        }, [active])
+        const near = new Set([active])
+        const edges = data.edges.map((e) => {
+          const a = coords.get(e.from),
+            b = coords.get(e.to)
+          const lit = active === e.from || active === e.to
+          if (lit) {
+            near.add(e.from)
+            near.add(e.to)
+          }
+          const warn = e.kind === 'conflicts' || e.kind === 'opposes'
+          return h(
+            'line',
             {
-              key: index,
-              type: 'button',
-              className: 'sx-node sx-' + node.tone + (index === -1 ? ' sx-core' : ''),
-              style,
-              'aria-pressed': current ? active === index : index === -1,
-              onClick: () => pick(index),
-              title: node.value,
+              key: e.from + e.to + e.kind,
+              x1: a.x,
+              y1: a.y,
+              x2: b.x,
+              y2: b.y,
+              className: (lit ? 'is-hot ' : '') + (warn ? 'is-warn' : ''),
+              strokeDasharray: e.pending ? '4 4' : undefined,
             },
-            h('span', null, ic(iconFor[node.tone] || 'plan', 14), node.label, node.link && ' ↗'),
-            h('b', null, node.value),
+            h('title', null, a.title + ' → ' + netEdge(e.kind) + ' → ' + b.title),
           )
-        const hasCandidates = leaves.some((x) => x.pending)
+        })
+        const labels = [],
+          bounds = []
+        const sorted = [...coords.values()].sort(
+          (a, b) =>
+            Number(b.id === active) - Number(a.id === active) ||
+            Number(near.has(b.id)) - Number(near.has(a.id)) ||
+            Number(b.kind === 'concept') - Number(a.kind === 'concept') ||
+            b.degree - a.degree,
+        )
+        const circles = sorted.map((n) => {
+          const hot = active === n.id
+          const line = Array.from(netTitle(n))
+          const label = line.length > 13 ? line.slice(0, 12).join('') + '…' : netTitle(n)
+          const w = Array.from(label).reduce((v, c) => v + (/[^\x00-\x7F]/.test(c) ? 13 : 7), 6) / 2
+          const x = Math.max(w + 4, Math.min(n.x, width - w - 4))
+          for (const y of [n.y + n.r + 16, n.y - n.r - 10]) {
+            if (n.x < 0 || n.x > width || n.y < 0 || n.y > height || y < 9 || y > height - 5) continue
+            if (
+              !hot &&
+              (bounds.some((b) => Math.abs(b.x - x) < w + b.w + 3 && Math.abs(b.y - y) < 18) ||
+                sorted.some((a) => a !== n && Math.abs(a.x - x) < w + a.r && Math.abs(a.y - y) < a.r + 8))
+            )
+              continue
+            bounds.push({ x, y, w })
+            labels.push(h('text', { x, y, key: n.id, textAnchor: 'middle', className: hot ? 'is-hot' : '' }, label))
+            break
+          }
+          return h(
+            'g',
+            {
+              key: n.id,
+              className: 'sn-point sn-tone-' + netKinds[n.kind] + (hot ? ' is-hot' : ''),
+              transform: 'translate(' + n.x + ' ' + n.y + ')',
+              role: 'button',
+              tabIndex: 0,
+              'aria-pressed': hot,
+              'aria-label': n.title + ' · ' + netKind(n.kind),
+              'data-id': n.id,
+              onKeyDown: (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  select(n.id)
+                }
+              },
+              onDoubleClick: (e) => e.preventDefault(),
+            },
+            h('title', null, n.title + ' · ' + netKind(n.kind) + ' · ' + n.degree),
+            h('circle', { r: n.r + 6, className: 'sn-halo' }),
+            h('circle', { r: n.r, className: 'sn-dot' }),
+            hot && h('circle', { r: 3.4, fill: 'white' }),
+          )
+        })
+        const down = (e) => {
+          if (e.button !== 0) return
+          const id = e.target.closest('[data-id]')?.dataset.id
+          const item = coords.get(id)
+          gesture.current = { id, item, x: e.clientX, y: e.clientY, pan, drag: false }
+          e.currentTarget.setPointerCapture(e.pointerId)
+        }
+        const drag = (e) => {
+          const g = gesture.current
+          if (!g) return
+          const dx = e.clientX - g.x,
+            dy = e.clientY - g.y
+          if (!g.drag && Math.hypot(dx, dy) < 4) return
+          g.drag = true
+          if (g.item)
+            move((old) => ({
+              ...old,
+              [g.id]: { x: (g.item.x + dx - g.pan.x) / g.pan.k, y: (g.item.y + dy - g.pan.y) / g.pan.k },
+            }))
+          else setPan({ ...g.pan, x: g.pan.x + dx, y: g.pan.y + dy })
+        }
+        const up = (e) => {
+          const g = gesture.current
+          gesture.current = null
+          if (g?.id && !g.drag) {
+            select(g.id)
+            if (lastTap.current?.id === g.id && e.timeStamp - lastTap.current.time < 380) expand(g.id)
+            lastTap.current = { id: g.id, time: e.timeStamp }
+          }
+        }
         return h(
           'div',
-          { className: 'sx-plot' },
+          { className: 'sn-stage' },
           h(
-            'div',
-            { className: 'sx-between sx-legend' },
-            h('span', null, ic('graph', 16), t('sxPreview'), ' · ', n),
-            h(
-              'small',
-              null,
-              leaves.some((x) => !x.pending) &&
-                h(R.Fragment, null, h('i', { className: 'sx-solid' }), t('sxGiven')),
-              hasCandidates && h(R.Fragment, null, h('i', { className: 'sx-dashed' }), t('sxProposed')),
-            ),
+            'svg',
+            {
+              ref: box,
+              viewBox: '0 0 ' + width + ' ' + height,
+              'aria-label': t('sxGraph'),
+              onPointerDown: down,
+              onPointerMove: drag,
+              onPointerUp: up,
+              onPointerCancel: () => (gesture.current = null),
+              onLostPointerCapture: () => (gesture.current = null),
+            },
+            h('g', { className: 'sn-lines' }, edges),
+            circles.reverse(),
+            h('g', { className: 'sn-labels' }, labels),
           ),
           h(
             'div',
-            { className: 'sx-canvas', style: { height: height + 'px' } },
-            h(
-              'svg',
-              { viewBox: '0 0 1000 ' + height, preserveAspectRatio: 'none', 'aria-hidden': true },
-              leaves.map((leaf, i) => {
-                const { side, y, start } = positions[i],
-                  a = 500 + side * 118,
-                  b = 500 + side * 219,
-                  mid = (a + b) / 2
-                const path =
-                  'M' +
-                  a +
-                  ' ' +
-                  start +
-                  ' C ' +
-                  mid +
-                  ' ' +
-                  start +
-                  ', ' +
-                  mid +
-                  ' ' +
-                  y +
-                  ', ' +
-                  b +
-                  ' ' +
-                  y
-                const end = leaf.incoming ? a : b,
-                  dir = leaf.incoming ? -side : side,
-                  top = leaf.incoming ? start : y
-                return h(
-                  'g',
-                  { key: i, className: active === i ? 'is-active' : '' },
-                  h('path', {
-                    d: path,
-                    fill: 'none',
-                    stroke: 'currentColor',
-                    strokeWidth: 1.6,
-                    vectorEffect: 'non-scaling-stroke',
-                    strokeDasharray: leaf.pending ? '4 4' : undefined,
-                  }),
-                  h('path', { fill: 'currentColor', d: 'M' + end + ' ' + top + 'l' + -dir * 10 + ' -4v8z' }),
-                )
-              }),
-            ),
-            pickNode(center, -1, { left: '50%', top: '50%' }),
-            leaves.map((item, i) =>
-              h(
-                R.Fragment,
-                { key: i },
-                pickNode(item, i, { left: positions[i].x + '%', top: positions[i].y + 'px' }),
-                h(
-                  'span',
-                  {
-                    className: 'sx-edge',
-                    title: item.edge,
-                    style: {
-                      left: 50 + positions[i].side * 16.85 + '%',
-                      top: (positions[i].start + positions[i].y) / 2 + 'px',
-                    },
-                  },
-                  item.edge,
-                ),
-              ),
-            ),
+            { className: 'sn-zoom' },
+            sxButton('−', null, () => zoom(0.8), { 'aria-label': t('netZoomOut') }),
+            sxButton(Math.round(pan.k * 100) + '%', null, reset, { title: t('netFit'), 'aria-label': t('netFit') }),
+            sxButton('+', null, () => zoom(1.25), { 'aria-label': t('netZoomIn') }),
           ),
+        )
+      }
+      function TeamGraph({ snapshot: s }) {
+        const [query, ask] = R.useState({}),
+          [trail, remember] = R.useState([])
+        const [text, type] = R.useState(''),
+          [chosen, pick] = R.useState(null),
+          [data, show] = R.useState(null)
+        const [err, fail] = R.useState(false),
+          [again, reload] = R.useState(0)
+        const service = s.service
+        const available = s.online && !service?.mismatch && !service?.switching
+        const ready = available && service?.teamNetwork
+        const request = JSON.stringify(query)
+        R.useEffect(() => {
+          if (!ready) {
+            show(null)
+            return
+          }
+          const ctl = new AbortController()
+          localRead({ op: 'network', query }, ctl.signal)
+            .then((r) => {
+              if (ctl.signal.aborted) return
+              if (!Array.isArray(r.nodes) || !Array.isArray(r.edges)) throw Error('unavailable')
+              show((old) => (old?.stamp === r.stamp && old.request === request ? old : { ...r, request }))
+              fail(false)
+            })
+            .catch(() => {
+              if (!ctl.signal.aborted) {
+                show(null)
+                fail(true)
+              }
+            })
+          return () => ctl.abort()
+        }, [s, ready, request, again])
+        const change = (q, active = null) => {
+          ask(q)
+          pick(active)
+          fail(false)
+          type(q.q || '')
+        }
+        const home = () => {
+          remember([])
+          change({})
+        }
+        const go = (q) => {
+          remember((old) => [...old.slice(-11), { query, chosen }])
+          change(q)
+        }
+        const back = () => {
+          const previous = trail.at(-1)
+          if (previous) {
+            remember(trail.slice(0, -1))
+            change(previous.query, previous.chosen)
+          }
+        }
+        const expand = (focus) => go({ focus })
+        const graph = ready && data?.request === request ? data : null
+        const current = graph?.nodes.find((x) => x.id === chosen) || graph?.nodes.find((x) => x.id === graph.focus)
+        const active = current?.id
+        const related = graph?.edges.filter((e) => e.from === active || e.to === active) || []
+        const valid = /^[\p{L}\p{N} ._+#%\-·]*$/u.test(text)
+        const enter = (e) => {
+          e.preventDefault()
+          if (valid) text.trim() ? go({ q: text.trim() }) : home()
+        }
+        const key = graph?.stamp + request
+        const summary =
+          current &&
           h(
-            'div',
-            { className: 'sx-tree' },
-            pickNode(center, -1),
-            leaves.map((leaf, i) =>
-              h(
-                'div',
-                { key: i, className: leaf.pending ? 'sx-tentative' : '' },
-                h('small', null, leaf.incoming ? '← ' : '→ ', leaf.edge),
-                pickNode(leaf, i),
-              ),
-            ),
-          ),
-          h(
-            'div',
-            { className: 'sx-selected', 'aria-live': 'polite' },
+            'aside',
+            { className: 'sn-inspector', key: active },
             h(
               'div',
-              null,
-              h('strong', null, current ? (current.incoming ? '← ' : '→ ') + current.edge : t('sxExplore')),
-              h('p', null, current?.value || d.summary),
-              current?.pending && h('small', null, t('sxAdvice')),
+              { className: 'sn-meta sn-tone-' + netKinds[current.kind] },
+              h('i', null),
+              netKind(current.kind),
+              current.review || current.kind === 'meaning'
+                ? h('span', null, netReview(current))
+                : current.kind === 'concept' &&
+                    related.some((e) => e.kind === 'meaning') &&
+                    h('span', null, t('netMixed')),
             ),
-            current?.link && sxButton(t('sxNext'), 'related', () => jump(current.link)),
+            h('h2', null, netTitle(current)),
+            current.workflow && h('div', { className:'sn-sources' },
+              h('strong', null, t('sxDeps')),
+              current.workflow.links.map((e,i) => h('small', { key:i },
+                t('sxFlow'+e.kind[0].toUpperCase()+e.kind.slice(1)), ' · ',
+                e.from,' → ',e.to, ' · #',e.source,
+                current.workflow.gate.checks.includes(i+1) && ' · '+t('sxCheckPending'))),
+              h('small',null,t('sxFlowInfo'))),
+            current.degree > 0 &&
+              sxButton(t('netExpand'), 'related', () => expand(active), { disabled: query.focus === active }),
+            current.records.length > 0 &&
+              h(
+                'div',
+                { className: 'sn-sources' },
+                h('strong', null, t('netHistory'), ' · ', current.count),
+                current.records.map((item) =>
+                  h(
+                    'div',
+                    { key: item.id },
+                    item.scope && h('small', null, item.scope),
+                    h('p', null, item.text),
+                    h(
+                      'small',
+                      null,
+                      t(item.pending ? 'sxpending' : 'netRead'),
+                      ' · ',
+                      item.id.slice(0, 8),
+                      ' / r',
+                      item.rev,
+                    ),
+                  ),
+                ),
+                current.count > current.records.length && h('small', null, t('netLimited')),
+              ),
+            h(
+              'div',
+              { className: 'sn-neighbors' },
+              h('strong', null, t('netNeighbors'), ' · ', current.degree),
+              !current.degree && h('small', null, t('netNoEdge')),
+              related.map((e) => {
+                const outgoing = e.from === active
+                const b = graph.nodes.find((n) => n.id === (outgoing ? e.to : e.from))
+                return h(
+                  'button',
+                  {
+                    type: 'button',
+                    key: e.from + e.to + e.kind,
+                    onClick: () => pick(b.id),
+                    className: 'sn-tone-' + netKinds[b.kind],
+                  },
+                  h('i', null),
+                  h('span', null, netTitle(b)),
+                  h('small', null, outgoing ? '→ ' : '← ', netEdge(e.kind)),
+                )
+              }),
+              related.length < current.degree && h('small', null, t('netMore')),
+            ),
+            h('small', null, t('netOnly')),
+          )
+        return h(
+          'div',
+          { className: 'sn-network' },
+          h(
+            'div',
+            { className: 'sn-bar' },
+            h(
+              'form',
+              { onSubmit: enter },
+              h(
+                'label',
+                { className: 'sx-search' },
+                ic('search', 17),
+                h('input', {
+                  type: 'search',
+                  value: text,
+                  placeholder: t('netFind'),
+                  'aria-label': t('netFind'),
+                  disabled: !ready,
+                  maxLength: 48,
+                  onChange: (e) => type(e.target.value),
+                }),
+              ),
+              h('button', { disabled: !ready || !valid, type: 'submit' }, t('netLocate')),
+            ),
+            trail.length > 0 && sxButton('← ' + t('netBack'), null, back),
+            (query.q || query.focus || query.page > 0) && sxButton(t('netHome'), 'graph', home),
+            graph &&
+              h(
+                'small',
+                null,
+                t('netTeam'),
+                ' · ',
+                graph.total,
+                ' ',
+                t('netNodes'),
+                ' / ',
+                graph.links,
+                ' ',
+                t('netEdges'),
+              ),
+            sxButton(t('refresh'), 'sync', () => reload((x) => x + 1), { disabled: !ready }),
           ),
+          !valid && h('small', { role: 'alert' }, t('netInvalid')),
+          !available
+            ? empty('netUnreachable', 'netOffline')
+            : !ready
+              ? empty('netUpgrade', 'netUpgradeHint')
+              : err
+                ? empty(
+                    'netUnreachable',
+                    query.q ? 'netInvalid' : 'netOffline',
+                    sxButton(t('retry'), 'sync', () => reload((x) => x + 1)),
+                  )
+                : !graph
+                  ? h('p', { role: 'status' }, t('netWaiting'))
+                  : !current
+                    ? empty(
+                        graph.stale ? 'netChanged' : graph.total ? 'netNone' : 'netEmpty',
+                        'netHint',
+                        graph.total ? sxButton(t('netHome'), 'graph', home) : null,
+                      )
+                    : h(
+                        'div',
+                        { className: 'sn-frame' },
+                        h(
+                          'div',
+                          { className: 'sn-map' },
+                          h(
+                            'div',
+                            { className: 'sn-legend' },
+                            ['netConcept', 'netUse', 'netMethod', 'netEvidence', 'netCounter'].map((k, i) =>
+                              h('span', { key: k, className: 'sn-tone-' + i }, h('i', null), t(k)),
+                            ),
+                            h('small', null, t('netDashed')),
+                          ),
+                          h(NetworkPlot, { key, data: graph, active, select: pick, expand }),
+                          h(
+                            'div',
+                            { className: 'sn-foot' },
+                            h('small', null, t('netHelp')),
+                            h('small', null, t('netShown'), ' ', graph.nodes.length, ' / ', graph.edges.length),
+                            graph.pages > 1 &&
+                              h(
+                                'div',
+                                { className: 'sp-pages' },
+                                sxButton('‹', null, () => change({ ...query, page: graph.page - 1 }), {
+                                  disabled: !graph.page,
+                                  'aria-label': t('prev'),
+                                }),
+                                h('span', null, graph.page + 1, ' / ', graph.pages),
+                                sxButton('›', null, () => change({ ...query, page: graph.page + 1 }), {
+                                  disabled: graph.page + 1 === graph.pages,
+                                  'aria-label': t('nextPage'),
+                                }),
+                              ),
+                          ),
+                        ),
+                        summary,
+                      ),
         )
       }
       function Readings({ group: g, select }) {
@@ -2430,7 +2941,7 @@ window.__ModuleLoader__.load({
           ),
         )
       }
-      function Explorer({ view, switchView, snapshot, inspect }) {
+      function Explorer({ snapshot, inspect }) {
         const [query, search] = R.useState(''),
           [filter, chooseKind] = R.useState('all'),
           [page, turn] = R.useState(0),
@@ -2527,8 +3038,6 @@ window.__ModuleLoader__.load({
             : snapshot.history?.rows?.some((x) => x.processed)
               ? 'sxAnalyzed'
               : 'sxIdle'
-        const graph = view === 'graph'
-        const name = t(graph ? 'sxMine' : 'sxGraphOf')
         const list = ready?.items || []
         const selectedId = d?.id
         return h(
@@ -2577,8 +3086,8 @@ window.__ModuleLoader__.load({
                       sxButton(t('resetFilter'), 'cross', () => fresh()),
                     )
                   : empty(
-                      graph ? 'sxNotYet' : 'sxNone',
-                      graph ? 'sxNoData' : emptyNote,
+                      'sxNone',
+                      emptyNote,
                       sxButton(t('sxJournal'), 'inspect', inspect),
                     )
               : h(
@@ -2643,9 +3152,6 @@ window.__ModuleLoader__.load({
                                   t('sx' + d.trust),
                                 ),
                               ),
-                              sxButton(graph ? t('sxShow') : name, graph ? 'facts' : 'graph', () =>
-                                switchView(graph ? 'list' : 'graph'),
-                              ),
                             ),
                             h('h2', null, d.title),
                             d.concept && h(Readings, { group: d.concept, select: pick }),
@@ -2676,16 +3182,9 @@ window.__ModuleLoader__.load({
                                 ),
                               ),
                             ),
-                            graph&&d.flow?h(Workflow,{flow:d.flow,graph:true}):graph
-                              ? h(Graph, {
-                                  key: (d.concept?.active || d.id) + JSON.stringify(d.links),
-                                  detail: d,
-                                  jump,
-                                  find: () => fresh('', 'structured'),
-                                })
-                              : h(Details, { detail: d, jump }),
+                            h(Details, { detail: d, jump }),
                             h(LocalPairs, {
-                              key: view + d.id + d.source + d.created + JSON.stringify(d.pairs),
+                              key: d.id + d.source + d.created + JSON.stringify(d.pairs),
                               detail: d,
                             }),
                           ),
@@ -3348,12 +3847,10 @@ window.__ModuleLoader__.load({
                   ? null
                   : i === 2 && state.explorer
                     ? !error &&
-                      h(Explorer, {
-                        view,
-                        switchView,
+                      h(view === 'graph' ? TeamGraph : Explorer, {
                         snapshot: state,
                         inspect,
-                        key: service?.team || service?.url || 'personal',
+                        key: [service?.url, service?.library, view].join('|'),
                       })
                     : rows.length
                       ? h('div', null, rows.map(row), rows.length === 40 && h('small', null, t('more')))

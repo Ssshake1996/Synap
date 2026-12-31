@@ -12,6 +12,7 @@ import {
   type KnowledgeResult,
 } from '../shared/claims.js'
 import { catalogPage } from '../shared/learning.js'
+import { networkView, networkQuery, type NetworkQuery } from '../shared/network.js'
 import { semanticFrame, intents, type Frame } from './frame.js'
 import { invalidDefinition, nameForm } from '../shared/naming.js'
 import { z } from 'zod'
@@ -58,6 +59,7 @@ export const serviceMeta = z
     idleLeads: z.boolean().optional(),
     implicitUsage: z.boolean().optional(),
     conceptChecks: z.boolean().optional(),
+    teamNetwork: z.boolean().optional(),
     workflows: z.boolean().optional(),
     catalogCursor: z.int().nonnegative().default(0),
     timedBans: z.boolean().optional(),
@@ -72,6 +74,7 @@ export class Sync {
   private timed = false
   scoped = false
   idleLeads = false
+  teamNetwork = false
   implicitUsage = false
   conceptChecks = false
   workflows = false
@@ -114,6 +117,21 @@ export class Sync {
     this.controller.signal.throwIfAborted()
     return result as any
   }
+  async network(input: NetworkQuery, signal?: AbortSignal) {
+    const team = this.local.library
+    const valid = () =>
+      this.online &&
+      this.teamNetwork &&
+      !!team &&
+      this.local.library === team &&
+      !this.mismatch &&
+      !this.controller.signal.aborted &&
+      !signal?.aborted
+    if (!valid()) throw Error('team graph unavailable')
+    const graph = networkView.parse(await this.request('network', networkQuery.parse(input), 8000, signal))
+    if (!valid() || graph.team !== team) throw Error('team graph changed')
+    return graph
+  }
   async pull() {
     const l = this.local
     const meta = serviceMeta.parse(await this.request('bootstrap'))
@@ -123,6 +141,7 @@ export class Sync {
     this.timed = !!meta.timedBans
     this.scoped = !!meta.scopedKnowledge
     this.idleLeads = !!meta.idleLeads
+    this.teamNetwork = !!meta.teamNetwork
     this.implicitUsage = !!meta.implicitUsage
     this.conceptChecks = !!meta.conceptChecks
     this.workflows = !!meta.workflows

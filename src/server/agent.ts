@@ -31,7 +31,7 @@ export async function loadAgent() {
 export const agentStatus = () => ({
   state,
   source: process.env.SYNAP_AGENT_CONFIG ? 'file' : 'environment',
-  tasks: ['audit', 'discovery', 'claimConsistency', 'exploration', 'candidateReview'],
+  tasks: ['audit', 'discovery', 'claimConsistency', 'exploration', 'candidateReview', 'senseReview'],
   publication: 'direct',
   restartRequiredForChanges: true,
 })

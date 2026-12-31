@@ -19,8 +19,11 @@ import { decision } from './relations.js'
 import { Catalog } from './catalog.js'
 import { effortReport } from '../shared/claims.js'
 import { moderation } from './knowledge.js'
+import { senseDecision } from './senses.js'
 const command = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('knowledge'), value: moderation }),
+  z.strictObject({ op: z.literal('sense'), value: senseDecision }),
+  z.strictObject({ op: z.literal('senses'), name: z.string().min(1).max(128).optional() }),
   z.strictObject({ op: z.literal('stats') }),
   z.strictObject({ op: z.literal('patrol') }),
   z.strictObject({ op: z.literal('effort'), value: effortReport }),
@@ -49,6 +52,8 @@ const command = z.discriminatedUnion('op', [
 export async function execute(db: Catalog, input: unknown) {
   const a = command.parse(input)
   if (a.op === 'knowledge') return db.claims.govern(a.value)
+  if (a.op === 'sense') return db.claims.senses.decide(a.value)
+  if (a.op === 'senses') return db.claims.senses.list(a.name)
   if (a.op === 'inspect') return db.get(a.id)
   if (a.op === 'suggest') return db.relations.suggest(a.value)
   if (a.op === 'family') return db.concepts.decide(a.value)
@@ -59,6 +64,7 @@ export async function execute(db: Catalog, input: unknown) {
       ...(await db.claims.explore.stats()),
       ...(await db.claims.patrol.status()),
       leads: await db.claims.leads.status(),
+      senses: await db.claims.senses.status(),
     }
   if (a.op === 'effort') return db.claims.explore.effort(a.value)
   if (a.op === 'stats') return db.stats()

@@ -10,6 +10,7 @@ import {
   retraction,
 } from './usage.js'
 import { ClaimPatrol } from './claim-patrol.js'
+import { SensePatrol, senseDDL, indexOldSenses, senseNames, disputeSenses } from './senses.js'
 import { transferable } from './transfer.js'
 import { Exploration, exploreDDL, retireDependencies } from './explore.js'
 import { randomUUID } from 'node:crypto'
@@ -20,6 +21,7 @@ import type { Embedding } from './embedding.js'
 import { sha } from '../shared/method.js'
 import {
   deniedName,
+  partitionSenses,
   canonicalClaim,
   sendSuggestion,
   suggestion,
@@ -49,6 +51,7 @@ CREATE TABLE IF NOT EXISTS knowledge(
  slot text NOT NULL,digest text UNIQUE NOT NULL,state text NOT NULL,source text NOT NULL,
  body jsonb,words text[] NOT NULL,refs text[] NOT NULL,space text,embedding vector);
 ${leadDDL}
+${senseDDL}
 CREATE INDEX IF NOT EXISTS knowledge_lookup ON knowledge(project,edition,subject);
 CREATE INDEX IF NOT EXISTS knowledge_search ON knowledge USING gin(words) WHERE state='active';
 CREATE INDEX IF NOT EXISTS knowledge_refs ON knowledge USING gin(refs) WHERE state='active';
@@ -147,6 +150,7 @@ async function disputes(q: Sql, c: Claim, id: string) {
   })
 }
 async function invalidateDisputed(q: Sql, c: Claim, id: string) {
+  await disputeSenses(q, c)
   const conflicts = await disputes(q, c, id)
   for (const row of conflicts) {
     await retireDependencies(q, row.id)
@@ -170,11 +174,12 @@ async function erase(q: Sql, row: Archived) {
   }
   const rows = await q(
     `UPDATE knowledge SET rev=rev+1,seq=nextval('knowledge_seq'),state='deleted',body=NULL,
-    project='',edition='',subject='',words='{}',refs='{}',embedding=NULL,space=NULL,digest=id::text
+    project='',edition='',subject='',words='{}',refs='{}',senses=NULL,embedding=NULL,space=NULL,digest=id::text
     WHERE (id=$1 OR digest=ANY($2::text[])) AND state<>'deleted' RETURNING id,rev`,
     [row.id, row.digests],
   )
   for (const r of rows) {
+    await q('DELETE FROM sense_reviews WHERE a=$1 OR b=$1', [r.id])
     await invalidateUsage(q, r.id)
     await retireDependencies(q, r.id)
     await q('UPDATE knowledge_history SET body=NULL WHERE id=$1', [r.id])
@@ -184,6 +189,7 @@ async function erase(q: Sql, row: Archived) {
 export class Knowledge {
   readonly explore: Exploration
   readonly patrol: ClaimPatrol
+  readonly senses: SensePatrol
   readonly leads: LeadPatrol
   constructor(
     private db: Store,
@@ -192,6 +198,7 @@ export class Knowledge {
   ) {
     this.explore = new Exploration(db)
     this.patrol = new ClaimPatrol(db)
+    this.senses = new SensePatrol(db)
     this.leads = new LeadPatrol(db)
   }
   async recover(restoring: boolean) {
@@ -240,6 +247,7 @@ export class Knowledge {
         if (batch.length < 256) break
         after = batch[batch.length - 1].id
       }
+      await indexOldSenses(q)
     })
   }
   async stamp() {
@@ -359,9 +367,9 @@ export class Knowledge {
       const id = randomUUID()
       if ('lead' in a) {
         await q(
-          `INSERT INTO knowledge(project,edition,subject,slot,digest,body,words,refs,id,rev,source,state)
-        VALUES('','','','',$1,$2,$3,'{}',$4,1,'idle','pending')`,
-          [digest, JSON.stringify(a.lead), lexemes([a.lead.summary]), id],
+          `INSERT INTO knowledge(project,edition,subject,slot,digest,body,words,refs,id,rev,source,state,senses)
+        VALUES('','','','',$1,$2,$3,'{}',$4,1,'idle','pending',$5)`,
+          [digest, JSON.stringify(a.lead), lexemes([a.lead.summary]), id, senseNames(a.lead)],
         )
         await q("INSERT INTO knowledge_history(id,rev,body,event) VALUES($1,1,$2,'candidate')", [
           id,
@@ -372,9 +380,9 @@ export class Knowledge {
       }
       if (!c) throw Error('invalid claim')
       await q(
-        `INSERT INTO knowledge(project,edition,subject,slot,digest,body,words,refs,id,rev,source,state)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,1,'declaration','active')`,
-        [...terms(c), id],
+        `INSERT INTO knowledge(project,edition,subject,slot,digest,body,words,refs,id,rev,source,state,senses)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,1,'declaration','active',$10)`,
+        [...terms(c), id, senseNames(c)],
       )
       await q("INSERT INTO knowledge_history(id,rev,body,event) VALUES($1,1,$2,'declare')", [
         id,
@@ -445,8 +453,14 @@ export class Knowledge {
         }
         await q(
           `UPDATE knowledge SET project=$1,edition=$2,subject=$3,slot=$4,digest=$5,body=$6,words=$7,refs=$8,
-       state=$9,rev=rev+1,source=$10,embedding=NULL,space=NULL,seq=nextval('knowledge_seq') WHERE id=$11`,
-          [...terms(c), action === 'hide' ? 'hidden' : 'active', replacement ? 'operator' : old.source, id],
+       state=$9,rev=rev+1,source=$10,embedding=NULL,space=NULL,senses=$12,seq=nextval('knowledge_seq') WHERE id=$11`,
+          [
+            ...terms(c),
+            action === 'hide' ? 'hidden' : 'active',
+            replacement ? 'operator' : old.source,
+            id,
+            senseNames(c),
+          ],
         )
         await q('INSERT INTO knowledge_history(id,rev,body,event) VALUES($1,$2,$3,$4)', [
           id,
@@ -471,6 +485,7 @@ export class Knowledge {
     const coverage = { complete: false }
     const pending = await this.leads.search(a.terms, expand, coverage)
     if (!pending.length && !a.workflowRef) return found
+    const reviewed = pending.length > 1 ? await this.senses.links(pending) : undefined
     const current = await this.stamp()
     if (current.sequence !== found.sequence || current.epoch !== found.epoch)
       return { ...current, state: 'stale', items: [], candidates: [], hypotheses: [], adviceOnly: true }
@@ -509,7 +524,17 @@ export class Knowledge {
       return Buffer.byteLength(JSON.stringify(path)) <= 2800 ? path : found
     }
     while (pending.length && Buffer.byteLength(JSON.stringify({ ...found, pending })) > 2800) pending.pop()
-    return pending.length ? { ...found, pending } : found
+    if (!pending.length) return found
+    const senses = pending
+      .flatMap(({ id, rev }) =>
+        (reviewed?.get(id) ?? [])
+          .filter((x) => x.peer > id && pending.some((p) => p.id === x.peer && p.rev === x.revision))
+          .map((x) => ({ id, rev, ...x })),
+      )
+      .slice(0, 12)
+    if (senses.length && Buffer.byteLength(JSON.stringify({ ...found, pending, senses })) <= 2800)
+      return { ...found, pending, senses }
+    return { ...found, pending }
   }
   private async lookupClaims(input: unknown, mode: 'flat' | 'graph'): Promise<KnowledgeResult> {
     const a = querySchema.parse(input),
@@ -572,11 +597,29 @@ export class Knowledge {
       }
       if (!entries.some((x) => [fold(x.subject), fold(x.value)].includes(keys[0])))
         return result('insufficient')
+      const links = entries.length > 1 ? await this.senses.links(entries) : undefined
+      // Preserve the matched spelling for reverse lookups and each original
+      // reference. This projection cannot change dependency or execution checks.
+      const groups = partitionSenses(
+        entries.sort((x, y) => x.id.localeCompare(y.id)),
+        (x, y) =>
+          !!links
+            ?.get(x.id)
+            ?.some(
+              (e) =>
+                e.result === 'same' && e.peer === y.id && e.revision === y.rev && e.name === fold(x.subject),
+            ),
+      )
+      const senses = groups.map((g) => {
+        const anchor = g.find((x) => fold(x.value) === keys[0]) ?? g[0]
+        const equivalents = g.filter((x) => x !== anchor).map(({ id, rev, value }) => ({ id, rev, value }))
+        return equivalents.length ? { ...anchor, equivalents } : anchor
+      })
       const current = await this.stamp()
       if (current.epoch !== stamp.epoch || current.sequence !== stamp.sequence) return result('stale')
       const response = knowledgeResult.parse({
-        ...result(entries.length === 1 ? 'match' : 'insufficient'),
-        explanation: { status: entries.length === 1 ? 'single' : 'alternatives', entries },
+        ...result(senses.length === 1 ? 'match' : 'insufficient'),
+        explanation: { status: senses.length === 1 ? 'single' : 'alternatives', entries: senses },
       })
       return Buffer.byteLength(JSON.stringify(response)) <= 2800 ? response : result('insufficient')
     }
